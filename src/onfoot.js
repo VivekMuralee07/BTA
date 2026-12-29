@@ -73,7 +73,7 @@ export class OnFoot {
     if (!this.swim && W.baseAt(this.x, this.z)) { const e = 0.6, gx = (W.baseAt(this.x + e, this.z) - W.baseAt(this.x - e, this.z)) / (2 * e), gz = (W.baseAt(this.x, this.z + e) - W.baseAt(this.x, this.z - e)) / (2 * e), g = Math.hypot(gx, gz); if (g > 0.95) [this.x, this.z] = W.collision.walk(this.x, this.z, this.x - gx / g * 3.5 * dt, this.z - gz / g * 3.5 * dt, 0.28); } // too steep to stand on
     // Feet follow the ground down a kerb or slope, but fall under gravity from anything higher
     const ground = this.swim ? W.sea - 1.42 + Math.sin(this.t * 2.2) * 0.04 : W.footAt(this.x, this.z), drop = this.y - ground;
-    if (drop > 0.45 && !this.swim) { this.fallV += 9.81 * dt; this.y = Math.max(ground, this.y - this.fallV * dt); if (this.y === ground) { const v = this.fallV; this.fallV = 0; if (v > 6.5) { this.hp -= (v - 6) * 7; this.calm = 0; this.hurl([this.vx * 0.6, 0, this.vz * 0.6]); this.onHit?.(v, null); return; } } } else { this.fallV = 0; this.y += (ground - this.y) * damp(14, dt); }
+    if (drop > 0.45 && !this.swim) { this.fallV += 9.81 * dt; this.y = Math.max(ground, this.y - this.fallV * dt); if (this.y === ground) { const v = this.fallV; this.fallV = 0; if (v > 6.5) { this.hp -= (v - 6) * 7; this.calm = 0; this.hurl([this.vx * 0.6, 0, this.vz * 0.6]); this.onHit?.(v, null); return; } } } else { this.fallV = 0; this.y += (ground - this.y) * damp(14, dt); if (!this.swim && drop > -0.6) this.y = Math.max(this.y, ground - 0.05); }
     this.fighting = !!this.act || tense || this.guard > 0 || this.stun > 0;
   }
   render(a, dt = 0.016) {

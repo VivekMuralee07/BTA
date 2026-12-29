@@ -13,7 +13,7 @@ Units are metres: x points east, z points south, y up.
 | `src/vehicle.js` | Handling of every vehicle the player can drive |
 | `src/traffic.js` | Moving and parked vehicles, crashes between vehicles |
 | `src/signals.js` | Traffic signals and their timing |
-| `src/walkers.js` | People and animals on the footpaths, riders, the player on foot |
+| `src/walkers.js` | People and animals on the footpaths, riders, guests |
 | `src/fight.js` | Punches and kicks: timing, reach, strength |
 | `src/ragdoll.js` | Bodies that fall by physics and get up again |
 | `src/police.js` | Crime reports, patrol cars, officers, arrests |
@@ -25,6 +25,10 @@ Units are metres: x points east, z points south, y up.
 | `src/camera.js` | Follow camera |
 | `src/input.js` | Two joysticks, with a keyboard fallback (WASD, Space, E, F) |
 | `src/graphics.js` | Renderer, sun, sky, Low/High settings |
+| `src/world/plan.js`, `land.js` | Lie of the land outside the city, country roads; hills, beach and sea |
+| `src/ground.js` | How a vehicle lies on a slope |
+| `src/onfoot.js`, `body.js` | The player on foot; live body movement in a fight |
+| `src/places.js`, `world/venues.js` | Pub, mall, beach shack, tea stall: loading, guests, things to do, beach ball |
 | `src/world/city.js` | Builds the streets from the map file |
 | `src/world/materials.js`, `models.js` | Surfaces; vehicles, trees, poles |
 | `src/world/bodywork.js` | Shapes and drawn skins of cars and buses |
@@ -32,7 +36,8 @@ Units are metres: x points east, z points south, y up.
 | `tools/people/` | Converts the character library into `public/people*` |
 | `tools/extract_overture.py` | One-time map download to `data/` |
 | `tools/build_map.py` | Turns `data/` into `public/map/indiranagar.json` |
-| `tools/bake/` | Draws the facade, sign, leaf and mural textures |
+| `tools/blender/` | Building fronts and rooms, with their light, made in Blender from CC0 scans |
+| `tools/bake/` | Draws the sign, leaf and mural textures |
 
-Stages: 1 test block, 2 OpenStreetMap, 3 textures and models, 4 landmarks (Freedom Wall drawn),
-5 traffic, signals, pedestrians, walking and crash damage (current); mission and minimap to follow, 6 optimisation.
+Stages: 1 test block, 2 OpenStreetMap, 3 textures and models, 4 landmarks, 5 traffic, people, fights, police,
+minimap, open country and places to enter (current); a timed mission to follow, 6 optimisation.

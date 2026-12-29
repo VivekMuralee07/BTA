@@ -83,8 +83,16 @@ export class Traffic {
     const t = clamp((s - c[i - 1]) / (c[i] - c[i - 1] || 1), 0, 1), a = v.path[i - 1], b = v.path[i]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   }
 
+  // Stretches of lane within reach. Long country roads count several times
+  #near(at) {
+    const c = this.reach; if (c && Math.hypot(c.x - at.x, c.z - at.z) < 30 && c.r === this.range) return c.list; const list = [], r = this.range; let len = 0;
+    for (const l of this.good) { const b = l.box ??= l.line.reduce((q, [x, z]) => [Math.min(q[0], x), Math.max(q[1], x), Math.min(q[2], z), Math.max(q[3], z)], [1e9, -1e9, 1e9, -1e9]); if (at.x < b[0] - r || at.x > b[1] + r || at.z < b[2] - r || at.z > b[3] + r) continue; let i0 = 0, i1 = l.line.length - 1, L = l.L; if (L > 200) { const ok = (p) => Math.hypot(p[0] - at.x, p[1] - at.z) < r + 20; i0 = l.line.findIndex(ok); if (i0 < 0) continue; i1 = Math.max(i0 + 1, l.line.findLastIndex(ok)); if (i1 >= l.line.length) { i1 = l.line.length - 1; i0 = i1 - 1; } L *= (i1 - i0) / (l.line.length - 1); } len += L; for (let k = 0; k < L; k += 110) list.push([l, i0, i1]); }
+    this.reach = { x: at.x, z: at.z, r, list, room: len / 60 }; return list;
+  }
+  get most() { return Math.min(this.target, this.reach ? this.reach.room : this.target); }
+
   #spawn(player, first) {
-    const lane = pick(this.good), i = Math.floor(Math.random() * (lane.line.length - 1)), a = lane.line[i], b = lane.line[i + 1], t = Math.random(), x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+    const near = this.#near(player); if (!near.length) return; const [lane, i0, i1] = pick(near), i = i0 + Math.floor(Math.random() * (i1 - i0)), a = lane.line[i], b = lane.line[i + 1], t = Math.random(), x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
     if (Math.random() > lane.cls / 3 + 0.15) return;
     const dx = x - player.x, dz = z - player.z, d = Math.hypot(dx, dz); if (d > this.range || d < (first ? 16 : 60)) return;
     if (!first && d < this.range * 0.72 && (dx * Math.sin(player.yaw) + dz * Math.cos(player.yaw)) / d > 0.3) return; // never appear in plain view
@@ -245,7 +253,7 @@ export class Traffic {
   #around(x, z, fn) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL); for (let p = i - 1; p <= i + 1; p++) for (let q = j - 1; q <= j + 1; q++) { const c = this.grid.get(p * 5003 + q); if (c?.size) for (const b of [...c]) fn(b); } }
 
   parkedNear(x, z) { const o = []; this.#around(x, z, (b) => o.push(b)); return o; }
-  populate(player) { for (let i = 0; i < 4000 && this.moving.length < this.target; i++) this.#spawn(player, true); }
+  populate(player) { for (let i = 0; i < 4000 && this.moving.length < this.most; i++) this.#spawn(player, true); }
 
   // player: the car. eye: where the player is, in it or on foot
   step(player, dt, eye = player) {
@@ -269,7 +277,7 @@ export class Traffic {
       if (b.far > (b.driven ? 400 : 170)) { if (!b.keep) this.#remove(b); }
       else if (b.traffic && b.dmg < 45 && !b.fall && this.clock - b.rested > 3) this.#resume(b, player);
     }
-    for (let i = 0; i < 24 && this.moving.length < this.target; i++) this.#spawn(eye, false);
+    this.#near(eye); for (let i = 0; i < 24 && this.moving.length < this.most; i++) this.#spawn(eye, false);
   }
   #resume(b, player) { // shaken but drivable: rejoin the nearest lane going roughly the same way
     if (Math.hypot(player.x - b.x, player.z - b.z) < 6) return false; let best = null, bd = 9;

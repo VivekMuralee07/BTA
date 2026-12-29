@@ -35,7 +35,8 @@ export class Ragdoll {
     this.age += dt; if (this.rise >= 0) { this.rise += dt; this.#stand(); return; }
     this.acc = Math.min(0.1, this.acc + dt); if (this.acc < STEP) return;
     if (this.still > 1.2 && !vehicles.some((b) => Math.hypot(b.vx, b.vz) > 1)) { this.still += dt; this.acc = 0; return; } // asleep
-    const W = this.world, under = (x, z) => (W.waterAt(x, z) > 0.7 ? W.sea - 0.42 : W.heightAt(x, z)); this.ground = under(this.x, this.z); this.floor = W.flat(this.x, this.z) ? this.p.map(() => this.ground) : this.p.map((p) => under(p.x + this.ox, p.z + this.oz)); // people float let moved = 0;
+    const W = this.world, under = (x, z) => (W.waterAt(x, z) > 0.7 ? W.sea - 0.42 : W.heightAt(x, z)); this.ground = under(this.x, this.z); this.floor = W.flat(this.x, this.z) ? this.p.map(() => this.ground) : this.p.map((p) => under(p.x + this.ox, p.z + this.oz)); // people float
+    let moved = 0;
     for (; this.acc >= STEP; this.acc -= STEP) {
       this.p.forEach((p, i) => { const q = this.q[i], k = 0.9985, vx = (p.x - q.x) * k, vy = (p.y - q.y) * k, vz = (p.z - q.z) * k; q.copy(p); p.x += vx; p.y += vy - 9.81 * STEP * STEP; p.z += vz; moved = Math.max(moved, Math.abs(vx) + Math.abs(vy) + Math.abs(vz)); });
       for (let n = 0; n < 7; n++) {

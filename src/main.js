@@ -60,7 +60,7 @@ async function boot() {
   const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch { /* not allowed */ } };
   const say = (text, hot = false) => { const el = $('say'); el.textContent = text; el.classList.add('on'); el.classList.toggle('hot', hot); clearTimeout(say.t); say.t = setTimeout(() => el.classList.remove('on'), hot ? 3800 : 2600); };
 
-  const places = new Places(world, gfx.scene, foot, walkers, sound, say); crowd.room = (x, z) => places.venues.room(x, z);
+  const places = new Places(world, gfx.scene, foot, walkers, sound, say); police.rooms = places.venues; crowd.room = (x, z) => places.venues.room(x, z);
 
   const setQuality = (q) => {
     gfx.setQuality(q, follow.cam); $('quality').textContent = gfx.quality === 'high' ? 'Graphics: High' : 'Graphics: Low';
@@ -158,7 +158,7 @@ async function boot() {
     if (still > 0) { still -= dt; dt *= 0.12; } // the instant a blow lands
     input.update(dt); const people = foot.active ? close() : [], bodies = { at: foot.active ? foot : car, list: [car, ...(foot.active && !foot.rag ? [foot] : []), ...walkers.list.filter((w) => !w.rag && Math.abs(w.x - places.ball.x) + Math.abs(w.z - places.ball.z) < 5)] };
     for (acc += dt; acc >= STEP; acc -= STEP) {
-      if (leaving && Math.abs(car.speed) < 0.6) getOut(); if (!foot.active && !over && car.depth > 0.9 && car.wet > 0.4) { getOut(); foot.y = Math.max(foot.y, world.sea - 1.2); say('The engine is flooded. Swim for it'); }
+      if (leaving && Math.abs(car.speed) < 0.6) getOut(); if (!foot.active && !over && car.depth > 0.9 && car.wet > 0.4) { getOut(); foot.y = Math.max(foot.y, world.sea - 1.2); say('The engine is flooded. Get back to the beach'); }
       car.step(foot.active ? IDLE : leaving || over ? STOP : input, STEP); traffic.foot = foot.active ? foot : null; traffic.walkers = walkers.onRoad; traffic.step(car, STEP, foot.active ? foot : car);
       places.step(STEP, bodies); if (foot.active) foot.step(over ? 0 : input.moveX, over ? 0 : input.moveY, input.run, follow.yaw, solids(), STEP, people);
     }

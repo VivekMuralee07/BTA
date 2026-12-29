@@ -60,6 +60,7 @@ export class Police {
     this.hidden = this.seen ? 0 : this.hidden + dt * (this.met ? 1 : 0.3); if (this.seen && this.units.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 40)) this.met = true; if (this.hidden > ESCAPE[this.level]) { this.clear(); this.say?.('You lost the police'); this.onEscape?.(); return; }
     for (const b of [...this.units]) { // too far behind: let another car take over
       const d = Math.hypot(b.x - p.x, b.z - p.z); if (b.mode === 'hunt' && !b.officer && (d > 240 || (b.stuck > 7 && d > 45))) { this.units.splice(this.units.indexOf(b), 1); if (d > 90) t.drop(b); else t.standDown(b); continue; }
+      const den = this.foot.active ? this.rooms?.within(p.x, p.z) : null; if (den && b.mode === 'hunt' && !b.officer && this.hidden < 18 && (b.rested2 ?? 0) < this.clock) { const door = den.toWorld(0.6, 2.4), e = Math.hypot(b.x - door[0], b.z - door[1]); if (e < (b.stuck > 1.5 || Math.hypot(b.vx, b.vz) < 1.5 ? 85 : 22) && Math.hypot(b.vx, b.vz) < 3.5) this.#stepOut(b); } // follow the player indoors
       const slow = this.foot.active || Math.abs(this.car.speed) < 1.6; if (b.mode === 'hunt' && !b.officer && slow && d < (b.stuck > 2 ? 38 : 15) && Math.hypot(b.vx, b.vz) < 3.5 && (b.rested2 ?? 0) < this.clock && this.#clear(b, p)) this.#stepOut(b);
     }
     // Being held: fills while an officer has a hand on the player
@@ -78,9 +79,10 @@ export class Police {
   #officer(w, dt) {
     const p = this.who, b = w.unit, d = Math.hypot(p.x - w.x, p.z - w.z), W = this.walkers, run = W.crowd.models[w.who].clips.run.speed; let tx = p.x, tz = p.z, stop = this.foot.active ? 0.95 : 2.6;
     if (!this.level) { w.over = true; return true; }
-    const chase = d < 38 && !(!this.foot.active && Math.abs(this.car.speed) > 4 && d > 7);
+    const den = this.foot.active ? this.rooms?.within(p.x, p.z) : null, mine = this.rooms?.within(w.x, w.z); const chase = d < (den ? 95 : 38) && !(!this.foot.active && Math.abs(this.car.speed) > 4 && d > 7);
     if (w.angry > 0 && this.foot.active && d < 6) { w.angry -= dt; W.square(w, dt, this.foot, 12); return true; } // it has turned into a fight
     if (!chase) { tx = b.x; tz = b.z; stop = 1.5; const e = Math.hypot(tx - w.x, tz - w.z); if (e < 1.9 || d > 90 || !this.units.includes(b)) { w.over = true; b.officer = null; b.rested2 = this.clock + 2; return true; } }
+    if ((chase ? den : null) !== mine) { const v = mine || den, from = v.toWorld(0.6, mine ? -1.6 : 2.4), to = v.toWorld(0.6, mine ? 2.4 : -1.6), near = Math.hypot(from[0] - w.x, from[1] - w.z) < 1.1 || (w.gate && this.clock - w.gate < 3); if (near && !w.gate) w.gate = this.clock; [tx, tz] = near ? to : from; stop = 0; } else w.gate = 0; // in and out by the door
     const e = Math.hypot(tx - w.x, tz - w.z), v = e > stop ? Math.min(4.9, 1.2 + e * 1.6) : 0, ox = w.x, oz = w.z, solids = [this.car, ...this.units, ...this.traffic.parkedNear(w.x, w.z)]; if ((w.think = (w.think || 0) - dt) <= 0) { w.think = 0.12; w.head = this.#way(w, tx, tz, solids); } w.yaw += wrap(w.head - w.yaw) * damp(12, dt);
     w.clip = v > 2.4 ? 'run' : v > 0 ? 'walk' : 'guard'; if (v > 2.4) w.t += dt * (v / run - 1); w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; if (this.world.waterAt(w.x, w.z) > 0.8) { w.x = ox; w.z = oz; w.clip = 'guard'; } W.solid(w); W.block(w, solids);
     if (v && Math.hypot(w.x - ox, w.z - oz) < v * dt * 0.3 && (w.jam = (w.jam || 0) + dt) > 0.8) { w.jam = 0; w.turn = -(w.turn || 1); } return true;

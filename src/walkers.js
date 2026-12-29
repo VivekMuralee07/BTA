@@ -18,14 +18,19 @@ export class Walkers {
     Object.assign(this, { world, crowd, signals, list: [], target: 46, range: 120, tick: 0, onRoad: [], foot: null, inCar: true, solids: [] });
     this.paths = world.walks.map(([n, ...f]) => { const p = []; for (let i = 0; i < f.length; i += 2) p.push([f[i] / 100, f[i + 1] / 100]); return [n, p]; }).flatMap(([n, p]) => { // a footpath that runs into a wall ends there
       const out = []; let run = [p[0]]; for (let i = 1; i < p.length; i++) { if (world.collision.clearFraction(...p[i - 1], ...p[i], 0.4) < 1) { if (run.length > 1) out.push([n, run]); run = [p[i]]; } else run.push(p[i]); } if (run.length > 1) out.push([n, run]); return out;
-    }).map(([n, p]) => { let L = 0; const cum = [0]; for (let i = 1; i < p.length; i++) cum.push(L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); return { p, cum, L, busy: n }; });
+    }).map(([n, p]) => { let L = 0; const cum = [0]; for (let i = 1; i < p.length; i++) cum.push(L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); const X = p.map((q) => q[0]), Z = p.map((q) => q[1]); return { p, cum, L, busy: n, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; });
     this.cells = new Map(); this.paths.forEach((w, i) => { for (const e of [0, 1]) { const q = e ? w.p.at(-1) : w.p[0], k = cell(...q); if (!this.cells.has(k)) this.cells.set(k, []); this.cells.get(k).push([i, e, q]); } });
-    this.total = 0; this.weights = this.paths.map((w) => (this.total += w.L * w.busy));
   }
 
+  // One of the footpaths near here, busy and long ones more often
+  #path(eye) {
+    if (!this.close || Math.hypot(this.close.x - eye.x, this.close.z - eye.z) > 25 || this.close.r !== this.range) { const list = [], r = this.range; let sum = 0, len = 0; for (const p of this.paths) if (eye.x > p.x0 - r && eye.x < p.x1 + r && eye.z > p.z0 - r && eye.z < p.z1 + r) { list.push([p, sum += p.L * p.busy]); len += Math.min(p.L, 2 * r); } this.close = { x: eye.x, z: eye.z, r, list, sum, room: len / 9 }; } // a lone path never gets crowded
+    const c = this.close, x = R() * c.sum; return c.list.find((p) => p[1] > x)?.[0];
+  }
+  get most() { return Math.min(this.target, this.close ? this.close.room : this.target); }
   get count() { let n = 0; for (const w of this.list) if (!w.post) n++; else n += 0.8; return n; }
   #spawn(eye, first) {
-    let x = R() * this.total, i = this.weights.findIndex((w) => w > x); const w = this.paths[Math.max(0, i)], s = R() * w.L, [px, pz] = along(w, s), dx = px - eye.x, dz = pz - eye.z, d = Math.hypot(dx, dz);
+    const w = this.#path(eye); if (!w) return; const s = R() * w.L, [px, pz] = along(w, s), dx = px - eye.x, dz = pz - eye.z, d = Math.hypot(dx, dz);
     if (d > this.range || (!first && d < 45) || (!first && d < this.range * 0.75 && (dx * Math.sin(eye.yaw) + dz * Math.cos(eye.yaw)) / d > 0.35)) return;
     const roll = R(), cow = roll > 0.985 && w.busy === 1, dog = !cow && roll > 0.93, who = cow ? CAST.cow : dog ? CAST.dog : R() < 0.58 ? pick(CAST.men) : pick(CAST.women);
     const clips = this.crowd.models[who].clips, base = { who, path: w, s, dir: R() < 0.5 ? 1 : -1, x: px, z: pz, y: 0.13, off: (R() - 0.5) * (w.busy > 1 ? 1.5 : 0.5), t: R() * 9, size: cow ? 1 : dog ? 0.8 : 0.93 + R() * 0.1, tint: TINTS[Math.floor(R() * (cow || dog ? 2 : 8))], mode: 'walk', clip: 'walk', wait: 0, animal: cow || dog, natural: clips.walk.speed, hp: 100 };
@@ -34,7 +39,7 @@ export class Walkers {
     [base.x, base.z] = this.world.collision.walk(base.x, base.z, base.x + 0.01, base.z, 0.25); base.y = this.world.footAt(base.x, base.z); base.tough = R() < 0.3; this.list.push(base);
     if (!base.animal && base.mode === 'walk' && R() < 0.28) { const who2 = R() < 0.5 ? pick(CAST.men) : pick(CAST.women); if (who2 !== who) this.list.push({ ...base, who: who2, off: base.off + 0.62, t: R() * 9, natural: this.crowd.models[who2].clips.walk.speed, tint: pick(TINTS), brave: R() < 0.55 }); if (this.list.length > 1) { const [a, b] = this.list.slice(-2); if (b.path === a.path && b.s === a.s) { a.pal = b; b.pal = a; } } } // friends side by side
   }
-  populate(eye) { for (let i = 0; i < 6000 && this.count < this.target; i++) this.#spawn(eye, true); }
+  populate(eye) { for (let i = 0; i < 6000 && this.count < this.most; i++) this.#spawn(eye, true); }
 
   // Someone thrown off a two-wheeler: they get up and walk away
   tint() { return pick(TINTS); }
@@ -46,7 +51,7 @@ export class Walkers {
 
   step(dt, eye, threats) {
     this.tick++; this.onRoad.length = 0;
-    if (this.tick % 20 === 0) { this.list = this.list.filter((w) => { const keep = !w.over && (w.cop || Math.hypot(w.x - eye.x, w.z - eye.z) < this.range + 15); if (!keep) { w.rag?.end(); w.body?.end(); w.rag = w.body = null; } return keep; }); this.quiet = 0; for (let i = 0; i < 10 && this.count < this.target; i++) this.#spawn(eye, false); }
+    if (this.tick % 20 === 0) { this.list = this.list.filter((w) => { const keep = !w.over && (w.cop || Math.hypot(w.x - eye.x, w.z - eye.z) < this.range + 15); if (!keep) { w.rag?.end(); w.body?.end(); w.rag = w.body = null; } return keep; }); this.#path(eye); for (let i = 0; i < 10 && this.count < this.most; i++) this.#spawn(eye, false); }
     for (const w of this.list) {
       w.t += dt * (w.mode === 'walk' || w.mode === 'cross' ? w.pace / w.natural : 1);
       if (w.sx === undefined) { w.sx = w.x; w.sz = w.z; } if (w.act) { w.act.t += dt * (w.act.rate || 1); if (w.act.t > w.act.end) w.act = null; } if (w.st < 100) w.st = Math.min(100, w.st + (w.act ? 2 : 15) * dt); w.poise = Math.max(0, (w.poise || 0) - 9 * dt);
@@ -75,7 +80,7 @@ export class Walkers {
   #post(w, dt) {
     const p = w.post, f = this.foot; if (w.mode === 'post') { w.fixed = true; w.y = p.y; if (f?.active && w.clip === 'idle' && !f.rag && GONE(w, f.x, f.z) < 3) w.yaw += wrap(FACE(w, f.x, f.z) - w.yaw) * damp(3, dt); else w.yaw += wrap(p.yaw - w.yaw) * damp(4, dt); return; }
     const d = Math.hypot(p.x - w.x, p.z - w.z); if (d < 0.5) { w.x = w.sx = p.x; w.z = w.sz = p.z; w.mode = 'post'; w.clip = p.clip; w.up = p.up; return; }
-    const ox = w.x, oz = w.z, v = w.pace; w.fixed = false; w.up = 0; w.bend = (w.bend || 0) * (1 - damp(0.6, dt)); w.yaw += wrap(Math.atan2(p.x - w.x, p.z - w.z) + w.bend - w.yaw) * damp(6, dt); w.clip = 'walk'; w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; this.#solid(w); this.#keep(w); if (Math.hypot(w.x - ox, w.z - oz) < v * dt * 0.4) w.bend = w.bend > 0 ? -1.3 : 1.3; const h = this.world.footAt(w.x, w.z); w.y += (h - w.y) * damp(14, dt);
+    const ox = w.x, oz = w.z, v = w.pace; w.fixed = false; w.up = 0; w.late = (w.late || 0) + dt; if (w.late > 6) { [w.x, w.z] = this.world.collision.walk(ox, oz, ox + (p.x - ox) / d * v * dt, oz + (p.z - oz) / d * v * dt, 0.2, 1.5); w.sx = w.x; w.sz = w.z; w.yaw += wrap(Math.atan2(p.x - ox, p.z - oz) - w.yaw) * damp(6, dt); w.clip = 'walk'; w.y += (this.world.footAt(w.x, w.z) - w.y) * damp(14, dt); return; } // squeezes past the chairs w.bend = (w.bend || 0) * (1 - damp(0.6, dt)); w.yaw += wrap(Math.atan2(p.x - w.x, p.z - w.z) + w.bend - w.yaw) * damp(6, dt); w.clip = 'walk'; w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; this.#solid(w); this.#keep(w); if (Math.hypot(w.x - ox, w.z - oz) < v * dt * 0.4) w.bend = w.bend > 0 ? -1.3 : 1.3; const h = this.world.footAt(w.x, w.z); w.y += (h - w.y) * damp(14, dt);
   }
 
   #stride(w, dt) {
@@ -102,7 +107,7 @@ export class Walkers {
     let road = false; for (let t = 0.2; t < 1; t += 0.2) if (this.world.onRoad(x + (q[0] - x) * t, z + (q[1] - z) * t)) road = true; if (d > 1 && road) { w.mode = 'kerb'; w.clip = 'idle'; w.wait = 0; w.yaw = Math.atan2(q[0] - w.x, q[1] - w.z); } else w.mode = 'cross';
   }
   #home(w) { // carry on from the closest point of the path
-    if (w.post) { w.guard = 0; w.combo = null; w.mode = 'back'; w.bend = 0; return; }
+    if (w.post) { w.guard = 0; w.combo = null; w.mode = 'back'; w.bend = 0; w.late = 0; return; }
     let best = 1e9; const see = (x, z) => (this.world.collision.clearFraction(w.x, w.z, x, z, 0.4) < 1 ? 40 : 0), scan = (path) => { for (let s = 0; s <= path.L; s += 1.5) { const [x, z] = along(path, s), d = Math.hypot(x - w.x, z - w.z); if (d < best) { const e = d + see(x, z); if (e < best) { best = e; w.s = s; w.path = path; } } } };
     scan(w.path); if (best > 12) for (const p of this.paths) if (Math.abs(p.p[0][0] - w.x) + Math.abs(p.p[0][1] - w.z) < 70) scan(p); w.guard = 0; w.combo = null; w.mode = 'walk'; w.clip = 'walk'; }
   // Jump clear of a vehicle bearing down; get knocked over if too late
