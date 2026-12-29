@@ -1,23 +1,26 @@
 import * as THREE from 'three';
 
 const PRESETS = {
-  low: { ratio: 1, shadows: false, far: 260 },
-  high: { ratio: 2, shadows: true, far: 480 },
+  low: { ratio: 1, shadows: false, far: 220, near: 70 },
+  high: { ratio: 2, shadows: true, far: 380, near: 130 },
 };
-const HAZE = 0xc9d9e2, SHADOW_SPAN = 62, SHADOW_MAP = 2048;
-const SUN = new THREE.Vector3(0.55, 0.85, 0.42).normalize();
+const HAZE = 0xa9b3c2, SHADOW_SPAN = 62, SHADOW_MAP = 2048;
+const SUN = new THREE.Vector3(0.556, 0.745, 0.368).normalize() // where the sun sits in sky.webp;
 
 export class Graphics {
-  constructor(canvas) {
+  constructor(canvas, textures) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(HAZE, 80, 400);
-    this.scene.add(new THREE.HemisphereLight(0xcfe4f5, 0x8a7a66, 1.7));
+    // Light from the whole sky, measured from the sky photo itself
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromEquirectangular(textures.env).texture; pmrem.dispose();
+    this.scene.environmentIntensity = 1.25;
 
-    const sun = this.sun = new THREE.DirectionalLight(0xfff0d8, 3.1);
+    const sun = this.sun = new THREE.DirectionalLight(0xffecd0, 4.2);
     const c = sun.shadow.camera;
     c.left = c.bottom = -SHADOW_SPAN; c.right = c.top = SHADOW_SPAN; c.near = 10; c.far = 260;
     sun.shadow.mapSize.setScalar(SHADOW_MAP); sun.shadow.normalBias = 0.06; sun.shadow.bias = -0.0004;
@@ -25,12 +28,11 @@ export class Graphics {
 
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-      uniforms: { haze: { value: new THREE.Color(HAZE) }, top: { value: new THREE.Color(0x3f7fb8) }, sun: { value: SUN } },
+      uniforms: { sky: { value: textures.sky }, haze: { value: new THREE.Color(HAZE) } },
       vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); }',
-      fragmentShader: `uniform vec3 haze,top,sun; varying vec3 d;
-        void main(){ vec3 n=normalize(d); vec3 c=mix(haze,top,pow(smoothstep(0.,.75,n.y),.7));
-          float s=max(dot(n,sun),0.); c+=vec3(1.,.85,.6)*(pow(s,700.)*3.+pow(s,12.)*.18);
-          gl_FragColor=vec4(c,1.);
+      fragmentShader: `uniform sampler2D sky; uniform vec3 haze; varying vec3 d;
+        void main(){ vec3 n=normalize(d); vec2 uv=vec2(atan(n.z,n.x)/6.2831853+.5, asin(clamp(n.y,0.,1.))/1.5707963);
+          gl_FragColor=vec4(mix(haze, texture2D(sky,uv).rgb*1.12, smoothstep(.015,.16,n.y)),1.);
           #include <colorspace_fragment>
         }`,
     }));

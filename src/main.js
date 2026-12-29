@@ -4,7 +4,8 @@ import { Graphics } from './graphics.js';
 import { Input } from './input.js';
 import { Car } from './vehicle.js';
 import { FollowCamera } from './camera.js';
-import { createTestBlock } from './world/testBlock.js';
+import { createCity } from './world/city.js';
+import { loadTextures, makeMaterials } from './world/materials.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -23,15 +24,18 @@ const applyUpdate = registerSW({
   },
 });
 
-try { boot(); } catch (err) {
+boot().catch((err) => {
   console.error(err);
   $('msg').textContent = `The game could not start: ${err.message}. Update Chrome, then reload.`;
   $('play').hidden = true;
-}
+});
 
-function boot() {
-  const gfx = new Graphics($('view'));
-  const world = createTestBlock();
+async function boot() {
+  const progress = (p) => { $('play').textContent = `Loading ${Math.round(p * 100)}%`; };
+  progress(0);
+  const [textures, map] = await Promise.all([loadTextures((p) => progress(p * 0.5)), fetch('map/indiranagar.json').then((r) => { if (!r.ok) throw new Error('the map did not load'); return r.json(); })]);
+  const gfx = new Graphics($('view'), textures);
+  const world = await createCity(map, makeMaterials(textures), (p) => progress(0.5 + p * 0.5));
   const input = new Input();
   const car = new Car(world);
   const follow = new FollowCamera(world);
@@ -51,6 +55,7 @@ function boot() {
       await screen.orientation.lock('landscape');
     } catch { /* not supported here; the rotate message covers it */ }
   };
+  $('play').textContent = 'Drive'; $('play').disabled = false;
   $('play').onclick = () => { playing = true; $('start').hidden = true; $('hud').hidden = false; fullscreen(); };
   $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : fullscreen());
   $('quality').onclick = () => setQuality(gfx.quality === 'high' ? 'low' : 'high');
@@ -76,6 +81,7 @@ function boot() {
     eye.copy(focus); eye.y = car.heave;
     follow.update(eye, car.mesh.root.rotation.y, car.speed, input.lookX, dt);
     input.lookX = 0;
+    world.cull(focus.x, focus.z, gfx.preset.far, gfx.preset.near);
     gfx.render(follow.cam, focus);
 
     frames++;

@@ -1,0 +1,274 @@
+import * as THREE from 'three';
+import { CollisionWorld } from '../collision.js';
+import { rng, treeModel, poleModel, parkedCar, autoRickshaw, scooter, barricade } from './models.js';
+
+// Builds the streets from public/map/indiranagar.json, tile by tile, so that
+// whole tiles out of view cost nothing. See tools/build_map.py for the data.
+export const KERB = 0.13;
+const FLOOR = 3.2, BAY = 3.2, ATLAS = 4;
+const SMALL = new Set(['kerb', 'fence', 'marks']);
+const HUMP_LEN = 1.4, HUMP_H = 0.1;
+const WALLS = ['#e8dcc4', '#efe9dc', '#d8a583', '#c9cfca', '#e3c58c', '#b5bfa2', '#cda093', '#dcdfe0', '#f0dfae', '#c4a98c', '#e6e2da', '#a9b8bf'];
+const FENCE_WALLS = ['#d9cfba', '#c7b299', '#b9b5aa', '#d0a98a', '#e2ddd0', '#a9ad9a', '#c0a58e', '#cfcabc'];
+const CARS = ['#f2f2ef', '#d9dadb', '#8f9599', '#2b2f34', '#7e1a1c', '#1d3f6e', '#c9c3b5', '#f2f2ef'];
+const BIKES = ['#25282c', '#7c1518', '#1f4a80', '#8c8f92', '#25282c', '#c9a227', '#3a3d40', '#e8e8e4'];
+
+class Builder { // collects triangles for one material
+  constructor(colour) { this.p = []; this.n = []; this.u = []; this.c = colour ? [] : null; this.i = []; }
+  // Corners anticlockwise as seen from the front: bottom left, bottom right, top right, top left
+  quad(a, b, c, d, n, uv, col) {
+    const k = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); for (let q = 0; q < 4; q++) this.n.push(...n);
+    this.u.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
+    if (this.c) for (let q = 0; q < 4; q++) this.c.push(col.r, col.g, col.b);
+    this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  flat(rings, y, size, col) { // filled area with holes, facing up
+    const v = rings.map((r) => { const o = []; for (let i = 0; i < r.length; i += 2) o.push(new THREE.Vector2(r[i] / 100, r[i + 1] / 100)); return o; });
+    const faces = THREE.ShapeUtils.triangulateShape(v[0], v.slice(1)), all = v.flat(), k = this.p.length / 3;
+    for (const q of all) { this.p.push(q.x, y, q.y); this.n.push(0, 1, 0); this.u.push(q.x / size, -q.y / size); if (this.c) this.c.push(col.r, col.g, col.b); }
+    for (const [a, b, c] of faces) { const A = all[a], B = all[b], C = all[c]; const s = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x); s > 0 ? this.i.push(k + a, k + c, k + b) : this.i.push(k + a, k + b, k + c); }
+  }
+  // Low wall that follows a line: both sides and the top
+  ribbon(l, half, y0, y1, uLen, col, top = true, closed = false) {
+    const pts = []; for (let i = 0; i < l.length; i += 2) pts.push([l[i] / 100, l[i + 1] / 100]); if (closed) pts.push(pts[0]);
+    const off = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / L * half, -(b[0] - a[0]) / L * half]; });
+    let u = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], [ox, oz] = off[i], [qx, qz] = off[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.01) continue;
+      const u1 = u + L / uLen, nx = (bz - az) / L, nz = -(bx - ax) / L, v = (y1 - y0) / uLen;
+      this.quad([bx + qx, y0, bz + qz], [ax + ox, y0, az + oz], [ax + ox, y1, az + oz], [bx + qx, y1, bz + qz], [nx, 0, nz], [u1, 0, u, v], col);
+      this.quad([ax - ox, y0, az - oz], [bx - qx, y0, bz - qz], [bx - qx, y1, bz - qz], [ax - ox, y1, az - oz], [-nx, 0, -nz], [u, 0, u1, v], col);
+      if (top) this.quad([bx + qx, y1, bz + qz], [ax + ox, y1, az + oz], [ax - ox, y1, az - oz], [bx - qx, y1, bz - qz], [0, 1, 0], [u1, 0, u, 0.1], col);
+      u = u1;
+    }
+  }
+  box(x0, y0, z0, x1, y1, z1, col) {
+    const f = [0, 0, 1, 1];
+    this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], f, col); this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], f, col);
+    this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0], f, col); this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], f, col);
+    this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], f, col);
+  }
+  mesh(mat, cast) {
+    if (!this.i.length) return null;
+    const g = new THREE.BufferGeometry(); g.setIndex(this.i);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
+    if (this.c) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; return m;
+  }
+}
+
+export async function createCity(data, mats, onProgress) {
+  const group = new THREE.Group(), collision = new CollisionWorld(), tiles = new Map(), T = data.tileSize;
+  const palette = WALLS.map((c) => new THREE.Color(c)), fencePalette = FENCE_WALLS.map((c) => new THREE.Color(c));
+  const grey = new THREE.Color('#b0aaa0'), dark = new THREE.Color('#1d1e20'), slab = new THREE.Color('#cfc8ba'), signBack = new THREE.Color('#3a3d40');
+  const trees = [treeModel(3), treeModel(11), treeModel(29)], pole = poleModel(), fence = barricade();
+  const vehicles = { car: [parkedCar(), CARS, 0.86, 1.95], auto: [autoRickshaw(), ['#ffffff'], 0.66, 1.35], bike: [scooter(), BIKES, 0.3, 0.85] };
+  const o = new THREE.Object3D(), tint = new THREE.Color();
+  const names = nameBoards(data);
+
+  const instanced = (geo, mat, list, place, cast = true) => {
+    if (!list.length) return null;
+    const m = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((it, i) => { o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(1); const c = place(it, i); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (c?.isColor) m.setColorAt(i, c); });
+    m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); m.matrixAutoUpdate = false; return m;
+  };
+
+  const building = (b, B) => {
+    const r = rng(b.s), n = b.p.length / 2, col = palette[Math.floor(r() * palette.length)], shop = b.k > 0, floors = b.f;
+    const y0 = 0, h = floors * FLOOR + KERB, office = b.k === 2 && r() < 0.35, upper = office ? 6 : b.k === 2 && r() < 0.5 ? 7 : -1, trim = Math.floor(r() * 6), balcony = !office && r() < 0.55;
+    const P = (i) => [b.p[(i % n) * 2] / 100, b.p[(i % n) * 2 + 1] / 100];
+    collision.addPolygon(Array.from({ length: n }, (_, i) => P(i)), h);
+    for (let i = 0; i < n; i++) {
+      const a = P(i), c = P(i + 1), L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) continue;
+      const nx = (c[1] - a[1]) / L, nz = -(c[0] - a[0]) / L, face = b.e[i], bays = Math.max(1, Math.round(L / BAY)), narrow = L / bays < 1.9;
+      // Seen from outside, the wall runs from c (left) to a (right)
+      const at = (t) => [c[0] + (a[0] - c[0]) * t, c[1] + (a[1] - c[1]) * t];
+      for (let f = 0; f <= floors; f++) {
+        const ya = f === 0 ? y0 : f * FLOOR + KERB, yb = f === floors ? h + 0.95 : (f + 1) * FLOOR + KERB;
+        for (let k = 0; k < bays; k++) {
+          let id = 3, x = r();
+          if (f === floors || face === 2 || narrow) id = 3;
+          else if (f === 0) id = shop && face === 1 ? [8, 9, 9, 14, 6, 7, 10, 11][Math.floor(x * 8)] : face === 1 ? [12, 13, 11, 13, 15][Math.floor(x * 5)] : x < 0.5 ? 13 : 15;
+          else if (upper >= 0 && face === 1) id = upper;
+          else if (face === 1) id = x < 0.62 ? [0, 1, 4, 2, 1, 0][trim] : [0, 1, 5, 4, 2, 5][Math.floor(r() * 6)];
+          else id = x < 0.4 ? 3 : x < 0.75 ? 0 : x < 0.88 ? 4 : 5;
+          const p = at(k / bays), q = at((k + 1) / bays), U = id % ATLAS, V = ATLAS - 1 - Math.floor(id / ATLAS), e = 0.004;
+          const plain = f === floors || face === 2 || narrow, u0 = plain ? 0.3 : 0, u1 = plain ? 0.5 : 1, v0 = f === floors ? 0.5 : 0, v1 = f === floors ? 0.75 : 1;
+          B.facade.quad([p[0], ya, p[1]], [q[0], ya, q[1]], [q[0], yb, q[1]], [p[0], yb, p[1]], [nx, 0, nz],
+            [(U + u0) / ATLAS + e, (V + v0) / ATLAS + e, (U + u1) / ATLAS - e, (V + v1) / ATLAS - e], col);
+        }
+      }
+      if (face !== 1 || L < 3) continue;
+      // Signboards, one per shop, standing proud of the wall
+      const strip = (t0, t1, ya, yb, out, cell, back = signBack) => { // a shallow box on the wall; cell is a sign picture
+        const p = at(t0), q = at(t1), w = (v, d) => [v[0] + nx * d, v[1] + nz * d], A = w(p, 0), D = w(q, 0), E = w(p, out), F = w(q, out);
+        const full = [0, 0, 1, 1], tx = (q[0] - p[0]), tz = (q[1] - p[1]), tl = Math.hypot(tx, tz) || 1;
+        if (cell >= 0) { const cu = (cell % 4) / 4, cv = 1 - (Math.floor(cell / 4) + 1) / 16; B.signs.quad([E[0], ya, E[1]], [F[0], ya, F[1]], [F[0], yb, F[1]], [E[0], yb, E[1]], [nx, 0, nz], [cu + 0.002, cv + 0.001, cu + 0.248, cv + 0.0615], back); }
+        else B.wall.quad([E[0], ya, E[1]], [F[0], ya, F[1]], [F[0], yb, F[1]], [E[0], yb, E[1]], [nx, 0, nz], full, back);
+        B.wall.quad([E[0], yb, E[1]], [F[0], yb, F[1]], [D[0], yb, D[1]], [A[0], yb, A[1]], [0, 1, 0], full, back);
+        B.wall.quad([A[0], ya, A[1]], [D[0], ya, D[1]], [F[0], ya, F[1]], [E[0], ya, E[1]], [0, -1, 0], full, back);
+        B.wall.quad([A[0], ya, A[1]], [E[0], ya, E[1]], [E[0], yb, E[1]], [A[0], yb, A[1]], [-tx / tl, 0, -tz / tl], full, back);
+        B.wall.quad([F[0], ya, F[1]], [D[0], ya, D[1]], [D[0], yb, D[1]], [F[0], yb, F[1]], [tx / tl, 0, tz / tl], full, back);
+      };
+      if (shop) {
+        const count = Math.max(1, Math.round(L / 5.2));
+        for (let k = 0; k < count; k++) {
+          const w = L / count, sw = Math.min(w - 0.3, 4.6), t = (k + 0.5) / count, d = sw / 2 / L, sh = Math.min(1.05, sw / 4);
+          strip(t - d, t + d, 2.72, 2.72 + sh, 0.18, Math.floor(r() * 64));
+          if (r() < 0.4) strip(t - d, t + d, 2.56, 2.64, 1.1, -1, pickColour(r, palette, grey)); // awning
+          if (floors > 1 && r() < 0.3) strip(t - d * 0.8, t + d * 0.8, FLOOR * 1 + 2.62, FLOOR + 2.62 + sh * 0.8, 0.12, Math.floor(r() * 64));
+        }
+      }
+      if (balcony && L > 4) for (let f = 1; f < floors; f++) {
+        const y = f * FLOOR + KERB, d = 0.95, t0 = 0.06, t1 = b.k ? 0.94 : 0.55 + r() * 0.35, p = at(t0), q = at(t1);
+        strip(t0, t1, y - 0.14, y, d, -1, slab);
+        const E = [p[0] + nx * d, p[1] + nz * d], F = [q[0] + nx * d, q[1] + nz * d], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        B.fence.quad([E[0], y, E[1]], [F[0], y, F[1]], [F[0], y + 0.95, F[1]], [E[0], y + 0.95, E[1]], [nx, 0, nz], [0, 0, len, 1]);
+        for (const [s, e] of [[p, E], [F, q]]) B.fence.quad([s[0], y, s[1]], [e[0], y, e[1]], [e[0], y + 0.95, e[1]], [s[0], y + 0.95, s[1]], [nz, 0, -nx], [0, 0, 1, 1]);
+      }
+    }
+    B.wall.flat([b.p], h, 4, grey);
+    // Rooftop: stair room and the usual black water tank
+    let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += P(i)[0] / n; cz += P(i)[1] / n; }
+    if (inside(b.p, cx, cz)) { const s = 1.3 + r(); if (r() < 0.6) B.wall.box(cx - s, h, cz - s, cx + s, h + 2.5, cz + s, col); B.tanks.push([cx + (r() - 0.5) * 2, r() < 0.5 ? h + 2.5 : h, cz + (r() - 0.5) * 2, 0.8 + r() * 0.5]); }
+  };
+
+  const layers = []; // per tile: the big shapes, and small things hidden at a distance
+  let done = 0, slice = performance.now();
+  const wires = new Map();
+  for (const t of data.tiles) {
+    const B = { asphalt: new Builder(), foot: new Builder(), plot: new Builder(), green: new Builder(), kerb: new Builder(), median: new Builder(), marks: new Builder(), facade: new Builder(true), wall: new Builder(true), fence: new Builder(), signs: new Builder(), boards: new Builder(), tanks: [], bushes: [] };
+    const cell = new THREE.Group(), detail = new THREE.Group(); group.add(cell, detail); tiles.set(key(t.i, t.j), t); layers.push({ t, cell, detail });
+    for (const r of t.asphalt) B.asphalt.flat(r, 0, 3.4);
+    for (const r of t.foot) B.foot.flat(r, KERB, 2.4);
+    for (const r of t.plot) B.plot.flat(r, KERB - 0.01, 3);
+    for (const r of t.green) B.green.flat(r, KERB - 0.01, 4);
+    for (const l of t.kerb) B.kerb.ribbon(l, 0.1, -0.02, KERB + 0.03, 2);
+    for (const r of t.median) {
+      B.plot.flat(r, 0.3, 3);
+      const q = r[0], rr = rng(q[0] + q[1]); let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9;
+      for (let i = 0; i < q.length; i += 2) { bx0 = Math.min(bx0, q[i]); bx1 = Math.max(bx1, q[i]); bz0 = Math.min(bz0, q[i + 1]); bz1 = Math.max(bz1, q[i + 1]); }
+      for (let k = (bx1 - bx0 + bz1 - bz0) / 60; k > 0; k--) { const x = bx0 + rr() * (bx1 - bx0), z = bz0 + rr() * (bz1 - bz0); if (inside(q, x / 100, z / 100)) B.bushes.push([x, z, 0.13 + rr() * 0.09]); }
+      for (const q of r) { B.median.ribbon(q, 0.1, -0.02, 0.36, 2, undefined, true, true); collision.addPolygon(pairs(q), 0.36); }
+    }
+    for (const b of t.build) building(b, B);
+    for (const [c, ...l] of t.wall) { B.wall.ribbon(l, 0.09, 0, 1.55, 2, fencePalette[c]); B.wall.ribbon(l, 0.14, 1.55, 1.63, 2, slab); addLine(collision, l, 1.6); }
+    for (const l of t.fence) { B.fence.ribbon(l, 0.01, KERB, 1.35, 1.2, undefined, false); addLine(collision, l, 1.3); }
+
+    // Markings
+    const line = (x0, z0, x1, z1, half) => { const L = Math.hypot(x1 - x0, z1 - z0), ox = (z1 - z0) / L * half, oz = -(x1 - x0) / L * half; B.marks.quad([x1 + ox, 0.02, z1 + oz], [x0 + ox, 0.02, z0 + oz], [x0 - ox, 0.02, z0 - oz], [x1 - ox, 0.02, z1 - oz], [0, 1, 0], [x0, z0, x0 + L, z0 + half * 2]); };
+    const along = (l, on, off, half) => { let carry = 0; for (let i = 0; i + 3 < l.length; i += 2) { const x0 = l[i] / 100, z0 = l[i + 1] / 100, dx = l[i + 2] / 100 - x0, dz = l[i + 3] / 100 - z0, L = Math.hypot(dx, dz); if (L < 0.05) continue; let d = -carry; while (d < L) { const a = Math.max(0, d), b = Math.min(L, d + on); if (b > a + 0.05) line(x0 + dx * a / L, z0 + dz * a / L, x0 + dx * b / L, z0 + dz * b / L, half); d += on + off; } carry = (((L + carry) % (on + off)) + on + off) % (on + off); } };
+    for (const l of t.dash) along(l, 2, 3, 0.06);
+    for (const l of t.solid) along(l, 1e6, 1, 0.05);
+    for (const [x, z, yaw, w] of t.zebra) { const s = Math.sin(yaw), c = Math.cos(yaw), W = w / 100; for (let d = -W / 2 + 0.5; d < W / 2 - 0.2; d += 1) { const X = x / 100 + c * d, Z = z / 100 - s * d; line(X - s * 1.5, Z - c * 1.5, X + s * 1.5, Z + c * 1.5, 0.25); } }
+    for (const [x, z, yaw, w] of t.hump) { // speed breakers
+      const s = Math.sin(yaw), c = Math.cos(yaw), W = w / 200 - 0.1, at = (d, k) => [x / 100 + s * d + c * k, 0.012 + hump(d), z / 100 + c * d - s * k];
+      for (let i = 0; i < 8; i++) { const d0 = -HUMP_LEN + i * HUMP_LEN / 4, d1 = d0 + HUMP_LEN / 4, sl = (hump(d1) - hump(d0)) / (d1 - d0); B.median.quad(at(d0, -W), at(d0, W), at(d1, W), at(d1, -W), norm(-sl * s, 1, -sl * c), [0, 0, W, 0.2]); }
+    }
+    for (const [x, z, yaw, name] of t.board) names.board(B, x / 100, z / 100, yaw, name);
+
+    for (const [k, cast] of [['asphalt'], ['foot'], ['plot'], ['green'], ['kerb'], ['median', true], ['marks'], ['facade', true], ['wall', true], ['fence', true], ['signs', true]]) { const m = B[k].mesh(mats[k], !!cast); if (m) (SMALL.has(k) ? detail : cell).add(m); }
+    const nb = B.boards.mesh(names.material, true); if (nb) detail.add(nb);
+
+    const add = (m) => m && detail.add(m), at = (x, z, y = KERB) => o.position.set(x / 100, y, z / 100);
+    for (let k = 0; k < 3; k++) {
+      const list = t.tree.filter((_, i) => i % 3 === k), put = ([x, z, s], i) => { at(x, z); o.scale.setScalar(s); o.rotation.y = (x * 7 + z) % 6.28; const g = 0.5 + (Math.abs(x + z * 3) % 40) / 130; return tint.setRGB(g * (0.95 + (Math.abs(x) % 30) / 90), g * 0.92, g * 0.72); };
+      const crowns = instanced(trees[k].crown, mats.leaves, list, put); if (crowns) cell.add(crowns); add(instanced(trees[k].trunk, mats.bark, list, (v) => { put(v); }));
+    }
+    add(instanced(trees[0].crown, mats.leaves, B.bushes, ([x, z, s]) => { at(x, z, 0.35 - 3.4 * s); o.scale.setScalar(s); o.rotation.y = x; return tint.setRGB(0.6, 0.62, 0.42); }));
+    for (const [x, z, s] of t.tree) collision.addCircle(x / 100, z / 100, 0.24 * s);
+    for (const [k, [geo, cols, hw, hl]] of Object.entries(vehicles)) {
+      const list = t.park.filter((p) => p[3] === k);
+      add(instanced(geo, mats.painted, list, ([x, z, yaw, , c]) => { at(x, z, 0); o.rotation.y = yaw; if (k === 'bike') o.rotation.z = 0.12; return tint.set(cols[c % cols.length]); }));
+      for (const [x, z, yaw] of list) { const s = Math.sin(yaw), c = Math.cos(yaw), X = x / 100, Z = z / 100; collision.addPolygon([[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].map(([a, b]) => [X + c * a + s * b, Z - s * a + c * b]), 1.3); }
+    }
+    add(instanced(new THREE.CylinderGeometry(0.62, 0.66, 1.4, 12).translate(0, 0.7, 0), mats.wall_plain, B.tanks, ([x, y, z, s]) => { o.position.set(x, y, z); o.scale.setScalar(s); }));
+    const gates = t.gate.flatMap(([x, z, yaw, w]) => { const n = Math.max(1, Math.round(w / 210)), out = []; for (let i = 0; i < n; i++) { const d = (i + 0.5) / n * w - w / 2; out.push([x + Math.cos(yaw) * d, z - Math.sin(yaw) * d, yaw]); } return out; });
+    add(instanced(fence, mats.painted, gates, ([x, z, yaw]) => { at(x, z, 0); o.rotation.y = yaw; }));
+
+    done++;
+    if (performance.now() - slice > 40) { onProgress(done / data.tiles.length); await new Promise((r) => setTimeout(r)); slice = performance.now(); }
+  }
+
+  // Poles, with wires sagging from one to the next
+  const poleTiles = new Map();
+  for (const [, ...run] of data.poles) run.forEach(([x, z, yaw], i) => {
+    const k = key(Math.floor(x / 100 / T), Math.floor(z / 100 / T));
+    if (!poleTiles.has(k)) { poleTiles.set(k, []); wires.set(k, []); }
+    poleTiles.get(k).push([x, z, yaw]); collision.addCircle(x / 100, z / 100, 0.14);
+    if (!i) return;
+    const [px, pz, py] = run[i - 1], w = wires.get(k);
+    for (const [dx, y, sag] of [[-0.75, 8.1, 0.5], [0, 8.1, 0.55], [0.75, 8.1, 0.5], [-0.55, 7.36, 0.7], [0.55, 7.36, 0.75], [0.1, 6.2, 0.9], [0.12, 6.05, 1.15]]) {
+      const A = [px / 100 + Math.cos(py) * dx, pz / 100 - Math.sin(py) * dx], C = [x / 100 + Math.cos(yaw) * dx, z / 100 - Math.sin(yaw) * dx], pt = (t) => [A[0] + (C[0] - A[0]) * t, y - 4 * sag * t * (1 - t), A[1] + (C[1] - A[1]) * t];
+      for (let s = 0; s < 7; s++) w.push(...pt(s / 7), ...pt((s + 1) / 7));
+    }
+  });
+  for (const [k, list] of poleTiles) {
+    const { detail } = layers.find((l) => key(l.t.i, l.t.j) === k) || layers[0];
+    detail.add(instanced(pole, mats.painted, list, ([x, z, yaw]) => { o.position.set(x / 100, KERB, z / 100); o.rotation.y = yaw; }));
+    if (wires.get(k).length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires.get(k), 3)); detail.add(new THREE.LineSegments(g, mats.wire)); }
+  }
+
+  // The Freedom Wall: art runs on from piece to piece
+  const total = data.mural.reduce((s, l) => s + length(l), 0), art = new Builder(), cap = new Builder(true); let u = 0;
+  for (const l of data.mural) {
+    const n = length(l); art.ribbon(l, 0.12, KERB, 2.75, n, undefined, false);
+    const uv = art.u, start = uv.length - 16 * (l.length / 2 - 1);
+    for (let i = start; i < uv.length; i += 2) { uv[i] = 1 - (u + uv[i] * n) / total * 1; uv[i + 1] = uv[i + 1] > 0 ? 0.998 : 0.002; }
+    cap.ribbon(l, 0.2, 2.75, 2.87, 2, slab); addLine(collision, l, 2.8); u += n;
+  }
+  group.add(art.mesh(mats.mural, true), cap.mesh(mats.wall, true));
+  collision.addPolygon(pairs(data.bounds), 1.2);
+
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#8f8778', roughness: 1 }));
+  base.position.set(0, -0.35, -500); group.add(base);
+
+  return {
+    group, collision, spawn: { x: data.spawn[0] / 100, z: data.spawn[1] / 100, yaw: data.spawn[2] },
+    // Show only tiles in range; small things have a shorter range.
+    cull(x, z, far, near) {
+      for (const { t, cell, detail } of layers) {
+        const d = Math.hypot(Math.max(t.i * T - x, 0, x - (t.i + 1) * T), Math.max(t.j * T - z, 0, z - (t.j + 1) * T));
+        cell.visible = d < far; detail.visible = d < near;
+      }
+    },
+    heightAt(x, z) {
+      const t = tiles.get(key(Math.floor(x / T), Math.floor(z / T))); if (!t) return KERB;
+      if (!t.asphalt.some((r) => inside(r[0], x, z) && !r.slice(1).some((h) => inside(h, x, z)))) return KERB;
+      for (const [hx, hz, yaw, w] of t.hump) { const dx = x - hx / 100, dz = z - hz / 100, d = dx * Math.sin(yaw) + dz * Math.cos(yaw); if (Math.abs(d) < HUMP_LEN && Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) < w / 200) return hump(d); }
+      return 0;
+    },
+  };
+}
+
+const key = (i, j) => i * 1000 + j;
+const hump = (d) => (Math.abs(d) < HUMP_LEN ? HUMP_H * 0.5 * (1 + Math.cos((Math.PI * d) / HUMP_LEN)) : 0);
+const norm = (x, y, z) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
+const pairs = (l) => { const o = []; for (let i = 0; i < l.length; i += 2) o.push([l[i] / 100, l[i + 1] / 100]); return o; };
+const length = (l) => { let s = 0; for (let i = 2; i < l.length; i += 2) s += Math.hypot(l[i] - l[i - 2], l[i + 1] - l[i - 1]) / 100; return s; };
+const addLine = (c, l, h) => { const p = pairs(l); for (let i = 1; i < p.length; i++) c.addSegment(...p[i - 1], ...p[i], h); };
+const pickColour = (r, a, b) => (r() < 0.5 ? b : a[Math.floor(r() * a.length)]);
+function inside(ring, x, z) { // ring in centimetres
+  x *= 100; z *= 100; let c = false;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) if (ring[i + 1] > z !== ring[j + 1] > z && x < ((ring[j] - ring[i]) * (z - ring[i + 1])) / (ring[j + 1] - ring[i + 1]) + ring[i]) c = !c;
+  return c;
+}
+
+// Blue street-name boards, lettered with the real street names
+function nameBoards(data) {
+  const list = [...new Set(data.tiles.flatMap((t) => t.board.map((b) => b[3])))], rows = Math.max(1, Math.ceil(list.length / 4)), H = 2 ** Math.ceil(Math.log2(rows * 48));
+  const c = document.createElement('canvas'); c.width = 1024; c.height = H; const g = c.getContext('2d');
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  list.forEach((n, i) => { const x = (i % 4) * 256, y = Math.floor(i / 4) * 48; g.fillStyle = '#0d4a8f'; g.fillRect(x, y, 256, 48); g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(x + 4, y + 4, 248, 40); g.fillStyle = '#fff'; g.font = '700 24px system-ui,sans-serif'; g.fillText(n, x + 128, y + 25, 232); });
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const steel = new THREE.Color('#7b8083');
+  return {
+    material: new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }),
+    board(B, x, z, yaw, name) {
+      const i = list.indexOf(name), u = (i % 4) / 4, v = 1 - (Math.floor(i / 4) + 1) * 48 / H, uv = [u + 0.002, v + 2 / H, u + 0.248, v + 46 / H];
+      const s = Math.sin(yaw), k = Math.cos(yaw), hw = 0.8, y0 = 2.05, y1 = 2.38;
+      for (const f of [1, -1]) B.boards.quad([x - k * hw * f + s * 0.03 * f, y0, z + s * hw * f + k * 0.03 * f], [x + k * hw * f + s * 0.03 * f, y0, z - s * hw * f + k * 0.03 * f], [x + k * hw * f + s * 0.03 * f, y1, z - s * hw * f + k * 0.03 * f], [x - k * hw * f + s * 0.03 * f, y1, z + s * hw * f + k * 0.03 * f], [s * f, 0, k * f], uv);
+      for (const d of [-0.7, 0.7]) { const px = x + k * d, pz = z - s * d; B.wall.box(px - 0.025, 0, pz - 0.025, px + 0.025, 2.4, pz + 0.025, steel); }
+    },
+  };
+}

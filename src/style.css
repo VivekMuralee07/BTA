@@ -34,3 +34,6 @@ button { font:inherit; color:#fff; border:0; touch-action:none; }
 #rotate { display:none; background:var(--ink); align-items:center; text-align:center; font-size:20px; z-index:9; }
 @media (orientation:portrait) { #rotate { display:flex; } }
 @media (max-height:340px) { #gas{height:104px} #brake{height:78px} #stick{bottom:calc(var(--b) + 14px)} }
+#osm { position:fixed; left:50%; bottom:calc(var(--b) + 5px); transform:translateX(-50%); padding:2px 7px; border-radius:5px; background:#12202b99; font-size:11px; font-weight:400; }
+#osm a { color:#fff; text-decoration:none; }
+#play:disabled { opacity:.75; }

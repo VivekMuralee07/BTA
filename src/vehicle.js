@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CAR, carParts, wheelParts } from './world/models.js';
 
 // Yaw 0 faces +z. Forward = (sin yaw, cos yaw), right = (-cos yaw, sin yaw).
-const WHEELBASE = 2.45, TRACK = 1.44, WHEEL_R = 0.3;
+const WHEELBASE = CAR.base, TRACK = CAR.track, WHEEL_R = CAR.wheel;
 const HIT_R = 0.84, HIT_OFFSETS = [1.18, 0, -1.18];
 const TOP = 31, TOP_REVERSE = 7;   // m/s
 const GRIP = 9.5, GRIP_HAND = 4.2; // m/s² of sideways grip
@@ -124,70 +125,38 @@ export class Car {
   }
 }
 
-// An original small hatchback, drawn in code.
 function buildCar() {
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
-  const paint = new THREE.MeshStandardMaterial({ color: 0xc8321f, roughness: 0.32, metalness: 0.25 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x141c22, roughness: 0.08, metalness: 0.6 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.85 });
-  const silver = new THREE.MeshStandardMaterial({ color: 0xc4c8cb, roughness: 0.35, metalness: 0.7 });
-  const lamp = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2d0, emissiveIntensity: 0.7 });
-  const brakeLight = new THREE.MeshStandardMaterial({ color: 0x9c0f0f, emissive: 0xff1a10, emissiveIntensity: 0.25 });
-
-  // Side view (length, height) pushed out to a width.
-  const slab = (draw, width, bevel) => {
-    const s = new THREE.Shape(); draw(s);
-    const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 10 });
-    g.translate(0, 0, -(width - bevel * 2) / 2);
-    return g.rotateY(-Math.PI / 2);
-  };
-  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const paint = new THREE.MeshPhysicalMaterial({ color: 0xb3241a, roughness: 0.42, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.06 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x0d1418, roughness: 0.04, metalness: 0.4 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.8 });
+  const silver = new THREE.MeshStandardMaterial({ color: 0xc4c8cb, roughness: 0.3, metalness: 0.85 });
+  const lamp = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2d0, emissiveIntensity: 0.5, roughness: 0.15 });
+  const brakeLight = new THREE.MeshStandardMaterial({ color: 0x9c0f0f, emissive: 0xff1a10, emissiveIntensity: 0.25, roughness: 0.2 });
   const add = (mat, parent, ...gs) => {
+    gs = gs.map((g) => (g.index ? g.toNonIndexed() : g));
     const m = new THREE.Mesh(gs.length > 1 ? mergeGeometries(gs) : gs[0], mat);
-    m.castShadow = true; parent.add(m); return m;
+    m.castShadow = m.receiveShadow = true; parent.add(m); return m;
   };
-  const half = WHEELBASE / 2, arch = 0.36;
-
-  add(paint, body,
-    slab((s) => {
-      s.moveTo(-1.86, 0.3); s.lineTo(-half - arch, 0.3);
-      s.absarc(-half, 0.3, arch, Math.PI, 0, true); s.lineTo(half - arch, 0.3);
-      s.absarc(half, 0.3, arch, Math.PI, 0, true); s.lineTo(1.84, 0.3);
-      s.quadraticCurveTo(1.92, 0.5, 1.86, 0.68); s.quadraticCurveTo(1.6, 0.86, 0.95, 0.92);
-      s.lineTo(-1.8, 0.96); s.quadraticCurveTo(-1.92, 0.7, -1.86, 0.3);
-    }, 1.68, 0.06),
-    slab((s) => { s.moveTo(0.12, 1.42); s.quadraticCurveTo(-0.5, 1.53, -1.42, 1.42); s.lineTo(-1.42, 1.38); s.lineTo(0.12, 1.38); }, 1.3, 0.05),
-  );
-  add(glass, body, slab((s) => { s.moveTo(0.95, 0.88); s.lineTo(0.16, 1.4); s.lineTo(-1.42, 1.4); s.lineTo(-1.76, 0.9); }, 1.42, 0.05));
-  add(black, body,
-    box(1.5, 0.2, 3.5, 0, 0.32, 0), box(1.62, 0.2, 0.14, 0, 0.38, 1.88), box(1.62, 0.2, 0.14, 0, 0.38, -1.88),
-    box(0.8, 0.12, 0.05, 0, 0.62, 1.9),
-    box(0.18, 0.14, 0.1, 0.92, 1.0, 0.62), box(0.18, 0.14, 0.1, -0.92, 1.0, 0.62),
-    box(0.05, 0.52, 0.09, 0.735, 1.15, -0.45), box(0.05, 0.52, 0.09, -0.735, 1.15, -0.45));
-  add(lamp, body, box(0.34, 0.15, 0.1, 0.58, 0.68, 1.84), box(0.34, 0.15, 0.1, -0.58, 0.68, 1.84));
-  add(brakeLight, body, box(0.16, 0.3, 0.08, 0.68, 0.76, -1.87), box(0.16, 0.3, 0.08, -0.68, 0.76, -1.87));
+  const parts = carParts();
+  add(paint, body, ...parts.paint); add(glass, body, ...parts.glass); add(black, body, ...parts.black);
+  add(lamp, body, ...parts.lamp); add(brakeLight, body, ...parts.brake);
 
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const g = c.getContext('2d');
   g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, 256, 64);
   g.fillStyle = '#111'; g.font = 'bold 42px sans-serif'; g.textAlign = 'center'; g.fillText('KA 03 NAMMA', 128, 47, 236);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const plate = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
-  add(plate, body, new THREE.PlaneGeometry(0.46, 0.115).translate(0, 0.42, 1.955),
-    new THREE.PlaneGeometry(0.46, 0.115).rotateY(Math.PI).translate(0, 0.62, -1.945));
+  add(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }), body, new THREE.PlaneGeometry(0.46, 0.115).translate(0, 0.44, 1.93),
+    new THREE.PlaneGeometry(0.46, 0.115).rotateY(Math.PI).translate(0, 0.64, -1.985));
 
-  const tyre = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.19, 24).rotateZ(Math.PI / 2);
-  const spokes = [new THREE.CylinderGeometry(0.075, 0.075, 0.21, 12).rotateZ(Math.PI / 2)];
-  for (let i = 0; i < 5; i++) spokes.push(new THREE.BoxGeometry(0.2, 0.19, 0.055).translate(0, 0.1, 0).rotateX(i * Math.PI * 0.4));
-  spokes.push(new THREE.TorusGeometry(0.2, 0.018, 6, 24).rotateY(Math.PI / 2).translate(0.09, 0, 0));
-  spokes.push(new THREE.TorusGeometry(0.2, 0.018, 6, 24).rotateY(Math.PI / 2).translate(-0.09, 0, 0));
-  const rim = mergeGeometries(spokes);
+  const { tyre, rim } = wheelParts();
   const wheels = [0, 1, 2, 3].map((i) => {
     const hub = new THREE.Group(), spin = new THREE.Group();
     add(black, spin, tyre); add(silver, spin, rim);
     hub.add(spin);
-    hub.position.set((i % 2 ? -1 : 1) * TRACK / 2, WHEEL_R, i < 2 ? half : -half);
+    hub.position.set((i % 2 ? -1 : 1) * TRACK / 2, WHEEL_R, (i < 2 ? 1 : -1) * WHEELBASE / 2);
     root.add(hub); return hub;
   });
 
