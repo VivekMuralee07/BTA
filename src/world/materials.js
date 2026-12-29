@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STYLES, bodySkin, bodyMaterial } from './bodywork.js';
 
 const FILES = ['asphalt', 'asphalt_n', 'pavers', 'pavers_n', 'dirt', 'dirt_n', 'grass', 'bark', 'plaster', 'facade', 'facade_n', 'facade_o', 'signs', 'leaves', 'blossom', 'litter', 'mural', 'sky', 'env'];
 const DATA = /_[no]$/;
@@ -78,6 +79,11 @@ export function makeMaterials(t) {
     #endif`]], []);
   const foliage = (map) => patch(std({ map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.75 }), [],
     [['#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;']]);
+  // Bodies with drawn skins; the simpler vehicles use plain painted parts
+  const skins = Object.fromEntries(Object.keys(STYLES).map((k) => [k, bodySkin(k)]));
+  m.vehicle = { auto: m.painted, bike: m.painted, moto: m.painted, ...Object.fromEntries(Object.entries(skins).map(([k, s]) => [k, bodyMaterial(s, false)])) };
+  m.playerCar = bodyMaterial(bodySkin('car', 'KA 03 NAMMA'), true);
+  m.scar = std({ map: scarTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 0.95 });
   m.leaves = foliage(t.leaves); m.blossom = foliage(t.blossom);
   return m;
 }
@@ -91,3 +97,11 @@ const kerbTexture = (a, b) => canvasTexture(256, 64, (g) => { g.fillStyle = a; g
 const paintTexture = () => canvasTexture(128, 128, (g) => { g.fillStyle = 'rgba(232,228,214,.88)'; g.fillRect(0, 0, 128, 128); g.globalCompositeOperation = 'destination-out'; wear(g, 128, 128, 620, '0,0,0', 0.8); });
 const fenceTexture = () => canvasTexture(128, 64, (g) => { g.fillStyle = '#6f777a'; for (let x = 4; x < 128; x += 16) g.fillRect(x, 4, 3, 60); g.fillRect(0, 4, 128, 5); g.fillRect(0, 54, 128, 3); });
 const gateTexture = () => canvasTexture(256, 128, (g) => { g.strokeStyle = g.fillStyle = '#23282b'; g.lineWidth = 6; g.strokeRect(3, 3, 250, 122); g.fillRect(124, 0, 8, 128); g.fillRect(0, 84, 256, 44); for (let x = 12; x < 256; x += 14) g.fillRect(x, 0, 4, 90); g.lineWidth = 3; for (let x = 32; x < 256; x += 64) { g.beginPath(); g.arc(x, 42, 20, 0, 7); g.stroke(); } });
+// Left: a square of newer tar. Middle: a cracked, sunken patch. Right: a drain cover.
+const scarTexture = () => canvasTexture(768, 256, (g) => {
+  g.clearRect(0, 0, 768, 256); let q = 11; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = 'rgba(24,25,27,.62)'; g.beginPath(); for (let i = 0; i <= 40; i++) { const t = i / 40 * 4, s = Math.floor(t) % 4, f = t % 1, j = r() * 5, [x, y] = [[18 + f * 220, 18 + j], [238 - j, 18 + f * 220], [238 - f * 220, 238 - j], [18 + j, 238 - f * 220]][s]; if (i) g.lineTo(x, y); else g.moveTo(x, y); } g.fill(); g.strokeStyle = 'rgba(8,8,9,.75)'; g.lineWidth = 5; g.stroke();
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '95,95,96' : '10,10,11'},${r() * 0.35})`; g.fillRect(24 + r() * 208, 24 + r() * 208, 2, 2); }
+  g.save(); g.translate(384, 128); g.strokeStyle = 'rgba(8,8,9,.8)'; for (let i = 0; i < 17; i++) { let a = r() * 6.28, x = (r() - 0.5) * 90, y = (r() - 0.5) * 90; g.lineWidth = 1 + r() * 2.4; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 7; k++) { a += (r() - 0.5) * 1.5; x += Math.cos(a) * 17; y += Math.sin(a) * 17; if (Math.hypot(x, y) > 118) break; g.lineTo(x, y); } g.stroke(); } const s = g.createRadialGradient(0, 0, 10, 0, 0, 100); s.addColorStop(0, 'rgba(70,60,48,.5)'); s.addColorStop(1, 'rgba(70,60,48,0)'); g.fillStyle = s; g.fillRect(-120, -120, 240, 240); g.restore();
+  g.fillStyle = 'rgba(120,116,108,.9)'; g.fillRect(560, 48, 160, 160); g.fillStyle = '#2c2d2f'; g.beginPath(); g.arc(640, 128, 66, 0, 7); g.fill(); g.strokeStyle = '#4a4c4e'; g.lineWidth = 4; g.beginPath(); g.arc(640, 128, 57, 0, 7); g.stroke(); g.fillStyle = '#54575a'; for (let x = -45; x <= 45; x += 15) for (let y = -45; y <= 45; y += 15) if (Math.hypot(x, y) < 50) g.fillRect(636 + x, 124 + y, 8, 8);
+});

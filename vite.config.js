@@ -10,7 +10,7 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'prompt', // main.js decides when it is safe to reload
-      workbox: { globPatterns: ['**/*.{js,css,html,png,webp,json}'], maximumFileSizeToCacheInBytes: 6e6, cleanupOutdatedCaches: true },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,webp,json,bin}'], maximumFileSizeToCacheInBytes: 6e6, cleanupOutdatedCaches: true },
       manifest: {
         name: 'Namma Indiranagar',
         short_name: 'Indiranagar',

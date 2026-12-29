@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 const PRESETS = {
-  low: { ratio: 1, shadows: false, far: 220, near: 70, traffic: 30 },
-  high: { ratio: 2, shadows: true, far: 380, near: 130, traffic: 54 },
+  low: { ratio: 1, shadows: false, far: 220, near: 70, traffic: 50, people: 24 },
+  high: { ratio: 2, shadows: true, far: 380, near: 130, traffic: 90, people: 46 },
 };
 const HAZE = 0xa9b3c2, SHADOW_SPAN = 62, SHADOW_MAP = 2048;
 const SUN = new THREE.Vector3(0.556, 0.745, 0.368).normalize() // where the sun sits in sky.webp;

@@ -40,3 +40,6 @@ button { font:inherit; color:#fff; border:0; touch-action:none; }
 #car { position:absolute; top:calc(var(--t) + 48px); left:calc(var(--l) + 14px); padding:7px 11px; border-radius:8px; background:#12202bb3; display:flex; align-items:center; gap:8px; }
 #car span { width:92px; height:8px; border-radius:4px; background:#ffffff40; overflow:hidden; } #hp { display:block; height:100%; width:100%; }
 #wreck { position:absolute; top:34%; left:50%; transform:translateX(-50%); padding:14px 20px; border-radius:10px; background:#12202be6; font-size:18px; white-space:nowrap; }
+#door { width:84px; height:60px; font-size:14px; } #pedals #door.ready { background:#2f9e63; border-color:#fff; }
+.walking #hand,.walking #brake,.walking #speed { display:none; }
+#say { position:absolute; top:26%; left:50%; transform:translateX(-50%); padding:10px 16px; border-radius:9px; background:#12202bd9; font-size:16px; white-space:nowrap; opacity:0; transition:opacity .25s; } #say.on { opacity:1; }

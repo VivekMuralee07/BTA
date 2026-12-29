@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CAR, SPEC, carParts, wheelParts } from './world/models.js';
+import { CAR, SPEC } from './world/models.js';
+import { bodyGeometry, wheelGeometry } from './world/bodywork.js';
 import { Dents, dentable } from './damage.js';
 import { dent } from './traffic.js';
 
@@ -13,9 +13,9 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 export class Car {
-  constructor(world) {
+  constructor(world, mats) {
     this.world = world;
-    this.mesh = buildCar();
+    this.mesh = buildCar(mats);
     this.prev = { x: 0, z: 0, yaw: 0 };
     this.wheelY = [0, 0, 0, 0]; // FL FR RL RR
     this.spec = SPEC.car; this.dents = new Dents(this.mesh.shell);
@@ -26,7 +26,7 @@ export class Car {
   set w(v) { this.yawRate = v; }
 
   reset() {
-    this.health = 100; this.lastHit = 0; this.lastDv = 0; this.time = 0; this.dents.repair(); this.mesh.lamp.emissiveIntensity = 0.5;
+    this.health = 100; this.lastHit = 0; this.lastDv = 0; this.time = 0; this.dents.repair(); this.mesh.lamps.lampHead.value = 0.35;
     const s = this.world.spawn;
     Object.assign(this, { x: s.x, z: s.z, yaw: s.yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, speed: 0, spin: 0,
       heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, accel: 0, lateral: 0, braking: false, bump: 0 });
@@ -43,7 +43,7 @@ export class Car {
     this.health = Math.max(0, this.health - (dv - 0.9) * 3.6);
     dent(this, this.dents, x, z, nx, nz, dv);
     const ahead = (x - this.x) * Math.sin(this.yaw) + (z - this.z) * Math.cos(this.yaw);
-    if (ahead > 1.3 && dv > 4) this.mesh.lamp.emissiveIntensity = 0; // headlights smashed
+    if (ahead > 1.3 && dv > 4) this.mesh.lamps.lampHead.value = 0; // headlights smashed
     this.onCrash?.(x, z, dv);
   }
 
@@ -141,46 +141,20 @@ export class Car {
       w.rotation.y = i < 2 ? -this.steer : 0;
       w.children[0].rotation.x = this.spin;
     });
-    m.brakeLight.emissiveIntensity = this.braking ? 2.2 : 0.25;
+    m.lamps.lampBrake.value = this.braking ? 1 : 0;
     m.blob.position.y = 0.03 + Math.max(...this.wheelY);
   }
 }
 
-function buildCar() {
-  const root = new THREE.Group(), body = new THREE.Group();
-  root.add(body);
-  const paint = new THREE.MeshPhysicalMaterial({ color: 0xb3241a, roughness: 0.42, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.06 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x0d1418, roughness: 0.04, metalness: 0.4 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.8 });
-  const silver = new THREE.MeshStandardMaterial({ color: 0xc4c8cb, roughness: 0.3, metalness: 0.85 });
-  const lamp = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2d0, emissiveIntensity: 0.5, roughness: 0.15 });
-  const brakeLight = new THREE.MeshStandardMaterial({ color: 0x9c0f0f, emissive: 0xff1a10, emissiveIntensity: 0.25, roughness: 0.2 });
-  const add = (mat, parent, ...gs) => {
-    gs = gs.map((g) => (g.index ? g.toNonIndexed() : g));
-    const m = new THREE.Mesh(gs.length > 1 ? mergeGeometries(gs) : gs[0], mat);
-    m.castShadow = m.receiveShadow = true; parent.add(m); return m;
-  };
-  // Split into small triangles so the body can crumple; the paint can scrape
-  const parts = Object.fromEntries(Object.entries(carParts()).map(([k, list]) => [k, list.map((g) => dentable(g, 0.17))]));
-  const whole = (list) => { const g = mergeGeometries(list), n = g.attributes.position.count; g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); return [g]; };
-  paint.vertexColors = true;
-  const shell = [[paint, whole(parts.paint)], [glass, parts.glass], [black, parts.black], [lamp, parts.lamp], [brakeLight, parts.brake]].map(([m, l]) => add(m, body, ...l).geometry);
-
-  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-  const g = c.getContext('2d');
-  g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, 256, 64);
-  g.fillStyle = '#111'; g.font = 'bold 42px sans-serif'; g.textAlign = 'center'; g.fillText('KA 03 NAMMA', 128, 47, 236);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  add(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }), body, new THREE.PlaneGeometry(0.46, 0.115).translate(0, 0.44, 1.93),
-    new THREE.PlaneGeometry(0.46, 0.115).rotateY(Math.PI).translate(0, 0.64, -1.985));
-
-  const { tyre, rim } = wheelParts();
+function buildCar(mats) {
+  const root = new THREE.Group(), body = new THREE.Group(), mat = mats.playerCar; root.add(body);
+  const add = (parent, g) => { const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+  const shape = dentable(bodyGeometry('car', 2), 0.2), c = shape.attributes.color, paint = new THREE.Color('#b01217'); // fine triangles, so the body can crumple
+  for (let i = 0; i < c.count; i++) c.setXYZ(i, paint.r, paint.g, paint.b);
+  add(body, shape); const wheel = wheelGeometry('car');
   const wheels = [0, 1, 2, 3].map((i) => {
-    const hub = new THREE.Group(), spin = new THREE.Group();
-    add(black, spin, tyre); add(silver, spin, rim);
-    hub.add(spin);
-    hub.position.set((i % 2 ? -1 : 1) * TRACK / 2, WHEEL_R, (i < 2 ? 1 : -1) * WHEELBASE / 2);
-    root.add(hub); return hub;
+    const hub = new THREE.Group(), spin = new THREE.Group(); add(spin, wheel); hub.add(spin);
+    hub.position.set((i % 2 ? -1 : 1) * TRACK / 2, WHEEL_R, (i < 2 ? 1 : -1) * WHEELBASE / 2); root.add(hub); return hub;
   });
 
   // Soft dark patch that stands in for a shadow on Low graphics.
@@ -191,5 +165,5 @@ function buildCar() {
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.2).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(b), transparent: true, depthWrite: false }));
   root.add(blob);
-  return { root, body, wheels, brakeLight, blob, lamp, shell };
+  return { root, body, wheels, blob, lamps: mat.userData.lamps, shell: [shape] };
 }

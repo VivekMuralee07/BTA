@@ -277,8 +277,8 @@ for r in near:
     chance = .34 if r['cls'] == 'primary' else .68
     l = r['g'].offset_curve(-s * (r['w'] / 2 - .95)); d = rnd.uniform(4, 10)
     while d < l.length - 4:
-        p, q = l.interpolate(d), l.interpolate(d + .5); kind = rnd.choices(['car', 'sedan', 'suv', 'auto', 'bike'], [5, 3, 2.4, 1.5, 3])[0]
-        d += 1.9 if kind == 'bike' else rnd.uniform(4.9, 6.2)
+        p, q = l.interpolate(d), l.interpolate(d + .5); kind = rnd.choices(['car', 'sedan', 'suv', 'auto', 'bike', 'moto'], [5, 3, 2.4, 1.5, 2, 2.4])[0]
+        d += 1.5 if kind in ('bike', 'moto') else rnd.uniform(4.9, 6.2)
         if rnd.random() > chance or others.contains(p) or taken.contains(p) or not region.contains(p): continue
         yaw = math.atan2(q.x - p.x, q.y - p.y) + (0 if s == 1 else math.pi)
         parked.append((p.x, p.y, yaw, kind, rnd.randrange(8)))
@@ -327,11 +327,52 @@ for r in near:
         a = r['g'].interpolate(r['g'].project(p) + .5); b = r['g'].interpolate(r['g'].project(p) - .5)
         gates.append((p.x, p.y, math.atan2(a.x - b.x, a.y - b.y), r['w']))
 
+# --- Where people walk, and what stands on the pavement ---------------------------
+blocked = unary_union([asphalt.buffer(.3), all_b.buffer(.4), *[w.buffer(.35) for w, _ in walls], mural.buffer(.5)]); shapely.prepare(blocked)
+walks, props = [], []
+posts = STRtree([Point(t[0], t[1]).buffer(.35) for t in trees] + [Point(p[0], p[1]).buffer(.3) for run, _ in runs for p in run] + [Point(b[0], b[1]).buffer(.9) for b in boards])
+near_road, near_house, on_foot = asphalt.buffer(.2), all_b.buffer(.8), foot.buffer(.3)
+for g in (near_road, near_house, on_foot): shapely.prepare(g)
+placed = []
+def stand(x, z, yaw, kind, room):
+    p = Point(x, z)
+    if not region.contains(p) or len(posts.query(p.buffer(room), 'intersects')) or any(math.dist((x, z), q) < room + 1.6 for q in placed): return
+    placed.append((x, z)); props.append((x, z, yaw, kind))
+for r in near:
+    if r['cls'] == 'service' or r['g'].length < 8: continue
+    main = r['cls'] in ('primary', 'secondary', 'tertiary')
+    for s in (1, -1):
+        l = r['g'].offset_curve(s * (r['w'] / 2 + max(.75, FOOT[r['cls']] * .62)))
+        for q in lines(l.intersection(region).difference(blocked)):
+            if q.length > 7: walks.append((q.simplify(.15), 2 if main else 1))
+        k = r['g'].offset_curve(s * (r['w'] / 2 + (.85 if main else .6))); d = rnd.uniform(5, 16)
+        while d < k.length - 3:
+            a, b = k.interpolate(d), k.interpolate(d + .4); yaw = math.atan2(b.x - a.x, b.y - a.y) + (0 if s > 0 else math.pi)
+            d += rnd.uniform(9, 26) if main else rnd.uniform(14, 40)
+            if near_road.contains(a) or near_house.contains(a) or not on_foot.contains(a): continue
+            kind = rnd.choices(['cart', 'stall', 'board', 'box', 'bin', 'bollard', 'pot', 'rubbish'], [3, 2.2, 3, 1.6, 2, 3, 2, 1] if main else [.5, .2, .1, .6, 1, 0, 5, 1.6])[0]
+            stand(a.x, a.y, yaw, kind, {'cart': 1.5, 'stall': 1.4}.get(kind, .5))
+for w, _ in walls:  # pots along house fronts
+    if rnd.random() < .5:
+        a, b = w.interpolate(.5, normalized=True), w.interpolate(.52, normalized=True)
+        for s in (.42, -.42):
+            p = w.offset_curve(s).interpolate(.5, normalized=True)
+            if foot.contains(p): stand(p.x, p.y, math.atan2(b.x - a.x, b.y - a.y), 'pot', .3); break
+scars = []  # patched tar and drain covers
+for r in near:
+    if r['cls'] == 'service': continue
+    d = rnd.uniform(2, 30)
+    while d < r['g'].length:
+        a, b = r['g'].interpolate(d), r['g'].interpolate(d + .4); yaw = math.atan2(b.x - a.x, b.y - a.y); o = rnd.uniform(-.36, .36) * r['w']
+        if region.contains(a): scars.append((a.x + math.cos(yaw) * o, a.y - math.sin(yaw) * o, yaw + rnd.uniform(-.05, .05), rnd.choices([0, 1, 2], [4, 2, 3])[0], rnd.uniform(.7, 1.5)))
+        d += rnd.uniform(8, 34)
+print('walks', len(walks), round(sum(w.length for w, _ in walks)), 'm, props', len(props), 'scars', len(scars))
+
 # --- Cut into tiles --------------------------------------------------------------
 tiles = {}
 def tile(x, z):
     k = (math.floor(x / TILE), math.floor(z / TILE))
-    if k not in tiles: tiles[k] = dict(i=k[0], j=k[1], **{n: [] for n in ('asphalt', 'foot', 'plot', 'green', 'median', 'kerb', 'build', 'wall', 'door', 'fence', 'dash', 'solid', 'zebra', 'tree', 'park', 'board', 'gate', 'hump')})
+    if k not in tiles: tiles[k] = dict(i=k[0], j=k[1], **{n: [] for n in ('asphalt', 'foot', 'plot', 'green', 'median', 'kerb', 'build', 'wall', 'door', 'fence', 'dash', 'solid', 'zebra', 'tree', 'park', 'board', 'gate', 'hump', 'prop', 'scar')})
     return tiles[k]
 x0, z0, x1, z1 = outer.bounds
 cells = [(i, j, box(i * TILE, j * TILE, (i + 1) * TILE, (j + 1) * TILE)) for i in range(math.floor(x0 / TILE), math.ceil(x1 / TILE)) for j in range(math.floor(z0 / TILE), math.ceil(z1 / TILE))]
@@ -359,12 +400,14 @@ for x, z, y, k, c in parked: tile(x, z)['park'].append([R(x), R(z), Y(y), k, c])
 for x, z, y, n in boards: tile(x, z)['board'].append([R(x), R(z), Y(y), n])
 for x, z, y, w in gates: tile(x, z)['gate'].append([R(x), R(z), Y(y), R(w)])
 
+for x, z, y, k in props: tile(x, z)['prop'].append([R(x), R(z), Y(y), k])
+for x, z, y, k, c in scars: tile(x, z)['scar'].append([R(x), R(z), Y(y), k, round(c, 2)])
 for x, z, y, w in humps: tile(x, z)['hump'].append([R(x), R(z), Y(y), R(w)])
 print('speed breakers', len(humps))
 
 s = route.interpolate(4); n = route.interpolate(8)
 yaw = math.atan2(n.x - s.x, n.y - s.y)
-data = dict(tileSize=TILE, bounds=flat(region.exterior.coords), tiles=list(tiles.values()), roads=edges,
+data = dict(tileSize=TILE, bounds=flat(region.exterior.coords), tiles=list(tiles.values()), roads=edges, walks=[[n, *flat(w.coords)] for w, n in walks],
     poles=[[int(m), *[[R(x), R(z), Y(y)] for x, z, y in run]] for run, m in runs],
     mural=[flat(m.coords) for m in mural_parts], route=flat(route.simplify(.3).coords), spawn=[R(s.x + math.cos(yaw) * 1.6), R(s.y - math.sin(yaw) * 1.6), Y(yaw)])
 (ROOT / 'public/map').mkdir(parents=True, exist_ok=True)

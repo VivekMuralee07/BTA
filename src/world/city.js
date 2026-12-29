@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CollisionWorld } from '../collision.js';
-import { rng, treeModel, bushModel, poleModel, barricade, VEHICLES, PAINTS } from './models.js';
+import { rng, treeModel, bushModel, poleModel, barricade, VEHICLES, FAR, PAINTS, SPEC, PROPS, propModel } from './models.js';
 
 // Builds the streets from public/map/indiranagar.json, tile by tile, so that
 // whole tiles out of view cost nothing. See tools/build_map.py for the data.
@@ -62,9 +62,11 @@ export async function createCity(data, mats, onProgress) {
   const trees = [treeModel(3), treeModel(11, 1.12), treeModel(29, 0.92)], bush = bushModel(5), parked = [], pole = poleModel(), fence = barricade();
   const vehicles = Object.fromEntries(Object.entries(VEHICLES).map(([k, make]) => [k, make()]));
   const patchOf = (side) => { const g = new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setX(i, (u.getX(i) + side) / 2); return g; }, litter = [patchOf(0), patchOf(1)];
+  const props = Object.fromEntries(Object.keys(PROPS).map((k) => [k, propModel(k)])), scars = [0, 1, 2].map((k) => { const g = new THREE.PlaneGeometry(k === 2 ? 1 : 2.2, k === 2 ? 1 : 2.8).rotateX(-Math.PI / 2), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setX(i, (u.getX(i) + k) / 3); return g; });
   const o = new THREE.Object3D(), tint = new THREE.Color();
   const names = nameBoards(data);
 
+  const vehiclesFar = Object.fromEntries(Object.entries(FAR).map(([k, make]) => [k, make()]));
   const instanced = (geo, mat, list, place, cast = true) => {
     if (!list.length) return null;
     const m = new THREE.InstancedMesh(geo, mat, list.length);
@@ -138,7 +140,7 @@ export async function createCity(data, mats, onProgress) {
   const wires = new Map();
   for (const t of data.tiles) {
     const B = { asphalt: new Builder(), foot: new Builder(), plot: new Builder(), green: new Builder(), kerb: new Builder(), median: new Builder(), marks: new Builder(), facade: new Builder(true), wall: new Builder(true), fence: new Builder(), gate: new Builder(), signs: new Builder(), boards: new Builder(), tanks: [], bushes: [] };
-    const cell = new THREE.Group(), detail = new THREE.Group(); group.add(cell, detail); tiles.set(key(t.i, t.j), t); layers.push({ t, cell, detail });
+    const cell = new THREE.Group(), detail = new THREE.Group(); group.add(cell, detail); tiles.set(key(t.i, t.j), t); const swaps = []; layers.push({ t, cell, detail, swaps });
     for (const r of t.asphalt) B.asphalt.flat(r, 0, 3.4);
     for (const r of t.foot) B.foot.flat(r, KERB, 2.4);
     for (const r of t.plot) B.plot.flat(r, KERB - 0.01, 3);
@@ -185,10 +187,15 @@ export async function createCity(data, mats, onProgress) {
     for (const [x, z, s] of t.tree) collision.addCircle(x / 100, z / 100, 0.24 * s);
     for (const kind of Object.keys(vehicles)) {
       const list = t.park.filter((p) => p[3] === kind), cols = PAINTS[kind];
-      const m = instanced(vehicles[kind], mats.painted, list, ([x, z, yaw, , c]) => { at(x, z, 0); o.rotation.y = yaw; if (kind === 'bike') o.rotation.z = 0.12; return tint.set(cols[c % cols.length]); });
-      add(m); list.forEach(([x, z, yaw, , c], index) => parked.push({ kind, x: x / 100, z: z / 100, yaw, color: cols[c % cols.length], mesh: m, index }));
+      const m = instanced(vehicles[kind], mats.vehicle[kind], list, ([x, z, yaw, , c]) => { at(x, z, 0); o.rotation.y = yaw; if (SPEC[kind].two) o.rotation.z = 0.12; return tint.set(cols[c % cols.length]); });
+      if (m) { // the far version shares places and colours, so hiding one hides both
+        const q = new THREE.InstancedMesh(vehiclesFar[kind], m.material, 1); q.instanceMatrix = m.instanceMatrix; q.instanceColor = m.instanceColor; q.count = m.count; q.boundingSphere = m.boundingSphere; q.castShadow = q.receiveShadow = true; q.matrixAutoUpdate = false; q.visible = false; add(m); add(q); swaps.push([m, q]);
+      }
+      list.forEach(([x, z, yaw, , c], index) => parked.push({ kind, x: x / 100, z: z / 100, yaw, color: cols[c % cols.length], mesh: m, index }));
     }
     add(instanced(new THREE.CylinderGeometry(0.62, 0.66, 1.4, 12).translate(0, 0.7, 0), mats.wall_plain, B.tanks, ([x, y, z, s]) => { o.position.set(x, y, z); o.scale.setScalar(s); }));
+    for (const k of Object.keys(props)) { const list = t.prop.filter((p) => p[3] === k); add(instanced(props[k], mats.painted, list, ([x, z, yaw]) => { at(x, z); o.rotation.y = yaw + Math.PI / 2; })); for (const [x, z] of list) collision.addCircle(x / 100, z / 100, PROPS[k].r * 0.8, 1); }
+    for (const k of [0, 1, 2]) add(instanced(scars[k], mats.scar, t.scar.filter((p) => p[3] === k), ([x, z, yaw, , c]) => { at(x, z, 0.012); o.rotation.y = yaw; o.scale.setScalar(k === 2 ? 0.8 : c); }, false));
     const gates = t.gate.flatMap(([x, z, yaw, w]) => { const n = Math.max(1, Math.round(w / 210)), out = []; for (let i = 0; i < n; i++) { const d = (i + 0.5) / n * w - w / 2; out.push([x + Math.cos(yaw) * d, z - Math.sin(yaw) * d, yaw]); } return out; });
     add(instanced(fence, mats.painted, gates, ([x, z, yaw]) => { at(x, z, 0); o.rotation.y = yaw; }));
 
@@ -237,12 +244,12 @@ export async function createCity(data, mats, onProgress) {
   base.position.set(0, -0.35, -500); group.add(base);
 
   return {
-    group, collision, parked, roads: data.roads, spawn: { x: data.spawn[0] / 100, z: data.spawn[1] / 100, yaw: data.spawn[2] },
+    group, collision, parked, roads: data.roads, walks: data.walks, spawn: { x: data.spawn[0] / 100, z: data.spawn[1] / 100, yaw: data.spawn[2] },
     // Show only tiles in range; small things have a shorter range.
     cull(x, z, far, near) {
-      for (const { t, cell, detail } of layers) {
+      for (const { t, cell, detail, swaps } of layers) {
         const d = Math.hypot(Math.max(t.i * T - x, 0, x - (t.i + 1) * T), Math.max(t.j * T - z, 0, z - (t.j + 1) * T));
-        cell.visible = d < far; detail.visible = d < near;
+        cell.visible = d < far; detail.visible = d < near; for (const [m, q] of swaps) { m.visible = d < 35; q.visible = !m.visible; }
       }
     },
     heightAt(x, z) {
