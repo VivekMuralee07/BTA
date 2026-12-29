@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CAR, carParts, wheelParts } from './world/models.js';
+import { CAR, SPEC, carParts, wheelParts } from './world/models.js';
+import { Dents, dentable } from './damage.js';
+import { dent } from './traffic.js';
 
 // Yaw 0 faces +z. Forward = (sin yaw, cos yaw), right = (-cos yaw, sin yaw).
 const WHEELBASE = CAR.base, TRACK = CAR.track, WHEEL_R = CAR.wheel;
@@ -16,10 +18,15 @@ export class Car {
     this.mesh = buildCar();
     this.prev = { x: 0, z: 0, yaw: 0 };
     this.wheelY = [0, 0, 0, 0]; // FL FR RL RR
+    this.spec = SPEC.car; this.dents = new Dents(this.mesh.shell);
     this.reset();
   }
 
+  get w() { return this.yawRate; }
+  set w(v) { this.yawRate = v; }
+
   reset() {
+    this.health = 100; this.lastHit = 0; this.lastDv = 0; this.time = 0; this.dents.repair(); this.mesh.lamp.emissiveIntensity = 0.5;
     const s = this.world.spawn;
     Object.assign(this, { x: s.x, z: s.z, yaw: s.yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, speed: 0, spin: 0,
       heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, accel: 0, lateral: 0, braking: false, bump: 0 });
@@ -29,8 +36,21 @@ export class Car {
 
   savePrev() { this.prev.x = this.x; this.prev.z = this.z; this.prev.yaw = this.yaw; }
 
+  // A crash changed the car's speed by dv metres per second, pushing along (nx, nz)
+  onHit(x, z, nx, nz, dv) {
+    if (dv < 0.9 || (this.lastHit > this.time - 0.12 && dv < this.lastDv * 1.3)) return;
+    this.lastHit = this.time; this.lastDv = dv;
+    this.health = Math.max(0, this.health - (dv - 0.9) * 3.6);
+    dent(this, this.dents, x, z, nx, nz, dv);
+    const ahead = (x - this.x) * Math.sin(this.yaw) + (z - this.z) * Math.cos(this.yaw);
+    if (ahead > 1.3 && dv > 4) this.mesh.lamp.emissiveIntensity = 0; // headlights smashed
+    this.onCrash?.(x, z, dv);
+  }
+
   step(input, dt) {
-    this.savePrev();
+    this.savePrev(); this.time += dt;
+    // A battered engine loses power; a wrecked one stops.
+    const power = this.health <= 0 ? 0 : this.health > 45 ? 1 : 0.45 + this.health / 82;
     let sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     let f = this.vx * sin + this.vz * cos;   // forward speed
     let r = -this.vx * cos + this.vz * sin;  // sideways speed, right positive
@@ -44,9 +64,9 @@ export class Car {
     this.braking = false;
     const slow = (a) => { f -= Math.sign(f) * Math.min(Math.abs(f), a * dt); };
     if (input.brake && f > 0.4) { slow(9.5); this.braking = true; }
-    else if (input.brake) f = Math.max(-TOP_REVERSE, f - 3.2 * dt);
+    else if (input.brake && power) f = Math.max(-TOP_REVERSE, f - 3.2 * dt);
     else if (input.gas && f < -0.4) { slow(9.5); this.braking = true; }
-    else if (input.gas) f += 5.6 * Math.max(0, 1 - (Math.max(0, f) / TOP) ** 1.6 * 0.97) * dt;
+    else if (input.gas && power) f += 5.6 * power * Math.max(0, 1 - (Math.max(0, f) / TOP) ** 1.6 * 0.97) * dt;
     else slow(1.1);
     if (input.hand) { slow(5); this.braking = true; }
     slow(0.0012 * f * f);
@@ -89,6 +109,7 @@ export class Car {
         const arm = o * (cos * nx - sin * nz);
         this.yawRate = clamp(this.yawRate - vn * arm * 0.22, -2.5, 2.5);
         this.bump = Math.max(this.bump, -vn);
+        this.onHit(this.x + Math.sin(this.yaw) * o - nx * HIT_R, this.z + Math.cos(this.yaw) * o - nz * HIT_R, nx, nz, -1.2 * vn);
       });
     }
   }
@@ -139,9 +160,11 @@ function buildCar() {
     const m = new THREE.Mesh(gs.length > 1 ? mergeGeometries(gs) : gs[0], mat);
     m.castShadow = m.receiveShadow = true; parent.add(m); return m;
   };
-  const parts = carParts();
-  add(paint, body, ...parts.paint); add(glass, body, ...parts.glass); add(black, body, ...parts.black);
-  add(lamp, body, ...parts.lamp); add(brakeLight, body, ...parts.brake);
+  // Split into small triangles so the body can crumple; the paint can scrape
+  const parts = Object.fromEntries(Object.entries(carParts()).map(([k, list]) => [k, list.map((g) => dentable(g, 0.17))]));
+  const whole = (list) => { const g = mergeGeometries(list), n = g.attributes.position.count; g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); return [g]; };
+  paint.vertexColors = true;
+  const shell = [[paint, whole(parts.paint)], [glass, parts.glass], [black, parts.black], [lamp, parts.lamp], [brakeLight, parts.brake]].map(([m, l]) => add(m, body, ...l).geometry);
 
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const g = c.getContext('2d');
@@ -168,5 +191,5 @@ function buildCar() {
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.2).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(b), transparent: true, depthWrite: false }));
   root.add(blob);
-  return { root, body, wheels, brakeLight, blob };
+  return { root, body, wheels, brakeLight, blob, lamp, shell };
 }

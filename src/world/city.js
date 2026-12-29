@@ -1,17 +1,15 @@
 import * as THREE from 'three';
 import { CollisionWorld } from '../collision.js';
-import { rng, treeModel, poleModel, parkedCar, autoRickshaw, scooter, barricade } from './models.js';
+import { rng, treeModel, bushModel, poleModel, barricade, VEHICLES, PAINTS } from './models.js';
 
 // Builds the streets from public/map/indiranagar.json, tile by tile, so that
 // whole tiles out of view cost nothing. See tools/build_map.py for the data.
 export const KERB = 0.13;
-const FLOOR = 3.2, BAY = 3.2, ATLAS = 4;
-const SMALL = new Set(['kerb', 'fence', 'marks']);
+const FLOOR = 3.2, BAY = 3.2, ATLAS = 4, ROWS = 5;
+const SMALL = new Set(['kerb', 'fence', 'gate', 'marks']);
 const HUMP_LEN = 1.4, HUMP_H = 0.1;
 const WALLS = ['#e8dcc4', '#efe9dc', '#d8a583', '#c9cfca', '#e3c58c', '#b5bfa2', '#cda093', '#dcdfe0', '#f0dfae', '#c4a98c', '#e6e2da', '#a9b8bf'];
 const FENCE_WALLS = ['#d9cfba', '#c7b299', '#b9b5aa', '#d0a98a', '#e2ddd0', '#a9ad9a', '#c0a58e', '#cfcabc'];
-const CARS = ['#f2f2ef', '#d9dadb', '#8f9599', '#2b2f34', '#7e1a1c', '#1d3f6e', '#c9c3b5', '#f2f2ef'];
-const BIKES = ['#25282c', '#7c1518', '#1f4a80', '#8c8f92', '#25282c', '#c9a227', '#3a3d40', '#e8e8e4'];
 
 class Builder { // collects triangles for one material
   constructor(colour) { this.p = []; this.n = []; this.u = []; this.c = colour ? [] : null; this.i = []; }
@@ -61,8 +59,9 @@ export async function createCity(data, mats, onProgress) {
   const group = new THREE.Group(), collision = new CollisionWorld(), tiles = new Map(), T = data.tileSize;
   const palette = WALLS.map((c) => new THREE.Color(c)), fencePalette = FENCE_WALLS.map((c) => new THREE.Color(c));
   const grey = new THREE.Color('#b0aaa0'), dark = new THREE.Color('#1d1e20'), slab = new THREE.Color('#cfc8ba'), signBack = new THREE.Color('#3a3d40');
-  const trees = [treeModel(3), treeModel(11), treeModel(29)], pole = poleModel(), fence = barricade();
-  const vehicles = { car: [parkedCar(), CARS, 0.86, 1.95], auto: [autoRickshaw(), ['#ffffff'], 0.66, 1.35], bike: [scooter(), BIKES, 0.3, 0.85] };
+  const trees = [treeModel(3), treeModel(11, 1.12), treeModel(29, 0.92)], bush = bushModel(5), parked = [], pole = poleModel(), fence = barricade();
+  const vehicles = Object.fromEntries(Object.entries(VEHICLES).map(([k, make]) => [k, make()]));
+  const patchOf = (side) => { const g = new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setX(i, (u.getX(i) + side) / 2); return g; }, litter = [patchOf(0), patchOf(1)];
   const o = new THREE.Object3D(), tint = new THREE.Color();
   const names = nameBoards(data);
 
@@ -75,7 +74,7 @@ export async function createCity(data, mats, onProgress) {
 
   const building = (b, B) => {
     const r = rng(b.s), n = b.p.length / 2, col = palette[Math.floor(r() * palette.length)], shop = b.k > 0, floors = b.f;
-    const y0 = 0, h = floors * FLOOR + KERB, office = b.k === 2 && r() < 0.35, upper = office ? 6 : b.k === 2 && r() < 0.5 ? 7 : -1, trim = Math.floor(r() * 6), balcony = !office && r() < 0.55;
+    const y0 = 0, h = floors * FLOOR + KERB, boutique = b.k === 2 && r() < 0.2, arched = r() < 0.4, office = !boutique && b.k === 2 && r() < 0.35, upper = boutique ? 19 : office ? 6 : b.k === 2 && r() < 0.5 ? 7 : -1, trim = Math.floor(r() * 6), balcony = !office && !boutique && r() < 0.55;
     const P = (i) => [b.p[(i % n) * 2] / 100, b.p[(i % n) * 2 + 1] / 100];
     collision.addPolygon(Array.from({ length: n }, (_, i) => P(i)), h);
     for (let i = 0; i < n; i++) {
@@ -87,15 +86,16 @@ export async function createCity(data, mats, onProgress) {
         const ya = f === 0 ? y0 : f * FLOOR + KERB, yb = f === floors ? h + 0.95 : (f + 1) * FLOOR + KERB;
         for (let k = 0; k < bays; k++) {
           let id = 3, x = r();
-          if (f === floors || face === 2 || narrow) id = 3;
+          if (f === floors || face === 2 || narrow) id = boutique ? 18 : 3;
+          else if (boutique) id = face !== 1 ? (x < 0.75 ? 18 : 19) : f === 0 ? (arched ? 16 : 17) : f === 1 && arched ? 16 : 19;
           else if (f === 0) id = shop && face === 1 ? [8, 9, 9, 14, 6, 7, 10, 11][Math.floor(x * 8)] : face === 1 ? [12, 13, 11, 13, 15][Math.floor(x * 5)] : x < 0.5 ? 13 : 15;
           else if (upper >= 0 && face === 1) id = upper;
           else if (face === 1) id = x < 0.62 ? [0, 1, 4, 2, 1, 0][trim] : [0, 1, 5, 4, 2, 5][Math.floor(r() * 6)];
           else id = x < 0.4 ? 3 : x < 0.75 ? 0 : x < 0.88 ? 4 : 5;
-          const p = at(k / bays), q = at((k + 1) / bays), U = id % ATLAS, V = ATLAS - 1 - Math.floor(id / ATLAS), e = 0.004;
+          const p = at(k / bays), q = at((k + 1) / bays), U = id % ATLAS, V = ROWS - 1 - Math.floor(id / ATLAS), e = 0.004;
           const plain = f === floors || face === 2 || narrow, u0 = plain ? 0.3 : 0, u1 = plain ? 0.5 : 1, v0 = f === floors ? 0.5 : 0, v1 = f === floors ? 0.75 : 1;
           B.facade.quad([p[0], ya, p[1]], [q[0], ya, q[1]], [q[0], yb, q[1]], [p[0], yb, p[1]], [nx, 0, nz],
-            [(U + u0) / ATLAS + e, (V + v0) / ATLAS + e, (U + u1) / ATLAS - e, (V + v1) / ATLAS - e], col);
+            [(U + u0) / ATLAS + e, (V + v0) / ROWS + e, (U + u1) / ATLAS - e, (V + v1) / ROWS - e], col);
         }
       }
       if (face !== 1 || L < 3) continue;
@@ -137,7 +137,7 @@ export async function createCity(data, mats, onProgress) {
   let done = 0, slice = performance.now();
   const wires = new Map();
   for (const t of data.tiles) {
-    const B = { asphalt: new Builder(), foot: new Builder(), plot: new Builder(), green: new Builder(), kerb: new Builder(), median: new Builder(), marks: new Builder(), facade: new Builder(true), wall: new Builder(true), fence: new Builder(), signs: new Builder(), boards: new Builder(), tanks: [], bushes: [] };
+    const B = { asphalt: new Builder(), foot: new Builder(), plot: new Builder(), green: new Builder(), kerb: new Builder(), median: new Builder(), marks: new Builder(), facade: new Builder(true), wall: new Builder(true), fence: new Builder(), gate: new Builder(), signs: new Builder(), boards: new Builder(), tanks: [], bushes: [] };
     const cell = new THREE.Group(), detail = new THREE.Group(); group.add(cell, detail); tiles.set(key(t.i, t.j), t); layers.push({ t, cell, detail });
     for (const r of t.asphalt) B.asphalt.flat(r, 0, 3.4);
     for (const r of t.foot) B.foot.flat(r, KERB, 2.4);
@@ -148,11 +148,16 @@ export async function createCity(data, mats, onProgress) {
       B.plot.flat(r, 0.3, 3);
       const q = r[0], rr = rng(q[0] + q[1]); let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9;
       for (let i = 0; i < q.length; i += 2) { bx0 = Math.min(bx0, q[i]); bx1 = Math.max(bx1, q[i]); bz0 = Math.min(bz0, q[i + 1]); bz1 = Math.max(bz1, q[i + 1]); }
-      for (let k = (bx1 - bx0 + bz1 - bz0) / 60; k > 0; k--) { const x = bx0 + rr() * (bx1 - bx0), z = bz0 + rr() * (bz1 - bz0); if (inside(q, x / 100, z / 100)) B.bushes.push([x, z, 0.13 + rr() * 0.09]); }
+      for (let k = (bx1 - bx0 + bz1 - bz0) / 60; k > 0; k--) { const x = bx0 + rr() * (bx1 - bx0), z = bz0 + rr() * (bz1 - bz0); if (inside(q, x / 100, z / 100)) B.bushes.push([x, z, 0.75 + rr() * 0.5, 0.25]); }
       for (const q of r) { B.median.ribbon(q, 0.1, -0.02, 0.36, 2, undefined, true, true); collision.addPolygon(pairs(q), 0.36); }
     }
     for (const b of t.build) building(b, B);
     for (const [c, ...l] of t.wall) { B.wall.ribbon(l, 0.09, 0, 1.55, 2, fencePalette[c]); B.wall.ribbon(l, 0.14, 1.55, 1.63, 2, slab); addLine(collision, l, 1.6); }
+    for (const l of t.wall) { const q = rng(l[1] + l[2]); for (let i = 1; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); for (let d = 80; d < L - 60; d += 130 + q() * 260) if (q() < 0.6) B.bushes.push([l[i] + (l[i + 2] - l[i]) * d / L, l[i + 1] + (l[i + 3] - l[i + 1]) * d / L, 0.85 + q() * 0.6, q() < 0.7 ? 1.05 : KERB]); } }
+    for (const l of t.door) { // house gates between two pillars
+      const e = l.length; B.gate.ribbon([l[0], l[1], l[e - 2], l[e - 1]], 0.015, KERB, 1.7, length(l) || 1, undefined, false); addLine(collision, l, 1.7); for (let i = 1; i < B.gate.u.length; i += 2) if (B.gate.u[i]) B.gate.u[i] = 1;
+      for (const [x, z] of [[l[0], l[1]], [l[e - 2], l[e - 1]]]) { const X = x / 100, Z = z / 100; B.wall.box(X - 0.17, 0, Z - 0.17, X + 0.17, 1.95, Z + 0.17, slab); B.wall.box(X - 0.22, 1.95, Z - 0.22, X + 0.22, 2.03, Z + 0.22, slab); }
+    }
     for (const l of t.fence) { B.fence.ribbon(l, 0.01, KERB, 1.35, 1.2, undefined, false); addLine(collision, l, 1.3); }
 
     // Markings
@@ -167,20 +172,21 @@ export async function createCity(data, mats, onProgress) {
     }
     for (const [x, z, yaw, name] of t.board) names.board(B, x / 100, z / 100, yaw, name);
 
-    for (const [k, cast] of [['asphalt'], ['foot'], ['plot'], ['green'], ['kerb'], ['median', true], ['marks'], ['facade', true], ['wall', true], ['fence', true], ['signs', true]]) { const m = B[k].mesh(mats[k], !!cast); if (m) (SMALL.has(k) ? detail : cell).add(m); }
+    for (const [k, cast] of [['asphalt'], ['foot'], ['plot'], ['green'], ['kerb'], ['median', true], ['marks'], ['facade', true], ['wall', true], ['fence', true], ['gate', true], ['signs', true]]) { const m = B[k].mesh(mats[k], !!cast); if (m) (SMALL.has(k) ? detail : cell).add(m); }
     const nb = B.boards.mesh(names.material, true); if (nb) detail.add(nb);
 
     const add = (m) => m && detail.add(m), at = (x, z, y = KERB) => o.position.set(x / 100, y, z / 100);
-    for (let k = 0; k < 3; k++) {
-      const list = t.tree.filter((_, i) => i % 3 === k), put = ([x, z, s], i) => { at(x, z); o.scale.setScalar(s); o.rotation.y = (x * 7 + z) % 6.28; const g = 0.5 + (Math.abs(x + z * 3) % 40) / 130; return tint.setRGB(g * (0.95 + (Math.abs(x) % 30) / 90), g * 0.92, g * 0.72); };
-      const crowns = instanced(trees[k].crown, mats.leaves, list, put); if (crowns) cell.add(crowns); add(instanced(trees[k].trunk, mats.bark, list, (v) => { put(v); }));
+    for (const pink of [0, 1]) for (let k = 0; k < 3; k++) {
+      const list = t.tree.filter((q, i) => q[3] === pink && (pink ? k === 0 : i % 3 === k)), put = ([x, z, s]) => { at(x, z); o.scale.setScalar(s); o.rotation.y = (x * 7 + z) % 6.28; const g = 0.5 + (Math.abs(x + z * 3) % 40) / 130; return pink ? tint.setRGB(0.95, 0.9, 0.95) : tint.setRGB(g * (0.95 + (Math.abs(x) % 30) / 90), g * 0.95, g * 0.7); };
+      const crowns = instanced(trees[k].crown, pink ? mats.blossom : mats.leaves, list, put); if (crowns) cell.add(crowns); add(instanced(trees[k].trunk, mats.bark, list, (v) => { put(v); }));
     }
-    add(instanced(trees[0].crown, mats.leaves, B.bushes, ([x, z, s]) => { at(x, z, 0.35 - 3.4 * s); o.scale.setScalar(s); o.rotation.y = x; return tint.setRGB(0.6, 0.62, 0.42); }));
+    for (const pink of [0, 1]) for (const y of [0.022, KERB + 0.012]) add(instanced(litter[pink], mats.litter, t.tree.filter((q, i) => q[3] === pink && (pink || (i * 7) % 3 < 2) && (y < 0.1 || pink)), ([x, z, s]) => { at(x, z, y); o.rotation.y = x % 6; o.scale.setScalar(s * (pink ? 1.25 : 1)); }, false));
+    add(instanced(bush, mats.leaves, B.bushes, ([x, z, s, y]) => { at(x, z, y); o.scale.setScalar(s); o.rotation.y = x; return tint.setRGB(0.6, 0.62, 0.42); }));
     for (const [x, z, s] of t.tree) collision.addCircle(x / 100, z / 100, 0.24 * s);
-    for (const [k, [geo, cols, hw, hl]] of Object.entries(vehicles)) {
-      const list = t.park.filter((p) => p[3] === k);
-      add(instanced(geo, mats.painted, list, ([x, z, yaw, , c]) => { at(x, z, 0); o.rotation.y = yaw; if (k === 'bike') o.rotation.z = 0.12; return tint.set(cols[c % cols.length]); }));
-      for (const [x, z, yaw] of list) { const s = Math.sin(yaw), c = Math.cos(yaw), X = x / 100, Z = z / 100; collision.addPolygon([[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].map(([a, b]) => [X + c * a + s * b, Z - s * a + c * b]), 1.3); }
+    for (const kind of Object.keys(vehicles)) {
+      const list = t.park.filter((p) => p[3] === kind), cols = PAINTS[kind];
+      const m = instanced(vehicles[kind], mats.painted, list, ([x, z, yaw, , c]) => { at(x, z, 0); o.rotation.y = yaw; if (kind === 'bike') o.rotation.z = 0.12; return tint.set(cols[c % cols.length]); });
+      add(m); list.forEach(([x, z, yaw, , c], index) => parked.push({ kind, x: x / 100, z: z / 100, yaw, color: cols[c % cols.length], mesh: m, index }));
     }
     add(instanced(new THREE.CylinderGeometry(0.62, 0.66, 1.4, 12).translate(0, 0.7, 0), mats.wall_plain, B.tanks, ([x, y, z, s]) => { o.position.set(x, y, z); o.scale.setScalar(s); }));
     const gates = t.gate.flatMap(([x, z, yaw, w]) => { const n = Math.max(1, Math.round(w / 210)), out = []; for (let i = 0; i < n; i++) { const d = (i + 0.5) / n * w - w / 2; out.push([x + Math.cos(yaw) * d, z - Math.sin(yaw) * d, yaw]); } return out; });
@@ -210,12 +216,19 @@ export async function createCity(data, mats, onProgress) {
   }
 
   // The Freedom Wall: art runs on from piece to piece
-  const total = data.mural.reduce((s, l) => s + length(l), 0), art = new Builder(), cap = new Builder(true); let u = 0;
+  const art = new Builder(), cap = new Builder(true); let panel = 0;
   for (const l of data.mural) {
-    const n = length(l); art.ribbon(l, 0.12, KERB, 2.75, n, undefined, false);
-    const uv = art.u, start = uv.length - 16 * (l.length / 2 - 1);
-    for (let i = start; i < uv.length; i += 2) { uv[i] = 1 - (u + uv[i] * n) / total * 1; uv[i + 1] = uv[i + 1] > 0 ? 0.998 : 0.002; }
-    cap.ribbon(l, 0.2, 2.75, 2.87, 2, slab); addLine(collision, l, 2.8); u += n;
+    const p = pairs(l), top = 2.72;
+    for (let i = 1; i < p.length; i++) {
+      const [ax, az] = p[i - 1], [bx, bz] = p[i], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 5.2)), nx = (bz - az) / L, nz = -(bx - ax) / L;
+      for (let k = 0; k < n; k++) for (const s of [1, -1]) { // both faces, each reading left to right
+        const f = (t) => [ax + (bx - ax) * t + nx * 0.12 * s, az + (bz - az) * t + nz * 0.12 * s], q0 = f((s > 0 ? k + 1 : k) / n), q1 = f((s > 0 ? k : k + 1) / n), c = (s > 0 ? n - 1 - k + panel : panel + k) % 8, u = (c % 2) / 2, v = 1 - (Math.floor(c / 2) + 1) / 4;
+        art.quad([q0[0], KERB, q0[1]], [q1[0], KERB, q1[1]], [q1[0], top, q1[1]], [q0[0], top, q0[1]], [nx * s, 0, nz * s], [u + 0.001, v + 0.001, u + 0.499, v + 0.249]);
+      }
+      for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; cap.box(x - 0.16, 0, z - 0.16, x + 0.16, top + 0.08, z + 0.16, slab); }
+      panel += n;
+    }
+    cap.ribbon(l, 0.18, top, top + 0.12, 2, slab); addLine(collision, l, 2.8);
   }
   group.add(art.mesh(mats.mural, true), cap.mesh(mats.wall, true));
   collision.addPolygon(pairs(data.bounds), 1.2);
@@ -224,7 +237,7 @@ export async function createCity(data, mats, onProgress) {
   base.position.set(0, -0.35, -500); group.add(base);
 
   return {
-    group, collision, spawn: { x: data.spawn[0] / 100, z: data.spawn[1] / 100, yaw: data.spawn[2] },
+    group, collision, parked, roads: data.roads, spawn: { x: data.spawn[0] / 100, z: data.spawn[1] / 100, yaw: data.spawn[2] },
     // Show only tiles in range; small things have a shorter range.
     cull(x, z, far, near) {
       for (const { t, cell, detail } of layers) {

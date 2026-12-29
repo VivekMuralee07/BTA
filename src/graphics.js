@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 const PRESETS = {
-  low: { ratio: 1, shadows: false, far: 220, near: 70 },
-  high: { ratio: 2, shadows: true, far: 380, near: 130 },
+  low: { ratio: 1, shadows: false, far: 220, near: 70, traffic: 30 },
+  high: { ratio: 2, shadows: true, far: 380, near: 130, traffic: 54 },
 };
 const HAZE = 0xa9b3c2, SHADOW_SPAN = 62, SHADOW_MAP = 2048;
 const SUN = new THREE.Vector3(0.556, 0.745, 0.368).normalize() // where the sun sits in sky.webp;
@@ -46,15 +46,21 @@ export class Graphics {
     this.sun.castShadow = q.shadows; this.renderer.shadowMap.enabled = q.shadows;
     this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
     this.scene.fog.near = q.far * 0.3; this.scene.fog.far = q.far * 0.95;
-    camera.far = q.far;
+    camera.far = q.far; this.ratio = q.ratio;
     this.resize(camera);
   }
 
   resize(camera) {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.preset.ratio));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.ratio));
     this.renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+
+  // Called twice a second. If the phone cannot keep up, draw fewer pixels.
+  adapt(fps, camera) {
+    this.slow = fps < 54 ? (this.slow || 0) + 1 : 0;
+    if (this.slow >= 6 && this.ratio > 1) { this.ratio = Math.max(1, Math.min(this.ratio, devicePixelRatio) - 0.25); this.slow = 0; this.resize(camera); }
   }
 
   render(camera, focus) {

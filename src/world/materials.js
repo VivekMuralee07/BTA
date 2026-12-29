@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const FILES = ['asphalt', 'asphalt_n', 'pavers', 'pavers_n', 'dirt', 'dirt_n', 'grass', 'bark', 'plaster', 'facade', 'facade_n', 'facade_o', 'signs', 'leaves', 'mural', 'sky', 'env'];
+const FILES = ['asphalt', 'asphalt_n', 'pavers', 'pavers_n', 'dirt', 'dirt_n', 'grass', 'bark', 'plaster', 'facade', 'facade_n', 'facade_o', 'signs', 'leaves', 'blossom', 'litter', 'mural', 'sky', 'env'];
 const DATA = /_[no]$/;
 
 export async function loadTextures(onProgress) {
@@ -42,7 +42,7 @@ const ground = (o, tint) => patch(std(o), [], [['#include <map_fragment>', `
 export function makeMaterials(t) {
   const tile = (tex) => tex;
   const m = {
-    asphalt: ground({ map: tile(t.asphalt), normalMap: t.asphalt_n, normalScale: nor(0.55), roughness: 0.86 }, { mid: '.1', mix: '.6', rgb: '.98,.97,.97', grey: '.5', calm: '.38' }),
+    asphalt: ground({ map: tile(t.asphalt), normalMap: t.asphalt_n, normalScale: nor(0.55), roughness: 0.86 }, { mid: '.1', mix: '.6', rgb: '.8,.79,.8', grey: '.6', calm: '.34' }),
     foot: ground({ map: t.pavers, normalMap: t.pavers_n, normalScale: nor(0.9), roughness: 0.92 }, { mid: '.15', mix: '0.', rgb: '1.25,1.28,1.32', grey: '.55', calm: '0.' }),
     plot: ground({ map: t.dirt, normalMap: t.dirt_n, normalScale: nor(0.7), roughness: 1 }, { mid: '.09', mix: '.6', rgb: '1.75,1.62,1.45', grey: '.78', calm: '.35' }),
     green: ground({ map: t.grass, roughness: 1 }, { mid: '.13', mix: '.6', rgb: '.75,1.,.7', grey: '0.', calm: '0.' }),
@@ -52,7 +52,9 @@ export function makeMaterials(t) {
     fence: std({ map: fenceTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.4 }),
     signs: std({ map: t.signs, roughness: 0.45 }),
     mural: std({ map: t.mural, roughness: 0.8 }),
-    bark: std({ map: t.bark, roughness: 1 }),
+    bark: std({ map: t.bark, roughness: 1, color: '#e6dccf' }),
+    litter: std({ map: t.litter, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    gate: std({ map: gateTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.5 }),
     wall_plain: std({ color: '#1b1c1e', roughness: 0.55 }),
     wire: new THREE.LineBasicMaterial({ color: 0x17191b }),
   };
@@ -74,8 +76,9 @@ export function makeMaterials(t) {
     #ifdef USE_INSTANCING_COLOR
       if (min(color.r, min(color.g, color.b)) > .999) vColor.rgb = instanceColor.rgb;
     #endif`]], []);
-  m.leaves = patch(std({ map: t.leaves, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.75 }), [],
+  const foliage = (map) => patch(std({ map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.75 }), [],
     [['#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;']]);
+  m.leaves = foliage(t.leaves); m.blossom = foliage(t.blossom);
   return m;
 }
 
@@ -87,3 +90,4 @@ function wear(g, w, h, n, colour, max) { for (let i = 0; i < n; i++) { g.fillSty
 const kerbTexture = (a, b) => canvasTexture(256, 64, (g) => { g.fillStyle = a; g.fillRect(0, 0, 128, 64); g.fillStyle = b; g.fillRect(128, 0, 128, 64); wear(g, 256, 64, 900, '120,112,100', 0.55); });
 const paintTexture = () => canvasTexture(128, 128, (g) => { g.fillStyle = 'rgba(232,228,214,.88)'; g.fillRect(0, 0, 128, 128); g.globalCompositeOperation = 'destination-out'; wear(g, 128, 128, 620, '0,0,0', 0.8); });
 const fenceTexture = () => canvasTexture(128, 64, (g) => { g.fillStyle = '#6f777a'; for (let x = 4; x < 128; x += 16) g.fillRect(x, 4, 3, 60); g.fillRect(0, 4, 128, 5); g.fillRect(0, 54, 128, 3); });
+const gateTexture = () => canvasTexture(256, 128, (g) => { g.strokeStyle = g.fillStyle = '#23282b'; g.lineWidth = 6; g.strokeRect(3, 3, 250, 122); g.fillRect(124, 0, 8, 128); g.fillRect(0, 84, 256, 44); for (let x = 12; x < 256; x += 14) g.fillRect(x, 0, 4, 90); g.lineWidth = 3; for (let x = 32; x < 256; x += 64) { g.beginPath(); g.arc(x, 42, 20, 0, 7); g.stroke(); } });

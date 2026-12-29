@@ -1,0 +1,267 @@
+import * as THREE from 'three';
+import { SPEC, PAINTS, VEHICLES, riderScooter, standing } from './world/models.js';
+import { Dents, dentable } from './damage.js';
+
+// Every vehicle apart from the player's own. A vehicle is in one of these modes:
+//   parked - standing at the kerb   drive - following a lane
+//   free   - knocked loose          rest  - stopped after a knock
+const CELL = 10, ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const LIMIT = [0, 6.5, 9.5, 12.5]; // m/s by road class: side street, busy street, main road
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const MOST = 48; // vehicles with their own dented shape at one time
+const lookup = (w, table) => { let r = Math.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((r -= w[i]) < 0) return table[i]; return table[0]; };
+
+export class Traffic {
+  constructor(world, mats, scene, fx) {
+    Object.assign(this, { world, mats, scene, fx, target: 50, range: 270, tick: 0, clock: 0, moving: [], own: [], people: [] });
+    this.grid = new Map();
+    for (const p of world.parked) this.#store({ ...p, spec: SPEC[p.kind], mode: 'parked', vx: 0, vz: 0, w: 0, dmg: 0, tilt: p.kind === 'bike' ? 0.12 : 0 });
+    this.shapes = Object.fromEntries(Object.entries(VEHICLES).map(([k, make]) => [k, k === 'bike' ? make() : dentable(make(), k === 'bus' ? 0.7 : 0.3)]));
+    const drawn = { ...Object.fromEntries(Object.entries(VEHICLES).map(([k, make]) => [k, make()])), bike: riderScooter() };
+    this.inst = Object.fromEntries(Object.entries(drawn).map(([k, g]) => {
+      const m = new THREE.InstancedMesh(g, mats.painted, 70); m.setColorAt(0, new THREE.Color()); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; scene.add(m); return [k, m];
+    }));
+    this.walker = standing();
+    this.#lanes(world.roads);
+  }
+
+  // --- Lanes ---------------------------------------------------------------
+  #lanes(roads) {
+    const root = []; const find = (i) => { while (root[i] !== undefined && root[i] !== i) i = root[i]; return i; };
+    const len = (p) => { let s = 0; for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 100; return s; };
+    for (const [a, b, , , , p] of roads) if (len(p) < 15) root[find(a)] = find(b); // nearby corners act as one junction
+    const arms = new Map(), out = this.from = new Map(); this.lanes = [];
+    for (const [a, b, cls, f, r, p] of roads) {
+      const L = len(p), A = find(a), B = find(b), short = L < 15;
+      if (!short) for (const n of [A, B]) arms.set(n, (arms.get(n) || 0) + 1);
+      for (const [offs, back] of [[f, false], [r, true]]) for (const off of offs) {
+        const pts = []; for (let i = 0; i < p.length; i += 2) pts.push([p[i] / 100, p[i + 1] / 100]);
+        let line = pts.map((q, i) => { const u = pts[Math.max(0, i - 1)], v = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1; return [q[0] + (v[1] - u[1]) / l * off / 100, q[1] - (v[0] - u[0]) / l * off / 100]; });
+        if (back) line.reverse();
+        const [s, e, sj, ej] = back ? [b, a, B, A] : [a, b, A, B]; line = trim(line, Math.min(short ? 1 : 6, L * 0.35));
+        const lane = { line, cls, short, L, start: s, end: e, sj, ej, y0: yawOf(line[0], line[1]), y1: yawOf(line[line.length - 2], line[line.length - 1]) };
+        this.lanes.push(lane); if (!out.has(s)) out.set(s, []); out.get(s).push(lane);
+      }
+    }
+    this.junctions = new Map([...arms].filter(([, n]) => n > 2).map(([k]) => [k, new Map()]));
+    this.good = this.lanes.filter((l) => !l.short && l.L > 16);
+  }
+
+  #next(v, lane) {
+    const all = this.from.get(lane.end) || []; let best = null, total = 0;
+    for (const l of all) {
+      const turn = Math.abs(wrap(l.y0 - lane.y1));
+      let w = l.cls * (turn < 0.5 ? 3 : 1); if (turn > 2.5) w = 0.002; if (v.kind === 'bus' && l.cls < 2) w *= 0.001;
+      total += w; if (Math.random() * total < w) best = l;
+    }
+    return best;
+  }
+
+  #extend(v) { // keep at least 45 m of road mapped out ahead
+    while (!v.ends && v.cum[v.cum.length - 1] - v.s < 45) {
+      const lane = v.lane, n = this.#next(v, lane), p = v.path, a = p[p.length - 1]; if (!n) { v.ends = true; break; }
+      const b = n.line[0], d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = d * 0.42, s = v.cum[v.cum.length - 1];
+      if (!lane.short && this.junctions.has(lane.ej)) v.gates.push({ s, j: lane.ej, yaw: lane.y1, straight: Math.abs(wrap(n.y0 - lane.y1)) < 0.6 });
+      const c1 = [a[0] + Math.sin(lane.y1) * k, a[1] + Math.cos(lane.y1) * k], c2 = [b[0] - Math.sin(n.y0) * k, b[1] - Math.cos(n.y0) * k];
+      for (let i = 1; i <= 7; i++) { const t = i / 7, u = 1 - t; push(v, [0, 1].map((q) => u * u * u * a[q] + 3 * u * u * t * c1[q] + 3 * u * t * t * c2[q] + t * t * t * b[q])); }
+      if (!n.short) v.leaves.push(v.cum[v.cum.length - 1] + v.spec.hl);
+      for (const q of n.line.slice(1)) push(v, q);
+      v.lane = n;
+    }
+    while (v.cum.length > 3 && v.cum[2] < v.s - 8) { v.cum.shift(); v.path.shift(); }
+  }
+
+  #at(v, s) {
+    const c = v.cum; let i = 1; while (i < c.length - 1 && c[i] < s) i++;
+    const t = clamp((s - c[i - 1]) / (c[i] - c[i - 1] || 1), 0, 1), a = v.path[i - 1], b = v.path[i]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  }
+
+  #spawn(player, first) {
+    const lane = pick(this.good), i = Math.floor(Math.random() * (lane.line.length - 1)), a = lane.line[i], b = lane.line[i + 1], t = Math.random(), x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+    if (Math.random() > lane.cls / 3 + 0.15) return;
+    const dx = x - player.x, dz = z - player.z, d = Math.hypot(dx, dz); if (d > this.range || d < (first ? 16 : 60)) return;
+    if (!first && d < this.range * 0.72 && (dx * Math.sin(player.yaw) + dz * Math.cos(player.yaw)) / d > 0.3) return; // never appear in plain view
+    const kind = lane.cls > 1 ? lookup([4, 2.4, 2, 3, 4, lane.cls > 2 ? 0.8 : 0.3], ['car', 'sedan', 'suv', 'auto', 'bike', 'bus']) : lookup([4, 2, 2, 2.5, 4], ['car', 'sedan', 'suv', 'auto', 'bike']);
+    const spec = SPEC[kind]; for (const o of this.moving) if (Math.hypot(o.x - x, o.z - z) < 5 + spec.hl + o.spec.hl) return;
+    if (this.moving.filter((o) => o.kind === kind).length > 60) return;
+    const v = { kind, spec, mode: 'drive', color: pick(PAINTS[kind]), x, z, yaw: lane.y0, vx: 0, vz: 0, w: 0, dmg: 0, tilt: 0, temper: 0.85 + Math.random() * 0.3, v: LIMIT[lane.cls] * 0.6, wait: 0, traffic: true };
+    this.#route(v, lane, i, [x, z]); this.moving.push(v);
+  }
+  #route(v, lane, i, from) { Object.assign(v, { lane, path: [from], cum: [0], s: 0, gates: [], leaves: [], holds: [], ends: false }); for (const q of lane.line.slice(i + 1)) push(v, q); if (v.path.length < 2) push(v, [from[0] + Math.sin(lane.y1), from[1] + Math.cos(lane.y1)]); this.#extend(v); const p = this.#at(v, 1); v.yaw = yawOf(from, p); snap(v); }
+
+  // --- Driving -------------------------------------------------------------
+  #drive(v, dt, player) {
+    const sp = v.spec; this.#extend(v);
+    let limit = LIMIT[v.lane.cls] * v.temper; if (v.kind === 'bus') limit *= 0.75; if (v.kind === 'auto') limit *= 0.85;
+    const A = this.#at(v, v.s + 3), B = this.#at(v, v.s + 8), bend = Math.abs(wrap(yawOf([v.x, v.z], B) - v.yaw)) + Math.abs(wrap(yawOf(A, B) - v.yaw)) * 0.5;
+    let want = Math.min(limit, 2.6 + 1.6 / Math.max(0.09, bend) * 0.75);
+    // One stream at a time through each junction
+    const g = v.gates[0];
+    if (g) {
+      const gap = g.s - v.s - sp.hl, users = this.junctions.get(g.j);
+      if (gap < 4 + v.v * v.v / 5) {
+        let clear = true;
+        for (const [o, yaw, straight] of users.values()) { const d = Math.abs(wrap(yaw - g.yaw)); if (o !== v && !(d < 0.6 || (d > 2.5 && straight && g.straight))) clear = false; }
+        if (clear || v.wait > 14) { users.set(v, [v, g.yaw, g.straight]); v.holds.push(g.j); v.gates.shift(); } else want = Math.min(want, Math.sqrt(Math.max(0, 5 * (gap - 0.5))));
+      }
+    }
+    while (v.leaves.length && v.s > v.leaves[0]) { v.leaves.shift(); const j = v.holds.shift(); if (j !== undefined) this.junctions.get(j)?.delete(v); }
+    // Keep a gap to whatever is in front
+    const sin = Math.sin(v.yaw), cos = Math.cos(v.yaw), bold = v.wait > 16;
+    const look = (o, isPlayer) => {
+      if (o === v || (bold && !isPlayer && Math.hypot(player.x - v.x, player.z - v.z) > 14)) return;
+      const dx = o.x - v.x, dz = o.z - v.z, f = dx * sin + dz * cos; if (f < 0 || f > 34) return;
+      const l = dx * cos - dz * sin, turn = wrap(o.yaw - v.yaw), cs = Math.abs(Math.cos(turn)), sn = Math.abs(Math.sin(turn));
+      if (Math.abs(turn) > 2.3 && Math.abs(l) > 1 && !isPlayer) return; // oncoming, in its own lane
+      if (Math.abs(l) > sp.hw + cs * o.spec.hw + sn * o.spec.hl + 0.25) return;
+      const gap = f - sp.hl - cs * o.spec.hl - sn * o.spec.hw - 1.6, theirs = Math.max(0, (o.vx * sin + o.vz * cos)); want = Math.min(want, gap < 0 ? 0 : Math.sqrt(theirs * theirs + 6 * gap));
+    };
+    for (const o of this.moving) look(o, false); look(player, true);
+    this.#around(v.x, v.z, (o) => { if (o.mode === 'rest') look(o, false); });
+    v.v += clamp(want - v.v, -7.5 * dt, 2.3 * dt); if (v.v < 0.05 && want < 0.3) v.v = 0;
+    v.wait = v.v < 0.4 ? v.wait + dt : 0; v.brake = want < v.v - 0.2;
+    v.s += v.v * dt;
+    const m = this.#at(v, v.s), axle = sp.hl * 0.62, ahead = this.#at(v, v.s + axle), behind = this.#at(v, Math.max(v.cum[0], v.s - axle));
+    const old = v.yaw; v.x = m[0]; v.z = m[1]; v.yaw += wrap(yawOf(behind, ahead) - v.yaw) * Math.min(1, dt * 12);
+    v.w = wrap(v.yaw - old) / dt; v.vx = Math.sin(v.yaw) * v.v; v.vz = Math.cos(v.yaw) * v.v;
+    if (v.ends && v.s > v.cum[v.cum.length - 1] - 1) v.gone = true;
+  }
+
+  // --- Knocked vehicles ------------------------------------------------------
+  #slide(b, dt) {
+    const sin = Math.sin(b.yaw), cos = Math.cos(b.yaw), fallen = b.kind === 'bike' && b.fall;
+    let f = b.vx * sin + b.vz * cos, r = b.vx * cos - b.vz * sin; const cut = (v, a) => v - Math.sign(v) * Math.min(Math.abs(v), a * dt);
+    f = cut(f, fallen ? 6 : b.traffic ? 3 : 4.5); r = cut(r, fallen ? 6 : 7.5); b.w = cut(b.w, 3.2) * Math.exp(-1.2 * dt);
+    b.vx = f * sin + r * cos; b.vz = f * cos - r * sin; b.x += b.vx * dt; b.z += b.vz * dt; b.yaw += b.w * dt;
+    if (fallen) b.tilt += (1.32 * b.fall - b.tilt) * Math.min(1, dt * 7);
+    for (const o of b.spec.offs) this.world.collision.circle(b.x + Math.sin(b.yaw) * o, b.z + Math.cos(b.yaw) * o, b.spec.hw * 0.98, (nx, nz, d) => {
+      b.x += nx * d; b.z += nz * d; const px = Math.sin(b.yaw) * o - nx * b.spec.hw, pz = Math.cos(b.yaw) * o - nz * b.spec.hw, vn = (b.vx + b.w * pz) * nx + (b.vz - b.w * px) * nz; if (vn >= 0) return;
+      const arm = pz * nx - px * nz, J = -1.2 * vn / (1 / b.spec.m + arm * arm / b.spec.spin); push2(b, px, pz, nx * J, nz * J); this.#damage(b, b.x + px, b.z + pz, nx, nz, J / b.spec.m);
+    });
+    b.still = Math.hypot(b.vx, b.vz) < 0.2 && Math.abs(b.w) < 0.12 ? (b.still || 0) + dt : 0;
+    if (b.still > 0.4 && (!fallen || Math.abs(b.tilt) > 1.2)) { b.mode = 'rest'; b.vx = b.vz = b.w = 0; b.rested = this.clock; this.moving.splice(this.moving.indexOf(b), 1); this.#store(b); }
+  }
+
+  // Two vehicles touching: find the deepest overlap and trade momentum there.
+  #touch(a, b) {
+    if (Math.hypot(a.x - b.x, a.z - b.z) > a.spec.reach + b.spec.reach) return;
+    const ra = a.spec.hw * 0.98, rb = b.spec.hw * 0.98, as = Math.sin(a.yaw), ac = Math.cos(a.yaw), bs = Math.sin(b.yaw), bc = Math.cos(b.yaw); let D = 0, nx, nz, cx, cz;
+    for (const i of a.spec.offs) for (const j of b.spec.offs) {
+      const dx = a.x + as * i - b.x - bs * j, dz = a.z + ac * i - b.z - bc * j, d = Math.hypot(dx, dz), o = ra + rb - d;
+      if (o > D && d > 1e-5) { D = o; nx = dx / d; nz = dz / d; cx = b.x + bs * j + nx * (rb - o / 2); cz = b.z + bc * j + nz * (rb - o / 2); }
+    }
+    if (!D) return;
+    const A = a.spec.m, B = b.spec.m, pax = cx - a.x, paz = cz - a.z, pbx = cx - b.x, pbz = cz - b.z;
+    const rvx = a.vx + a.w * paz - b.vx - b.w * pbz, rvz = a.vz - a.w * pax - b.vz + b.w * pbx, vn = rvx * nx + rvz * nz;
+    const aa = paz * nx - pax * nz, ab = pbz * nx - pbx * nz; let inv = 1 / A + aa * aa / a.spec.spin, ib = 1 / B + ab * ab / b.spec.spin;
+    let J = vn < 0 ? -1.14 * vn / (inv + ib) : 0; const loose = b.mode === 'free' || J / B > 0.35;
+    if (!loose) { ib = 0; J = vn < 0 ? -1.05 * vn / inv : 0; } // a gentle nudge does not shift a braked vehicle
+    const share = loose ? B / (A + B) : 1; a.x += nx * D * share; a.z += nz * D * share;
+    if (loose) { if (b.mode !== 'free') this.#loosen(b); b.x -= nx * D * (1 - share); b.z -= nz * D * (1 - share); }
+    if (!J) return;
+    const tx = -nz, tz = nx, vt = rvx * tx + rvz * tz, F = clamp(-vt / (inv + ib) * 0.5, -0.35 * J, 0.35 * J), jx = nx * J + tx * F, jz = nz * J + tz * F;
+    push2(a, pax, paz, jx, jz); if (loose) push2(b, pbx, pbz, -jx, -jz);
+    if (b.kind === 'bike' && J / B > 1.1) this.#topple(b, ab);
+    this.#damage(a, cx, cz, nx, nz, J / A); this.#damage(b, cx, cz, -nx, -nz, J / B);
+  }
+
+  #loosen(b) {
+    if (b.mode === 'parked' || b.mode === 'rest') { this.#unstore(b); this.moving.push(b); } else this.#release(b);
+    b.mode = 'free'; b.still = 0; snap(b); this.#ownShape(b);
+  }
+  #topple(b, side) {
+    if (b.fall) return; b.fall = side > 0 ? 1 : -1;
+    if (b.traffic) { // the rider hops clear and stands at the side
+      const m = new THREE.Mesh(this.walker, this.mats.painted), s = b.fall; m.castShadow = true; m.position.set(b.x + Math.cos(b.yaw) * 1.7 * s, this.world.heightAt(b.x, b.z), b.z - Math.sin(b.yaw) * 1.7 * s); m.rotation.y = b.yaw - s * 1.57; this.scene.add(m); this.people.push(m); if (this.people.length > 8) this.scene.remove(this.people.shift());
+    }
+  }
+
+  // dv: how much the crash changed this vehicle's speed, in m/s. That is the
+  // force of the hit divided by its weight, so it sets how deep the dent goes.
+  #damage(b, x, z, nx, nz, dv) {
+    if (dv < 0.9) return;
+    if (b.onHit) { b.onHit(x, z, nx, nz, dv); return; }
+    if (b.lastHit > this.clock - 0.1 && dv < b.lastDv * 1.3) return; b.lastHit = this.clock; b.lastDv = dv;
+    if (!b.dents) this.#ownShape(b);
+    b.dmg = Math.min(100, b.dmg + (dv - 0.9) * 7);
+    if (b.kind !== 'bike') dent(b, b.dents, x, z, nx, nz, dv);
+    this.fx.crash(x, 0.6, z, dv);
+  }
+  #ownShape(b) {
+    if (b.solo) return;
+    if (this.own.length >= MOST) { const far = this.own.reduce((p, o) => (o.mode !== 'drive' && o.mode !== 'free' && o.far > (p?.far ?? 90) ? o : p), null); if (far) this.#remove(far); }
+    if (b.mesh) { b.mesh.setMatrixAt(b.index, ZERO); b.mesh.instanceMatrix.needsUpdate = true; b.mesh = null; }
+    const g = this.shapes[b.kind].clone(), c = g.attributes.color, k = new THREE.Color(b.color);
+    for (let i = 0; i < c.count; i++) if (Math.min(c.getX(i), c.getY(i), c.getZ(i)) > 0.999) c.setXYZ(i, k.r * 0.998, k.g * 0.998, k.b * 0.998);
+    b.solo = new THREE.Mesh(g, this.mats.painted); b.solo.castShadow = b.solo.receiveShadow = true; b.solo.rotation.order = 'YXZ'; b.dents = new Dents([g]); this.scene.add(b.solo); this.own.push(b); place(b, 1, this.world);
+  }
+  #remove(b) {
+    if (b.mode === 'drive' || b.mode === 'free') { this.#release(b); const i = this.moving.indexOf(b); if (i >= 0) this.moving.splice(i, 1); } else this.#unstore(b);
+    if (b.solo) { this.scene.remove(b.solo); b.solo.geometry.dispose(); this.own.splice(this.own.indexOf(b), 1); }
+  }
+  #release(b) { for (const j of b.holds || []) this.junctions.get(j)?.delete(b); b.holds = []; }
+
+  // --- Bookkeeping -------------------------------------------------------------
+  #store(b) { const k = b.cell = Math.floor(b.x / CELL) * 5003 + Math.floor(b.z / CELL); if (!this.grid.has(k)) this.grid.set(k, new Set()); this.grid.get(k).add(b); }
+  #unstore(b) { this.grid.get(b.cell)?.delete(b); }
+  #around(x, z, fn) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL); for (let p = i - 1; p <= i + 1; p++) for (let q = j - 1; q <= j + 1; q++) { const c = this.grid.get(p * 5003 + q); if (c?.size) for (const b of [...c]) fn(b); } }
+
+  populate(player) { for (let i = 0; i < 4000 && this.moving.length < this.target; i++) this.#spawn(player, true); }
+
+  step(player, dt) {
+    this.clock += dt;
+    for (const b of this.moving) if (b.mode === 'free') snap(b);
+    if (this.tick++ % 2 === 0) for (const v of [...this.moving]) if (v.mode === 'drive') { snap(v); this.#drive(v, dt * 2, player); if (v.gone) this.#remove(v); }
+    for (const b of [...this.moving]) if (b.mode === 'free') this.#slide(b, dt);
+    const hot = this.moving.filter((b) => b.mode === 'free');
+    for (const a of [player, ...hot]) {
+      for (const b of [...this.moving]) if (a !== b && !(b.mode === 'free' && a !== player && hot.indexOf(b) < hot.indexOf(a))) this.#touch(a, b);
+      this.#around(a.x, a.z, (b) => this.#touch(a, b));
+    }
+    if (this.tick % 30 === 0) this.#tidy(player);
+  }
+
+  #tidy(player) {
+    for (const v of [...this.moving]) { const d = Math.hypot(v.x - player.x, v.z - player.z); if (v.mode === 'drive' && (d > this.range + 25 || (v.wait > 40 && d > 60))) this.#remove(v); }
+    for (const b of [...this.own]) {
+      b.far = Math.hypot(b.x - player.x, b.z - player.z); if (b.mode !== 'rest' || !b.traffic) continue;
+      if (b.far > 170) this.#remove(b);
+      else if (b.dmg < 45 && b.kind !== 'bike' && this.clock - b.rested > 3) this.#resume(b, player);
+    }
+    for (let i = 0; i < 12 && this.moving.length < this.target; i++) this.#spawn(player, false);
+  }
+  #resume(b, player) { // shaken but drivable: rejoin the nearest lane going roughly the same way
+    if (Math.hypot(player.x - b.x, player.z - b.z) < 6) return; let best = null, bd = 9;
+    for (const l of this.lanes) for (let i = 0; i + 1 < l.line.length; i++) { const p = l.line[i], q = l.line[i + 1], y = yawOf(p, q); if (Math.abs(wrap(y - b.yaw)) > 1.2) continue; const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, t = clamp(((b.x - p[0]) * (q[0] - p[0]) + (b.z - p[1]) * (q[1] - p[1])) / (L * L), 0, 1), d = Math.hypot(p[0] + (q[0] - p[0]) * t - b.x, p[1] + (q[1] - p[1]) * t - b.z); if (d < bd) { bd = d; best = [l, i]; } }
+    if (!best) return; const yaw = b.yaw; this.#unstore(b); b.mode = 'drive'; b.v = 0; b.wait = 0; b.temper ??= 0.8; this.#route(b, best[0], best[1], [b.x, b.z]); b.yaw = yaw; snap(b); this.moving.push(b);
+  }
+
+  render(one, dt) {
+    const count = Object.fromEntries(Object.keys(this.inst).map((k) => [k, 0]));
+    const half = (((this.tick + 1) % 2) + one) / 2; // lane followers move every second step
+    for (const b of this.moving) {
+      const alpha = b.mode === 'drive' ? half : one;
+      if (b.solo) { place(b, alpha, this.world); if (b.dmg > 60 && b.far < 90 && Math.random() < dt * 5) this.fx.smoke(b.x + Math.sin(b.yaw) * b.spec.hl * 0.7, 1, b.z + Math.cos(b.yaw) * b.spec.hl * 0.7, false); continue; }
+      const m = this.inst[b.kind], i = count[b.kind]++; O.position.set(b.px + (b.x - b.px) * alpha, 0, b.pz + (b.z - b.pz) * alpha); O.rotation.set(0, b.pyaw + wrap(b.yaw - b.pyaw) * alpha, b.kind === 'bike' ? clamp(b.w * -0.25, -0.35, 0.35) : 0, 'YXZ'); O.updateMatrix(); m.setMatrixAt(i, O.matrix); m.setColorAt(i, C.set(b.color));
+    }
+    for (const [k, m] of Object.entries(this.inst)) { m.count = count[k]; m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+  }
+}
+
+const O = new THREE.Object3D(), C = new THREE.Color();
+const yawOf = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
+const snap = (b) => { b.px = b.x; b.pz = b.z; b.pyaw = b.yaw; };
+const push = (v, q) => { const l = v.path[v.path.length - 1], d = Math.hypot(q[0] - l[0], q[1] - l[1]); if (d < 0.02) return; v.path.push(q); v.cum.push(v.cum[v.cum.length - 1] + d); };
+const push2 = (b, px, pz, jx, jz) => { b.vx += jx / b.spec.m; b.vz += jz / b.spec.m; b.w = clamp(b.w + (pz * jx - px * jz) / b.spec.spin, -7, 7); };
+function place(b, t, world) { const m = b.solo; m.position.set(b.px + (b.x - b.px) * t, b.fall ? 0.22 * Math.min(1, Math.abs(b.tilt)) : world.heightAt(b.x, b.z), b.pz + (b.z - b.pz) * t); m.rotation.set(0, b.pyaw + wrap(b.yaw - b.pyaw) * t, b.tilt); }
+function trim(line, d) { // cut both ends short to leave room for the turn
+  const cut = (l) => { let left = d; l = l.slice(); while (l.length > 1) { const L = Math.hypot(l[1][0] - l[0][0], l[1][1] - l[0][1]); if (L > left) { l[0] = [l[0][0] + (l[1][0] - l[0][0]) * left / L, l[0][1] + (l[1][1] - l[0][1]) * left / L]; return l; } if (l.length === 2) return l; left -= L; l.shift(); } return l; };
+  return cut(cut(line).reverse()).reverse();
+}
+// World hit to the vehicle's own frame; deeper and wider for harder hits
+export function dent(b, dents, x, z, nx, nz, dv, y = 0.62) {
+  const s = Math.sin(b.yaw), c = Math.cos(b.yaw), dx = x - b.x, dz = z - b.z, depth = Math.min(0.55, 0.03 + (dv - 0.9) * 0.05);
+  dents.hit(dx * c - dz * s, y, dx * s + dz * c, nx * c - nz * s, nx * s + nz * c, depth, 0.55 + depth * 1.7);
+}

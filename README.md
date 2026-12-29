@@ -11,6 +11,8 @@ Units are metres: x points east, z points south, y up.
 |---|---|
 | `src/main.js` | Start-up, game loop, buttons |
 | `src/vehicle.js` | Car handling and model |
+| `src/traffic.js` | Moving and parked vehicles, crashes between vehicles |
+| `src/damage.js` | Dents, scraped paint, sparks and smoke |
 | `src/collision.js` | Walls and obstacles |
 | `src/camera.js` | Follow camera |
 | `src/input.js` | Touch and keyboard controls |
@@ -21,5 +23,5 @@ Units are metres: x points east, z points south, y up.
 | `tools/build_map.py` | Turns `data/` into `public/map/indiranagar.json` |
 | `tools/bake/` | Draws the facade, sign, leaf and mural textures |
 
-Stages: 1 test block, 2 OpenStreetMap, 3 textures and models (current),
-4 landmarks, 5 walking, traffic and mission, 6 optimisation.
+Stages: 1 test block, 2 OpenStreetMap, 3 textures and models, 4 landmarks (Freedom Wall drawn),
+5 traffic and crash damage (current); walking, mission and minimap to follow, 6 optimisation.

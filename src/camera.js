@@ -6,7 +6,7 @@ export class FollowCamera {
   constructor(world) {
     this.world = world;
     this.cam = new THREE.PerspectiveCamera(62, 1, 0.3, 600);
-    this.snap = true; this.orbit = 0; this.idle = 0; this.dist = 6;
+    this.snap = true; this.orbit = 0; this.idle = 0; this.dist = 6; this.shake = 0;
   }
 
   update(target, yaw, speed, lookX, dt) {
@@ -28,6 +28,7 @@ export class FollowCamera {
 
     this.cam.position.set(target.x + dx * this.dist, this.y + 2.35, target.z + dz * this.dist);
     this.cam.lookAt(target.x - dx * 2.5, this.y + 1.05, target.z - dz * 2.5);
+    if (this.shake > 0.01) { const k = this.shake; this.cam.position.x += (Math.random() - 0.5) * k; this.cam.position.y += (Math.random() - 0.5) * k; this.shake *= Math.exp(-7 * dt); }
     const fov = 60 + fast * 12;
     if (Math.abs(fov - this.cam.fov) > 0.05) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
   }

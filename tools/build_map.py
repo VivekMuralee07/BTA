@@ -165,7 +165,7 @@ for r in near:
     if r['cls'] == 'service' or r['w'] < 5.2: continue
     for l in lines(r['g'].difference(others)):
         if l.length > 7: marks['dash'].append(l)
-    if r['cls'] in ('primary', 'secondary'):
+    if r['cls'] in ('primary', 'secondary', 'tertiary'):
         for s in (1, -1):
             for l in lines(r['g'].offset_curve(s * (r['w'] / 2 - 0.35)).difference(others.buffer(2))):
                 if l.length > 6: marks['solid'].append(l)
@@ -189,12 +189,15 @@ for r in RAW['infrastructure']:
 # --- Compound walls along the back of footpaths ----------------------------------
 edge = foot.union(asphalt).buffer(0.02).boundary
 skip = unary_union([all_b.buffer(1.1), main_roads.buffer(11), green.buffer(1.0)])
-walls = []
+walls, wall_gates = [], []
 for l in lines(edge.difference(skip).intersection(region)):
     l = l.simplify(0.1); at = 0
     if l.length < 3 or l.is_ring and l.length < 12: continue
     while at < l.length:  # leave a gate now and then
-        n = rnd.uniform(6, 15); piece = substring(l, at, min(l.length, at + n)); at += n + (3.6 if rnd.random() < .6 else 0)
+        n = rnd.uniform(6, 15); piece = substring(l, at, min(l.length, at + n)); at += n
+        if rnd.random() < .6:
+            if at + 3.6 < l.length and rnd.random() < .8: wall_gates.append(substring(l, at, at + 3.6))
+            at += 3.6
         if piece.length > 1.5 and rnd.random() < .85: walls.append((piece, rnd.randrange(8)))
 fences = [l.simplify(.1) for l in lines(green.boundary.intersection(foot.buffer(1.2)).intersection(region)) if l.length > 4]
 
@@ -221,13 +224,16 @@ for r in RAW['land']:
     if r.get('class') == 'tree' and r['wkt'].startswith('POINT'):
         p = geom(r); plant(p.x, p.y, rnd.uniform(.9, 1.35), 3)
 mapped = len(trees)
+back = 1 if mural.offset_curve(3).distance(hospital) < mural.offset_curve(-3).distance(hospital) else -1
+for i in range(int(mural.length / 6)):
+    p = mural.offset_curve(back * 2.6).interpolate(3 + i * 6); plant(p.x, p.y, rnd.uniform(.9, 1.25), 4)
 for r in near:  # street trees between the mapped ones
     if r['cls'] == 'service': continue
     for s in (1, -1):
         l = r['g'].offset_curve(s * (r['w'] / 2 + .75)); d = rnd.uniform(3, 9)
         while d < l.length:
-            p = l.interpolate(d); d += rnd.uniform(9, 19)
-            if rnd.random() < .72: plant(p.x, p.y, rnd.uniform(.75, 1.3), 6.5)
+            p = l.interpolate(d); d += rnd.uniform(8, 15)
+            if rnd.random() < .8: plant(p.x, p.y, rnd.uniform(.8, 1.3) if r['cls'] != 'living_street' else rnd.uniform(.6, .85), 7)
 for p in polys(green):
     x0, z0, x1, z1 = p.bounds
     for _ in range(int(p.area / 110)):
@@ -254,21 +260,54 @@ for (name, cls, ban), rs in joined.items():
     run = [p for i, p in enumerate(run) if i == 0 or math.dist(p[:2], run[i - 1][:2]) > 8]
     if len(run) > 1: runs.append((run, r['cls'] in ('primary', 'secondary', 'tertiary')))
 
-# Parked vehicles hug the left kerb and point the way traffic flows.
+# Parked vehicles line one side of the street, as in photos of the area, which
+# leaves room for two-way traffic. +1 is the left of the line's direction.
+PARK_ROOM = 1.95
+def park_side(r):
+    if r['cls'] == 'service' or r['w'] < 5.2: return 0
+    if r['one']: return 1 if r['ban'] == 'backward' else -1
+    (x0, z0), (x1, z1) = r['g'].coords[0], r['g'].coords[-1]
+    s = 1 if (z1 - z0) - .3 * (x1 - x0) > 0 else -1
+    return s if sum(map(ord, r['name'])) % 2 else -s
 parked = []; taken = unary_union([Point(z[0], z[1]).buffer(8) for z in marks['zebra']] + [route.interpolate(0).buffer(12)])
 for r in near:
-    if r['cls'] == 'service' or r['w'] < 5.2: continue
+    s = r['side'] = park_side(r)
+    if not s: continue
     others = unary_union([o['shape'] for o in near if o is not r and o['name'] != r['name'] and o['g'].distance(r['g']) < 14] or [Point(1e6, 0)]).buffer(6)
-    chance = .30 if r['cls'] == 'primary' else .42
-    for s in ((1,) if r['one'] and r['ban'] == 'backward' else (-1,) if r['one'] else (1, -1)):
-        l = r['g'].offset_curve(-s * (r['w'] / 2 - .95))
-        d = rnd.uniform(4, 10)
-        while d < l.length - 4:
-            p, q = l.interpolate(d), l.interpolate(d + .5); d += rnd.uniform(5.4, 8)
-            if rnd.random() > chance or others.contains(p) or taken.contains(p) or not region.contains(p): continue
-            yaw = math.atan2(q.x - p.x, q.y - p.y) + (0 if s == 1 else math.pi)
-            kind = rnd.choices(['car', 'auto', 'bike'], [5, 2.5, 3])[0]
-            parked.append((p.x, p.y, yaw, kind, rnd.randrange(8)))
+    chance = .34 if r['cls'] == 'primary' else .68
+    l = r['g'].offset_curve(-s * (r['w'] / 2 - .95)); d = rnd.uniform(4, 10)
+    while d < l.length - 4:
+        p, q = l.interpolate(d), l.interpolate(d + .5); kind = rnd.choices(['car', 'sedan', 'suv', 'auto', 'bike'], [5, 3, 2.4, 1.5, 3])[0]
+        d += 1.9 if kind == 'bike' else rnd.uniform(4.9, 6.2)
+        if rnd.random() > chance or others.contains(p) or taken.contains(p) or not region.contains(p): continue
+        yaw = math.atan2(q.x - p.x, q.y - p.y) + (0 if s == 1 else math.pi)
+        parked.append((p.x, p.y, yaw, kind, rnd.randrange(8)))
+
+# --- Lanes for moving traffic -------------------------------------------------------
+# Streets are cut wherever two of them share a point. Each piece lists its lanes as
+# distances to the left of its line: "f" run along the line, "r" run against it.
+use = defaultdict(int)
+drive = [r for r in near if r['cls'] != 'service' and r['w'] >= 4.6]
+for r in drive:
+    cs = [key(c) for c in r['g'].coords]
+    for c in set(cs): use[c] += 1
+    use[cs[0]] += 1; use[cs[-1]] += 1
+nodes, edges = {}, []
+for r in drive:
+    lo, hi = -r['w'] / 2 + (PARK_ROOM if r['side'] == -1 else .35), r['w'] / 2 - (PARK_ROOM if r['side'] == 1 else .35)
+    at = lambda t: round((lo + (hi - lo) * t) * 100)
+    two = hi - lo > 5.6
+    if r['one']: lanes = [at(.25), at(.75)] if two else [at(.5)]; f, b = (lanes, []) if r['ban'] == 'backward' else ([], lanes)
+    elif hi - lo < 3.9: continue
+    else: f, b = [at(.75)], [at(.25)]
+    cs = list(r['g'].coords); run = [cs[0]]
+    for c in cs[1:]:
+        run.append(c)
+        if use[key(c)] > 1:
+            l = LineString(run)
+            if l.length > 1 and region.contains(l): edges.append((nodes.setdefault(key(run[0]), len(nodes)), nodes.setdefault(key(run[-1]), len(nodes)), {'primary': 3, 'secondary': 3, 'tertiary': 2}.get(r['cls'], 1), f, b, flat(l.coords)))
+            run = [c]
+print('traffic pieces', len(edges), 'junction points', len(nodes))
 print('poles', sum(len(r) for r, _ in runs), 'parked', len(parked))
 
 # --- Name boards at main junctions, and barricades where roads leave the map ------
@@ -292,7 +331,7 @@ for r in near:
 tiles = {}
 def tile(x, z):
     k = (math.floor(x / TILE), math.floor(z / TILE))
-    if k not in tiles: tiles[k] = dict(i=k[0], j=k[1], **{n: [] for n in ('asphalt', 'foot', 'plot', 'green', 'median', 'kerb', 'build', 'wall', 'fence', 'dash', 'solid', 'zebra', 'tree', 'park', 'board', 'gate', 'hump')})
+    if k not in tiles: tiles[k] = dict(i=k[0], j=k[1], **{n: [] for n in ('asphalt', 'foot', 'plot', 'green', 'median', 'kerb', 'build', 'wall', 'door', 'fence', 'dash', 'solid', 'zebra', 'tree', 'park', 'board', 'gate', 'hump')})
     return tiles[k]
 x0, z0, x1, z1 = outer.bounds
 cells = [(i, j, box(i * TILE, j * TILE, (i + 1) * TILE, (j + 1) * TILE)) for i in range(math.floor(x0 / TILE), math.ceil(x1 / TILE)) for j in range(math.floor(z0 / TILE), math.ceil(z1 / TILE))]
@@ -311,9 +350,11 @@ R = lambda v: round(v * 100); Y = lambda v: round(v, 3)
 for b in out_b:
     c = b['g'].centroid; tile(c.x, c.y)['build'].append({k: b[k] for k in 'pefks'})
 for w, c in walls: tile(*w.centroid.coords[0])['wall'].append([c, *flat(w.coords)])
+for d in wall_gates:
+    if d.distance(mural) > 2.5: tile(*d.centroid.coords[0])['door'].append(flat(d.coords))
 for f in fences: tile(*f.centroid.coords[0])['fence'].append(flat(f.coords))
 for x, z, y, w in marks['zebra']: tile(x, z)['zebra'].append([R(x), R(z), Y(y), R(w)])
-for x, z, s in trees: tile(x, z)['tree'].append([R(x), R(z), round(s, 2)])
+for x, z, s in trees: tile(x, z)['tree'].append([R(x), R(z), round(s, 2), int(rnd.random() < .09)])
 for x, z, y, k, c in parked: tile(x, z)['park'].append([R(x), R(z), Y(y), k, c])
 for x, z, y, n in boards: tile(x, z)['board'].append([R(x), R(z), Y(y), n])
 for x, z, y, w in gates: tile(x, z)['gate'].append([R(x), R(z), Y(y), R(w)])
@@ -323,7 +364,7 @@ print('speed breakers', len(humps))
 
 s = route.interpolate(4); n = route.interpolate(8)
 yaw = math.atan2(n.x - s.x, n.y - s.y)
-data = dict(tileSize=TILE, bounds=flat(region.exterior.coords), tiles=list(tiles.values()),
+data = dict(tileSize=TILE, bounds=flat(region.exterior.coords), tiles=list(tiles.values()), roads=edges,
     poles=[[int(m), *[[R(x), R(z), Y(y)] for x, z, y in run]] for run, m in runs],
     mural=[flat(m.coords) for m in mural_parts], route=flat(route.simplify(.3).coords), spawn=[R(s.x + math.cos(yaw) * 1.6), R(s.y - math.sin(yaw) * 1.6), Y(yaw)])
 (ROOT / 'public/map').mkdir(parents=True, exist_ok=True)
