@@ -35,7 +35,7 @@ export class Ragdoll {
     this.age += dt; if (this.rise >= 0) { this.rise += dt; this.#stand(); return; }
     this.acc = Math.min(0.1, this.acc + dt); if (this.acc < STEP) return;
     if (this.still > 1.2 && !vehicles.some((b) => Math.hypot(b.vx, b.vz) > 1)) { this.still += dt; this.acc = 0; return; } // asleep
-    this.ground = this.world.heightAt(this.x, this.z); this.floor = this.world.flat?.(this.x, this.z) ? this.p.map(() => this.ground) : this.p.map((p) => this.world.heightAt(p.x + this.ox, p.z + this.oz)); let moved = 0;
+    const W = this.world, under = (x, z) => (W.waterAt(x, z) > 0.7 ? W.sea - 0.42 : W.heightAt(x, z)); this.ground = under(this.x, this.z); this.floor = W.flat(this.x, this.z) ? this.p.map(() => this.ground) : this.p.map((p) => under(p.x + this.ox, p.z + this.oz)); // people float let moved = 0;
     for (; this.acc >= STEP; this.acc -= STEP) {
       this.p.forEach((p, i) => { const q = this.q[i], k = 0.9985, vx = (p.x - q.x) * k, vy = (p.y - q.y) * k, vz = (p.z - q.z) * k; q.copy(p); p.x += vx; p.y += vy - 9.81 * STEP * STEP; p.z += vz; moved = Math.max(moved, Math.abs(vx) + Math.abs(vy) + Math.abs(vz)); });
       for (let n = 0; n < 7; n++) {
@@ -58,7 +58,7 @@ export class Ragdoll {
   #vehicle(b) { // roll over the bonnet or get shoved aside, never through the bodywork
     const s = Math.sin(b.yaw), c = Math.cos(b.yaw), { hw, hl } = b.spec; if (Math.hypot(b.x - this.x, b.z - this.z) > hl + 2.2) return;
     this.p.forEach((p, i) => {
-      const dx = p.x + this.ox - b.x, dz = p.z + this.oz - b.z, f = dx * s + dz * c, l = dx * c - dz * s, r = SIZE[i], top = (b.spec.two ? 0.9 : hl > 3 ? 3 : Math.abs(f) > hl * 0.52 ? 0.95 : 1.5) + r; if (Math.abs(f) > hl + r || Math.abs(l) > hw + r || p.y > top) return;
+      const dx = p.x + this.ox - b.x, dz = p.z + this.oz - b.z, f = dx * s + dz * c, l = dx * c - dz * s, r = SIZE[i], top = (b.spec.two ? 0.9 : hl > 3 ? 3 : Math.abs(f) > hl * 0.52 ? 0.95 : 1.5) + r + (b.y || 0); if (Math.abs(f) > hl + r || Math.abs(l) > hw + r || p.y > top) return;
       const up = top - p.y, side = hw + r - Math.abs(l), end = hl + r - Math.abs(f), q = this.q[i]; let vy = 0;
       if (up < side && up < end) { p.y += up; vy = Math.min(2.5, up * 14); } else if (side < end) { const k = Math.sign(l) * side; p.x += c * k; p.z -= s * k; } else { const k = Math.sign(f) * end; p.x += s * k; p.z += c * k; }
       const long = (this.ride = (this.ride || 0) + STEP / 14) > 0.25, hold = long ? 0.06 : 0.3; if (long) { const o = (this.off ||= Math.sign((this.x - b.x) * c - (this.z - b.z) * s) || 1) * 0.022; p.x += c * o; p.z -= s * o; } // nobody stays on a bonnet for long: slides off to one side

@@ -15,7 +15,9 @@ import { loadPeople, Crowd } from './world/people.js';
 import { Walkers } from './walkers.js';
 import { OnFoot } from './onfoot.js';
 import { FollowCamera } from './camera.js';
-import { createCity } from './world/city.js';
+import { createCity, prune } from './world/city.js';
+import { planLand } from './world/plan.js';
+import { buildLand } from './world/land.js';
 import { loadTextures, makeMaterials } from './world/materials.js';
 
 const $ = (id) => document.getElementById(id);
@@ -47,7 +49,8 @@ async function boot() {
   const [textures, people, map] = await Promise.all([loadTextures((p) => progress(p * 0.5)), loadPeople(() => {}), fetch('map/indiranagar.json').then((r) => { if (!r.ok) throw new Error('the map did not load'); return r.json(); })]);
   const gfx = new Graphics($('view'), textures);
   const mats = makeMaterials(textures);
-  const world = await createCity(map, mats, (p) => progress(0.5 + p * 0.5));
+  const plan = planLand(map); prune(map, plan.clear); await new Promise((r) => setTimeout(r));
+  const world = await createCity(map, mats, (p) => progress(0.5 + p * 0.45)); world.roads = [...map.roads, ...plan.roads]; world.walks = [...map.walks, ...plan.walks]; buildLand(world, plan, map, mats, textures);
   const input = new Input(), car = new Car(world, mats), follow = new FollowCamera(world), sound = new Sound();
   gfx.scene.add(world.group, car.mesh.root); car.scene = gfx.scene; car.player = true;
   const fx = new Particles(gfx.scene), traffic = new Traffic(world, mats, gfx.scene, fx), crowd = new Crowd(gfx.scene, people), walkers = new Walkers(world, crowd, traffic.signals), foot = new OnFoot(world, crowd);
@@ -99,10 +102,13 @@ async function boot() {
 
   // --- What happens when things collide -------------------------------------------
   car.onCrash = (x, z, dv) => {
-    fx.crash(x, 0.6, z, dv); sound.crash(dv); follow.shake = Math.min(0.5, dv * 0.035); buzz(Math.min(220, dv * 18));
+    fx.crash(x, 0.6 + car.y, z, dv); sound.crash(dv); follow.shake = Math.min(0.5, dv * 0.035); buzz(Math.min(220, dv * 18));
     if (car.spec.two && dv > 5 && !foot.active) { const v = [car.vx * 0.4 + Math.sin(car.yaw) * dv * 0.7, 2 + dv * 0.12, car.vz * 0.4 + Math.cos(car.yaw) * dv * 0.7]; leaving = false; car.fallen = 1; foot.start(car.x, car.z, car.yaw); foot.clip = 'ride'; foot.hp -= dv * 3; foot.calm = 0; foot.hurl(v, 0.5); follow.glide(new THREE.Vector3(), new THREE.Vector3()); mode(); say('You came off'); }
   };
   const crash = fx.crash.bind(fx); fx.crash = (x, y, z, dv) => { crash(x, y, z, dv); const p = foot.active ? foot : car, d = Math.hypot(x - p.x, z - p.z); if (d > 3 && d < 60) sound.crash(dv / (1 + d / 12)); };
+  car.onDust = (kind, v, dt) => { if (Math.random() < dt * (6 + v)) fx.dust(car.x - Math.sin(car.yaw) * car.drive.base * 0.6 + (Math.random() - 0.5) * 1.6, car.y, car.z - Math.cos(car.yaw) * car.drive.base * 0.6 + (Math.random() - 0.5) * 1.6, v, kind === 1); };
+  car.onSplash = (deep, dt) => { const v = Math.abs(car.speed); if (Math.random() < dt * 25) fx.splash(car.x + Math.sin(car.yaw) * car.spec.hl, world.sea + 0.1, car.z + Math.cos(car.yaw) * car.spec.hl, v, 5); };
+  car.onLand = (v) => { if (v > 2.5) { sound.crash(v * 0.35); follow.shake = Math.min(0.3, v * 0.03); buzz(Math.min(120, v * 10)); } };
   foot.onSwing = () => sound.swing();
   foot.onLand = (w, dmg, dx, dz, push, name) => { const cop = w.cop, was = w.hp, how = walkers.hurt(w, dmg, dx, dz, push, name, foot), big = MOVES[name].heavy; if (how === 'block') sound.guard(); else sound.blow(big ? 1 : 0.8); still = how === 'block' ? 0.02 : big || how === 'fall' ? 0.075 : 0.04; follow.shake = big ? 0.12 : 0.05; buzz(big ? 45 : 22); if (was > 0 && w.hp <= 0) { sound.fall(); say(cop ? 'Officer down' : 'Knocked out'); } police.crime(cop ? 'officer' : 'fight', foot.x, foot.z); };
   foot.onHurt = (dmg) => { sound.blow(0.9); follow.shake = 0.14; buzz(70); $('hud').animate?.([{ boxShadow: 'inset 0 0 90px #ff2a18c0' }, { boxShadow: 'inset 0 0 90px #ff2a1800' }], 380); };
@@ -157,15 +163,15 @@ async function boot() {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; if (playing && innerWidth > innerHeight) simulate(dt);
     const a = acc / STEP; car.render(a); focus.copy(car.mesh.root.position); const smoke = [focus.x + Math.sin(car.yaw) * 1.4, focus.z + Math.cos(car.yaw) * 1.4];
     crowd.begin(dt);
-    if (foot.active) { foot.render(a, dt); focus.set(foot.rx, 0, foot.rz); eye.set(foot.rx, foot.y, foot.rz); const foe = foot.rag ? null : walkers.list.reduce((p, w) => { const d = Math.hypot(w.x - foot.x, w.z - foot.z); return !w.rag && (w.mode === 'fight' || w.angry > 0) && d < (p?.d ?? 4) ? { d, x: w.x, z: w.z } : p; }, null); follow.walk(eye, foot.yaw, foot.v, input.lookX, dt, foot.act || foot.rag || foot.clip === 'guard', foe); }
-    else { eye.copy(focus); eye.y = car.heave; follow.update(eye, car.mesh.root.rotation.y, car.speed, input.lookX, dt); if (car.spec.two || car.kind === 'auto') { const [clip, up, back] = car.kind === 'auto' ? ['drive', 0.2, 0.3] : car.kind === 'moto' ? ['ride', 0.24, -0.18] : ['ride', 0.2, -0.24], y = car.mesh.root.rotation.y, lean = car.mesh.body.rotation.z; crowd.draw(0, clip, 0, focus.x + Math.sin(y) * back - Math.cos(y) * lean * 0.35 * -1, up + car.heave, focus.z + Math.cos(y) * back - Math.sin(y) * lean * 0.35, y, 0, 0.97, undefined, null, lean); } }
+    if (foot.active) { foot.render(a, dt); focus.set(foot.rx, foot.y, foot.rz); eye.set(foot.rx, foot.y, foot.rz); const foe = foot.rag ? null : walkers.list.reduce((p, w) => { const d = Math.hypot(w.x - foot.x, w.z - foot.z); return !w.rag && (w.mode === 'fight' || w.angry > 0) && d < (p?.d ?? 4) ? { d, x: w.x, z: w.z } : p; }, null); follow.walk(eye, foot.yaw, foot.v, input.lookX, dt, foot.act || foot.rag || foot.clip === 'guard', foe); }
+    else { eye.copy(focus); eye.y += car.heave; follow.update(eye, car.mesh.root.rotation.y, car.speed, input.lookX, dt); if (car.spec.two || car.kind === 'auto') { const [clip, up, back] = car.kind === 'auto' ? ['drive', 0.2, 0.3] : car.kind === 'moto' ? ['ride', 0.24, -0.18] : ['ride', 0.2, -0.24], y = car.mesh.root.rotation.y, lean = car.mesh.body.rotation.z; crowd.draw(0, clip, 0, focus.x + Math.sin(y) * back - Math.cos(y) * lean * 0.35 * -1, up + focus.y + car.heave, focus.z + Math.cos(y) * back - Math.sin(y) * lean * 0.35, y, 0, 0.97, undefined, null, lean); } }
     input.lookX = 0; traffic.render(a, dt); walkers.render(focus, traffic.moving); crowd.end(); police.render();
-    contacts.begin(); if (!car.fallen) contacts.put(car.mesh.root.position.x, Math.max(...car.wheelY), car.mesh.root.position.z, car.mesh.root.rotation.y, car.spec.hw * 2.7, car.spec.hl * 2.35);
-    for (const v of traffic.moving) if ((v.far ?? 0) < 110 && !v.fall) contacts.put(v.rx, 0, v.rz, v.ryaw, v.spec.hw * 2.7, v.spec.hl * 2.35); for (const b of traffic.own) if (b.mode === 'rest' && !b.fall) contacts.put(b.x, world.heightAt(b.x, b.z), b.z, b.yaw, b.spec.hw * 2.7, b.spec.hl * 2.35);
+    contacts.begin(); if (!car.fallen) { const m = car.mesh.root; if (car.air < 0.05) contacts.put(m.position.x, m.position.y + Math.max(0, ...car.wheelY), m.position.z, m.rotation.y, car.spec.hw * 2.7, car.spec.hl * 2.35, m.rotation.x, m.rotation.z); }
+    for (const v of traffic.moving) if ((v.far ?? 0) < 110 && !v.fall) contacts.put(v.rx, v.y || 0, v.rz, v.ryaw, v.spec.hw * 2.7, v.spec.hl * 2.35, v.lie?.pitch, v.lie?.roll); for (const b of traffic.own) if (b.mode === 'rest' && !b.fall) contacts.put(b.x, world.heightAt(b.x, b.z), b.z, b.yaw, b.spec.hw * 2.7, b.spec.hl * 2.35);
     for (const w of walkers.list) if (!w.rag) contacts.put(w.x, w.y, w.z, w.yaw, w.animal ? 0.8 : 0.75, w.animal ? 1.5 : 0.75); if (foot.active && !foot.rag) contacts.put(foot.rx, foot.y, foot.rz, 0, 0.8, 0.8); contacts.end();
-    if (car.health < 45 && Math.random() < dt * (car.health > 0 ? 9 : 16)) fx.smoke(smoke[0], 1, smoke[1], car.health < 20);
+    if (car.health < 45 && Math.random() < dt * (car.health > 0 ? 9 : 16)) fx.smoke(smoke[0], 1 + focus.y, smoke[1], car.health < 20);
     fx.mat.uniforms.scale.value = gfx.renderer.domElement.height / (2 * Math.tan(follow.cam.fov * Math.PI / 360)); fx.update(dt);
-    world.cull(focus.x, focus.z, gfx.preset.far, gfx.preset.near); mats.time.value = now / 1000; gfx.render(follow.cam, focus);
+    world.cull(focus.x, focus.z, gfx.preset.far, gfx.preset.near, focus.y); gfx.air(world.open(focus.x, focus.z), focus.y); mats.time.value = now / 1000; gfx.render(follow.cam, focus);
     if (playing) sound.update(dt, { x: focus.x, z: focus.z, yaw: follow.yaw, car: foot.active ? null : car, foot: foot.active ? foot : null, gas: foot.active ? 0 : input.gas }, traffic.moving);
 
     frames++; if (now - since >= 500) { const fps = Math.round((frames * 1000) / (now - since)); text($('fps'), `${fps}`); if (playing) gfx.adapt(fps, follow.cam); text($('draws'), `${gfx.renderer.info.render.calls} draws`); frames = 0; since = now; }

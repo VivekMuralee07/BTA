@@ -240,10 +240,6 @@ export async function createCity(data, mats, onProgress) {
     cap.ribbon(l, 0.18, top, top + 0.12, 2, slab); addLine(collision, l, 2.8);
   }
   group.add(art.mesh(mats.mural, true), cap.mesh(mats.wall, true));
-  collision.addPolygon(pairs(data.bounds), 1.2);
-
-  const base = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#8f8778', roughness: 1 }));
-  base.position.set(0, -0.35, -500); group.add(base);
 
   return {
     group, collision, parked, roads: data.roads, walks: data.walks, spawn: { x: data.spawn[0] / 100, z: data.spawn[1] / 100, yaw: data.spawn[2] },
@@ -254,7 +250,7 @@ export async function createCity(data, mats, onProgress) {
         cell.visible = d < far; detail.visible = d < near; for (const [m, q] of swaps) { m.visible = d < 35; q.visible = !m.visible; }
       }
     },
-    sea: -99, baseAt: () => 0, waterAt: () => 0, onRoad(x, z) { return this.heightAt(x, z) < 0.115 && this.footAt(x, z) < 0.115; },
+    sea: -99, flat: () => true, surfaceAt: () => 0, open: () => 0, town: () => -1, baseAt: () => 0, waterAt: () => 0, onRoad(x, z) { return this.heightAt(x, z) < 0.115 && this.footAt(x, z) < 0.115; },
     // For feet: also the top of the divider
     footAt(x, z) { const t = tiles.get(key(Math.floor(x / T), Math.floor(z / T))); return t && t.median.some((r) => inside(r[0], x, z)) ? 0.36 : this.heightAt(x, z); },
     heightAt(x, z) {
@@ -264,6 +260,16 @@ export async function createCity(data, mats, onProgress) {
       return 0;
     },
   };
+}
+
+// Whatever stands where the new country roads leave town has to go
+export function prune(data, clear) {
+  const near = (l, r) => { for (let i = 0; i + 1 < l.length; i += 2) { const x = l[i] / 100, z = l[i + 1] / 100, k = i + 2 < l.length ? i + 2 : i, X = l[k] / 100, Z = l[k + 1] / 100, n = Math.max(1, Math.ceil(Math.hypot(X - x, Z - z) / 2)); for (let q = 0; q <= n; q++) if (clear(x + (X - x) * q / n, z + (Z - z) * q / n, r)) return true; } return false; };
+  for (const t of data.tiles) {
+    t.build = t.build.filter((b) => !near([...b.p, b.p[0], b.p[1]], 3)); t.wall = t.wall.filter(([, ...l]) => !near(l, 1)); for (const k of ['fence', 'door']) t[k] = t[k].filter((l) => !near(l, 1));
+    for (const k of ['tree', 'prop', 'park', 'gate', 'board']) t[k] = t[k].filter(([x, z]) => !clear(x / 100, z / 100, 2));
+  }
+  data.poles = data.poles.map(([n, ...run]) => [n, ...run.filter(([x, z]) => !clear(x / 100, z / 100, 1))]);
 }
 
 const key = (i, j) => i * 1000 + j;

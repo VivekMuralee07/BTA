@@ -21,9 +21,10 @@ export class FollowCamera {
     const dx = -Math.sin(this.yaw), dz = -Math.cos(this.yaw), want = (foe ? 3.5 : 2.9) + fast * 0.7, free = this.world.collision.clearFraction(x, z, x + dx * (want + 0.5), z + dz * (want + 0.5), 1.7), room = Math.max(0.7, free * (want + 0.5) - 0.5);
     this.dist = Math.min(room, this.dist + (want - this.dist) * damp(4, dt));
     const k = Math.min(1, this.dist / 2.4) * this.side, sx = dz * k, sz = -dx * k, ok = this.world.collision.clearFraction(x, z, x + dx * this.dist + sx * 1.5, z + dz * this.dist + sz * 1.5, 1.7) > 0.98 ? 1 : 0; this.over = (this.over ?? 1) + (ok - (this.over ?? 1)) * damp(6, dt); // over one shoulder
-    this.cam.position.set(x + dx * this.dist + sx * this.over, this.y + 1.95, z + dz * this.dist + sz * this.over); this.cam.lookAt(x - dx * 3 + sx * this.over, this.y + 1.2, z - dz * 3 + sz * this.over); this.#finish(58 + fast * 8, dt);
+    this.cam.position.set(x + dx * this.dist + sx * this.over, this.y + 1.95, z + dz * this.dist + sz * this.over); this.#above(0.35); this.cam.lookAt(x - dx * 3 + sx * this.over, this.y + 1.2, z - dz * 3 + sz * this.over); this.#finish(58 + fast * 8, dt);
   }
 
+  #above(gap) { const p = this.cam.position, W = this.world, low = Math.max(W.baseAt(p.x, p.z), W.waterAt(p.x, p.z) > 0 ? W.sea : -99) + gap; if (p.y < low) p.y = low; } // never under a hillside or the sea
   #finish(fov, dt) {
     if (this.shake > 0.01) { const k = this.shake; this.cam.position.x += (Math.random() - 0.5) * k; this.cam.position.y += (Math.random() - 0.5) * k; this.shake *= Math.exp(-7 * dt); }
     if (Math.abs(fov - this.cam.fov) > 0.05) { this.cam.fov += (fov - this.cam.fov) * damp(6, dt); this.cam.updateProjectionMatrix(); }
@@ -47,7 +48,7 @@ export class FollowCamera {
     this.dist = want < this.dist || this.snap ? want : this.dist + (want - this.dist) * damp(3, dt);
     this.snap = false;
 
-    this.cam.position.set(target.x + dx * this.dist, this.y + 2.35, target.z + dz * this.dist);
+    this.cam.position.set(target.x + dx * this.dist, this.y + 2.35, target.z + dz * this.dist); this.#above(0.7);
     this.cam.lookAt(target.x - dx * 2.5, this.y + 1.05, target.z - dz * 2.5);
     this.#finish(60 + fast * 12, dt);
   }

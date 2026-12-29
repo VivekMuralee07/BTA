@@ -82,7 +82,7 @@ export class Police {
     if (w.angry > 0 && this.foot.active && d < 6) { w.angry -= dt; W.square(w, dt, this.foot, 12); return true; } // it has turned into a fight
     if (!chase) { tx = b.x; tz = b.z; stop = 1.5; const e = Math.hypot(tx - w.x, tz - w.z); if (e < 1.9 || d > 90 || !this.units.includes(b)) { w.over = true; b.officer = null; b.rested2 = this.clock + 2; return true; } }
     const e = Math.hypot(tx - w.x, tz - w.z), v = e > stop ? Math.min(4.9, 1.2 + e * 1.6) : 0, ox = w.x, oz = w.z, solids = [this.car, ...this.units, ...this.traffic.parkedNear(w.x, w.z)]; if ((w.think = (w.think || 0) - dt) <= 0) { w.think = 0.12; w.head = this.#way(w, tx, tz, solids); } w.yaw += wrap(w.head - w.yaw) * damp(12, dt);
-    w.clip = v > 2.4 ? 'run' : v > 0 ? 'walk' : 'guard'; if (v > 2.4) w.t += dt * (v / run - 1); w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; W.solid(w); W.block(w, solids);
+    w.clip = v > 2.4 ? 'run' : v > 0 ? 'walk' : 'guard'; if (v > 2.4) w.t += dt * (v / run - 1); w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; if (this.world.waterAt(w.x, w.z) > 0.8) { w.x = ox; w.z = oz; w.clip = 'guard'; } W.solid(w); W.block(w, solids);
     if (v && Math.hypot(w.x - ox, w.z - oz) < v * dt * 0.3 && (w.jam = (w.jam || 0) + dt) > 0.8) { w.jam = 0; w.turn = -(w.turn || 1); } return true;
   }
   // The straightest clear way for someone on foot, going round vehicles and walls; keeps to the side it chose
@@ -146,6 +146,7 @@ export class Police {
     b.stuck = Math.abs(f) < 0.7 && b.want > 2.5 ? (b.stuck || 0) + dt : Math.max(0, (b.stuck || 0) - dt * 0.4); if (b.stuck > 1.4 && !(b.back > 0) && b.stuck % 2.4 > 1.4) b.back = 1.1; if (b.back > 0) b.back -= dt;
     const back = b.back > 0, want = back ? -4 : b.want || 0; f += clamp(want - f, -9 * dt, (b.dmg > 60 ? 2.5 : 5.4) * dt); r -= clamp(r * 12 * dt, -9.5 * dt, 9.5 * dt);
     const err = b.round ? b.round * 2 : wrap((b.head ?? b.yaw) - b.yaw), cap = Math.min(1.9, 9.5 / Math.max(2, Math.abs(f)), Math.abs(f) * 0.3), turn = clamp(err * 3.4, -cap, cap) * (back ? -1 : 1); b.w += (turn - b.w) * damp(9, dt);
+    if (this.world.surfaceAt(b.x, b.z)) f -= f * 0.35 * dt; if (this.world.waterAt(b.x + sin * 5, b.z + cos * 5) > 0.35 && f > 0) { f -= Math.min(f, 11 * dt); b.back = 0.8; } // off the road it is slower, and it stops at the sea
     b.vx = f * sin + r * cos; b.vz = f * cos - r * sin; b.v = f; b.brake = want < f - 0.4 || (b.officer && f < 0.5);
   }
 
@@ -159,7 +160,7 @@ export class Police {
     const { m, glow } = this.beacon; let n = 0; const t = performance.now() / 1000;
     for (const b of [...this.traffic.moving, ...this.traffic.own]) {
       if (b.kind !== 'police' || n > 38 || (b.mode === 'rest' && this.traffic.moving.includes(b))) continue; const on = b.mode === 'hunt', x = b.rx ?? b.x, z = b.rz ?? b.z, a = b.mode === 'rest' ? b.yaw : b.ryaw ?? b.yaw, s = Math.sin(a), c = Math.cos(a);
-      for (const q of [-1, 1]) { const lit = on && Math.sin(t * 22 + (b.x0 ??= Math.random() * 6)) * q > 0 && Math.sin(t * 44) > -0.7; O.position.set(x + c * q * 0.36, 1.83, z - s * q * 0.36); O.rotation.set(0, a, 0); O.scale.setScalar(1); O.updateMatrix(); m.setMatrixAt(n, O.matrix); C.set(q > 0 ? '#ff1d12' : '#1a50ff').multiplyScalar(lit ? 1.6 : 0.22); m.setColorAt(n, C); O.position.y = 1.9; O.rotation.set(0, 0, 0); O.scale.setScalar(lit ? 3 : 0.001); O.updateMatrix(); glow.setMatrixAt(n, O.matrix); C.set(q > 0 ? '#ff2a18' : '#2b62ff').multiplyScalar(0.8); glow.setColorAt(n, C); n++; }
+      for (const q of [-1, 1]) { const lit = on && Math.sin(t * 22 + (b.x0 ??= Math.random() * 6)) * q > 0 && Math.sin(t * 44) > -0.7; O.position.set(x + c * q * 0.36, 1.83 + (b.y || 0), z - s * q * 0.36); O.rotation.set(0, a, 0); O.scale.setScalar(1); O.updateMatrix(); m.setMatrixAt(n, O.matrix); C.set(q > 0 ? '#ff1d12' : '#1a50ff').multiplyScalar(lit ? 1.6 : 0.22); m.setColorAt(n, C); O.position.y = 1.9 + (b.y || 0); O.rotation.set(0, 0, 0); O.scale.setScalar(lit ? 3 : 0.001); O.updateMatrix(); glow.setMatrixAt(n, O.matrix); C.set(q > 0 ? '#ff2a18' : '#2b62ff').multiplyScalar(0.8); glow.setColorAt(n, C); n++; }
     }
     for (const x of [m, glow]) { x.count = n; x.visible = n > 0; x.instanceMatrix.needsUpdate = x.instanceColor.needsUpdate = true; }
   }

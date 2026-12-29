@@ -6,6 +6,6 @@ const O = new THREE.Object3D();
 export class Contacts {
   constructor(scene, mat, cap = 260) { this.m = new THREE.InstancedMesh(contactGeometry(), mat, cap); this.cap = cap; this.m.frustumCulled = false; this.m.count = 0; this.m.renderOrder = 1; scene.add(this.m); }
   begin() { this.m.count = 0; }
-  put(x, y, z, yaw, w, l) { if (this.m.count >= this.cap) return; O.position.set(x, y + 0.025, z); O.rotation.set(0, yaw, 0); O.scale.set(w, 1, l); O.updateMatrix(); this.m.setMatrixAt(this.m.count++, O.matrix); }
+  put(x, y, z, yaw, w, l, pitch = 0, roll = 0) { if (this.m.count >= this.cap) return; O.position.set(x, y + 0.025, z); O.rotation.set(pitch, yaw, roll, 'YXZ'); O.scale.set(w, 1, l); O.updateMatrix(); this.m.setMatrixAt(this.m.count++, O.matrix); }
   end() { this.m.instanceMatrix.needsUpdate = true; }
 }

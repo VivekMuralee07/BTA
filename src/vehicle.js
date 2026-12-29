@@ -3,6 +3,7 @@ import { CAR, SPEC, VEHICLES } from './world/models.js';
 import { STYLES, bodyGeometry, wheelGeometry } from './world/bodywork.js';
 import { Dents, dentable } from './damage.js';
 import { dent } from './traffic.js';
+import { lie, G } from './ground.js';
 
 // Yaw 0 faces +z. Forward = (sin yaw, cos yaw), right = (-cos yaw, sin yaw).
 const TOP_REVERSE = 7, GRIP_HAND = 4.2;
@@ -19,7 +20,7 @@ export class Car {
   constructor(world, mats) {
     this.world = world; this.mats = mats; this.scene = null; this.kind = 'car';
     this.first = this.mesh = buildVehicle(mats, 'car', '#b01217', true); this.color = '#b01217'; this.drive = DRIVE.car;
-    this.prev = { x: 0, z: 0, yaw: 0 };
+    this.prev = { x: 0, z: 0, yaw: 0, y: 0, tilt: 0, bank: 0 }; Object.assign(this, { y: 0, vy: 0, tilt: 0, bank: 0, tiltV: 0, bankV: 0, air: 0, depth: 0, ground: 0, wet: 0 });
     this.wheelY = [0, 0, 0, 0]; // FL FR RL RR
     this.spec = SPEC.car; this.dents = this.mesh.dents;
     this.reset();
@@ -33,7 +34,7 @@ export class Car {
     const s = this.world.spawn;
     Object.assign(this, { x: s.x, z: s.z, yaw: s.yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, speed: 0, spin: 0,
       heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, accel: 0, lateral: 0, braking: false, bump: 0 });
-    this.wheelY.fill(0);
+    this.wheelY.fill(0); this.settle();
     this.savePrev();
   }
 
@@ -43,8 +44,8 @@ export class Car {
     mesh.dents ??= this.dents; this.scene?.add(mesh.root); Object.assign(this, { kind, color, mesh, spec: SPEC[kind], drive: DRIVE[kind], dents: mesh.dents });
   }
   takeOver(b) {
-    const h = this.world.heightAt(b.x, b.z); this.use({ kind: b.kind, color: b.color, mesh: b.mine, dents: b.dents });
-    Object.assign(this, { x: b.x, z: b.z, yaw: b.yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, speed: 0, heave: h, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, accel: 0, lateral: 0, bump: 0, lastHit: 0, health: b.health !== undefined ? Math.min(b.health, 100 - b.dmg * 0.9) : Math.max(20, 100 - b.dmg * 0.7), stolen: b.stolen ?? true }); this.wheelY.fill(h); this.savePrev(); this.mesh.lamps.lampHead.value = 0.35;
+    const h = this.world.heightAt(b.x, b.z) - this.world.baseAt(b.x, b.z); this.use({ kind: b.kind, color: b.color, mesh: b.mine, dents: b.dents });
+    Object.assign(this, { x: b.x, z: b.z, yaw: b.yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, speed: 0, heave: h, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, accel: 0, lateral: 0, bump: 0, lastHit: 0, health: b.health !== undefined ? Math.min(b.health, 100 - b.dmg * 0.9) : Math.max(20, 100 - b.dmg * 0.7), stolen: b.stolen ?? true }); this.wheelY.fill(h); this.settle(); this.savePrev(); this.mesh.lamps.lampHead.value = 0.35;
   }
   // What stays behind on the road when the player takes something else
   leave() {
@@ -52,7 +53,20 @@ export class Car {
     return { kind: this.kind, color: this.color, x: this.x, z: this.z, yaw: this.yaw, mine: this.mesh, dents: this.dents, health: this.health, stolen: this.stolen, mode: 'rest', dmg: 100 - this.health, driven: true };
   }
 
-  savePrev() { this.prev.x = this.x; this.prev.z = this.z; this.prev.yaw = this.yaw; }
+  savePrev() { const p = this.prev; p.x = this.x; p.z = this.z; p.yaw = this.yaw; p.y = this.y; p.tilt = this.tilt; p.bank = this.bank; }
+  settle() { const l = this.#lie(); this.y = l.y; this.tilt = l.pitch; this.bank = this.spec.two ? 0 : l.roll; this.vy = this.tiltV = this.bankV = this.air = this.wet = 0; }
+  #lie() { return lie(this.world, this.x, this.z, this.yaw, this.drive.base / 2, this.drive.track / 2); }
+
+  // Up and down: springs hold the car to the land, and it flies when the land drops away faster than it can fall
+  #vertical(l, dt) {
+    const rise = l.gx * this.vx + l.gz * this.vz; this.vy -= G * dt; const y = this.y + this.vy * dt, gap = y - l.y;
+    if (gap > 0.1 || (gap > 0.005 && this.vy - rise > 1.4)) {
+      this.y = y; this.air += dt; this.tiltV += (-Math.atan2(this.vy, Math.max(6, Math.abs(this.speed))) * 0.5 - this.tilt) * 1.4 * dt; this.tilt += this.tiltV * dt; this.bank += this.bankV * dt; return;
+    }
+    const hit = rise - this.vy, flew = this.air; this.y = l.y; this.vy = rise; this.air = 0;
+    if (flew > 0.12) { this.heaveV -= Math.min(3.2, hit * 0.4); this.pitchV += (this.tilt - l.pitch) * 3; this.onLand?.(hit); if (hit > 6.5) { const dv = (hit - 6) * 0.8; this.health = Math.max(0, this.health - dv * 5); this.onCrash?.(this.x, this.z, dv); } }
+    const k = 1 - Math.exp(-22 * dt), a = this.tilt, b = this.bank; this.tilt += (l.pitch - a) * k; this.bank += ((this.spec.two ? 0 : l.roll) - b) * k; this.tiltV = clamp((this.tilt - a) / dt, -1.5, 1.5); this.bankV = clamp((this.bank - b) / dt, -1, 1);
+  }
 
   // A crash changed the car's speed by dv metres per second, pushing along (nx, nz)
   onHit(x, z, nx, nz, dv) {
@@ -74,39 +88,45 @@ export class Car {
     let r = -this.vx * cos + this.vz * sin;  // sideways speed, right positive
     const f0 = f, abs = Math.abs(f);
 
+    // What is under the wheels: tar, sand, grass or water
+    const W = this.world, l = this.#lie(), sf = this.ground = W.surfaceAt(this.x, this.z), wetSand = sf === 1 && this.y < W.sea + 0.75, mu = sf === 0 ? 1 : sf === 1 ? (wetSand ? 0.8 : 0.58) : 0.7, fly = this.air > 0.04, deep = this.depth = Math.max(0, W.waterAt(this.x, this.z)); this.wet = deep > 0.85 ? this.wet + dt : Math.max(0, this.wet - dt);
     // Steering: less lock at speed, and the wheels take time to turn.
     const { top, pull, grip: hold, base } = this.drive, lock = this.drive.lock / (1 + (abs / 11) ** 1.5) + 0.035;
     this.steer += (input.steer * lock - this.steer) * damp(9, dt);
 
     // Engine and brakes
-    this.braking = false;
-    const slow = (a) => { f -= Math.sign(f) * Math.min(Math.abs(f), a * dt); };
-    if (input.brake && f > 0.4) { slow(9.5 * input.brake); this.braking = true; }
-    else if (input.brake && power) f = Math.max(-TOP_REVERSE * (this.spec.two ? 0.3 : 1), f - 3.2 * input.brake * dt);
-    else if (input.gas && f < -0.4) { slow(9.5); this.braking = true; }
-    else if (input.gas && power) f += pull * input.gas * power * Math.max(0, 1 - (Math.max(0, f) / top) ** 1.6 * 0.97) * dt;
+    this.braking = false; const drown = this.wet > 0.4, pw = drown ? 0 : power, tug = Math.min(pull, 8.6 * mu), bite = 9.5 * mu; if (fly) input = { ...input, gas: 0, brake: 0, hand: 0 };
+    const slow = (a) => { if (fly) return; f -= Math.sign(f) * Math.min(Math.abs(f), a * dt); };
+    if (input.brake && f > 0.4) { slow(bite * input.brake); this.braking = true; }
+    else if (input.brake && pw) f = Math.max(-TOP_REVERSE * (this.spec.two ? 0.3 : 1), f - 3.2 * input.brake * dt);
+    else if (input.gas && f < -0.4) { slow(bite); this.braking = true; }
+    else if (input.gas && pw) f += tug * input.gas * pw * Math.max(0, 1 - (Math.max(0, f) / top) ** 1.6 * 0.97) * dt;
     else slow(1.1);
     if (input.hand) { slow(5); this.braking = true; }
-    slow(0.0012 * f * f);
+    slow(0.0012 * f * f); if (sf === 1) slow((wetSand ? 0.4 : 1.5) + abs * 0.045); else if (sf === 2) slow(0.5 + abs * 0.03);
+    if (deep > 0.05) { const d = Math.min(1.5, deep) * (0.5 + abs * 0.32); slow(d); r *= Math.exp(-deep * 1.2 * dt); if (abs > 3) this.onSplash?.(deep, dt); }
+    // The slope pulls downhill, along the car and across it
+    if (!fly) { const e = (l.gx * sin + l.gz * cos), q = -l.gx * cos + l.gz * sin, hold = Math.abs(f) < 0.25 && !input.gas && (Math.abs(e) * G < (input.hand || input.brake ? 7 * mu : 1.1)); if (!hold) f -= G * e / Math.sqrt(1 + e * e) * dt; r -= G * q / Math.sqrt(1 + q * q) * dt; }
 
     // Sideways grip kills the slide, up to what the tyres can hold.
-    const grip = input.hand ? GRIP_HAND : hold; this.slip = Math.abs(r);
+    const grip = fly ? 0 : (input.hand ? GRIP_HAND : hold) * mu; this.slip = Math.abs(r);
     r -= clamp(r * 12 * dt, -grip * dt, grip * dt);
 
     // Turning, capped by grip so the car runs wide instead of spinning.
-    const cap = (input.hand ? 14 : hold) / Math.max(Math.abs(f), 2);
+    const cap = (input.hand ? 14 : hold) * mu / Math.max(Math.abs(f), 2);
     const want = clamp(f * Math.tan(this.steer) / base, -cap, cap);
-    this.yawRate += (-want - this.yawRate) * damp(input.hand ? 5 : 10, dt);
+    if (!fly) this.yawRate += (-want - this.yawRate) * damp((input.hand ? 5 : 10) * mu, dt);
     this.lateral += (want * f - this.lateral) * damp(8, dt);
     this.accel += ((f - f0) / dt - this.accel) * damp(8, dt);
 
     this.vx = f * sin - r * cos; this.vz = f * cos + r * sin;
     this.yaw += this.yawRate * dt;
     this.x += this.vx * dt; this.z += this.vz * dt;
-    this.#collide();
+    this.#collide(); this.#vertical(this.#lie(), dt);
 
     sin = Math.sin(this.yaw); cos = Math.cos(this.yaw);
     this.speed = this.vx * sin + this.vz * cos;
+    if (sf && !fly && Math.abs(this.speed) + (input.gas ? 3 : 0) > 4) this.onDust?.(sf, Math.abs(this.speed), dt);
     this.spin += (this.speed / this.drive.wheel) * dt * (input.hand ? 0.1 : 1);
     this.#suspension(sin, cos, dt);
   }
@@ -136,7 +156,7 @@ export class Car {
     const w = this.wheelY, k = damp(28, dt), { base: WHEELBASE, track: TRACK } = this.drive;
     for (let i = 0; i < 4; i++) {
       const fo = i < 2 ? WHEELBASE / 2 : -WHEELBASE / 2, ro = i % 2 ? TRACK / 2 : -TRACK / 2;
-      const h = this.world.heightAt(this.x + sin * fo - cos * ro, this.z + cos * fo + sin * ro);
+      const x = this.x + sin * fo - cos * ro, z = this.z + cos * fo + sin * ro, rough = this.ground ? Math.sin(x * 1.9 + z * 0.7) * Math.sin(z * 1.7 - x * 0.6) * (this.ground === 2 ? 0.035 : 0.018) * Math.min(1, Math.abs(this.speed) / 5) : 0, h = this.air > 0.04 ? -0.11 : this.world.flat(x, z) ? this.world.heightAt(x, z) : rough;
       w[i] += (h - w[i]) * k;
     }
     const spring = (p, v, target) => {
@@ -150,8 +170,8 @@ export class Car {
 
   render(alpha) {
     const m = this.mesh, p = this.prev;
-    m.root.position.set(p.x + (this.x - p.x) * alpha, 0, p.z + (this.z - p.z) * alpha);
-    m.root.rotation.y = p.yaw + (this.yaw - p.yaw) * alpha;
+    m.root.position.set(p.x + (this.x - p.x) * alpha, p.y + (this.y - p.y) * alpha, p.z + (this.z - p.z) * alpha);
+    m.root.rotation.set(p.tilt + (this.tilt - p.tilt) * alpha, p.yaw + (this.yaw - p.yaw) * alpha, p.bank + (this.bank - p.bank) * alpha);
     m.body.position.y = this.heave;
     m.body.rotation.set(this.pitch, 0, this.fallen ? 1.32 : this.roll); if (this.fallen) m.body.position.y += 0.2;
     m.wheels.forEach((w, i) => {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { contactMaterial } from '../contact.js';
 import { STYLES, bodySkin, bodyMaterial } from './bodywork.js';
 
-const FILES = ['asphalt', 'asphalt_n', 'pavers', 'pavers_n', 'dirt', 'dirt_n', 'grass', 'bark', 'plaster', 'facade', 'facade_n', 'facade_o', 'signs', 'leaves', 'blossom', 'litter', 'mural', 'sky', 'env'];
+const FILES = ['asphalt', 'asphalt_n', 'pavers', 'pavers_n', 'dirt', 'dirt_n', 'grass', 'bark', 'plaster', 'facade', 'facade_n', 'facade_o', 'signs', 'leaves', 'blossom', 'litter', 'mural', 'sky', 'env', 'sand', 'hill', 'rock', 'rock_n', 'boards'];
 const DATA = /_[no]$/;
 
 export async function loadTextures(onProgress) {
@@ -18,7 +18,7 @@ export async function loadTextures(onProgress) {
   return out;
 }
 
-function patch(m, vertex, fragment, uniforms = {}) {
+export function patch(m, vertex, fragment, uniforms = {}) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     for (const [a, b] of vertex) s.vertexShader = s.vertexShader.replace(a, b);
@@ -27,7 +27,7 @@ function patch(m, vertex, fragment, uniforms = {}) {
   m.customProgramCacheKey = () => JSON.stringify([vertex, fragment]);
   return m;
 }
-const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
+export const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
 const nor = (v) => new THREE.Vector2(v, v);
 
 // Mixes the texture with a turned, larger copy of itself and slow light-dark
@@ -58,6 +58,8 @@ export function makeMaterials(t) {
     litter: std({ map: t.litter, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     gate: std({ map: gateTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.5 }),
     wall_plain: std({ color: '#1b1c1e', roughness: 0.55 }),
+    boards: std({ map: t.boards, roughness: 0.85 }), rail: std({ color: '#a9aeb0', roughness: 0.42, metalness: 0.75, side: THREE.DoubleSide }),
+    wear: std({ map: wearTexture(), transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     wire: new THREE.LineBasicMaterial({ color: 0x17191b }),
   };
   // Buildings: the atlas gives windows and doors; wall paint comes from the
@@ -94,7 +96,7 @@ export function makeMaterials(t) {
   const mine = bodySkin('car', 'KA 03 NAMMA');
   m.drivable = (kind, own) => (skins[kind] ? bodyMaterial(own ? mine : skins[kind], true) : m.painted);
   m.scar = std({ map: scarTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 0.95 });
-  m.leaves = foliage(t.leaves); m.blossom = foliage(t.blossom);
+  m.leaves = foliage(t.leaves); m.blossom = foliage(t.blossom); m.foliage = foliage;
   return m;
 }
 
@@ -107,6 +109,12 @@ const kerbTexture = (a, b) => canvasTexture(256, 64, (g) => { g.fillStyle = a; g
 const paintTexture = () => canvasTexture(128, 128, (g) => { g.fillStyle = 'rgba(232,228,214,.88)'; g.fillRect(0, 0, 128, 128); g.globalCompositeOperation = 'destination-out'; wear(g, 128, 128, 620, '0,0,0', 0.8); });
 const fenceTexture = () => canvasTexture(128, 64, (g) => { g.fillStyle = '#6f777a'; for (let x = 4; x < 128; x += 16) g.fillRect(x, 4, 3, 60); g.fillRect(0, 4, 128, 5); g.fillRect(0, 54, 128, 3); });
 const gateTexture = () => canvasTexture(256, 128, (g) => { g.strokeStyle = g.fillStyle = '#23282b'; g.lineWidth = 6; g.strokeRect(3, 3, 250, 122); g.fillRect(124, 0, 8, 128); g.fillRect(0, 84, 256, 44); for (let x = 12; x < 256; x += 14) g.fillRect(x, 0, 4, 90); g.lineWidth = 3; for (let x = 32; x < 256; x += 64) { g.beginPath(); g.arc(x, 42, 20, 0, 7); g.stroke(); } });
+// What tyres and oil do to a lane: two polished tracks and a dark drip line between them
+const wearTexture = () => canvasTexture(128, 512, (g) => {
+  const im = g.createImageData(128, 512), N = 23, q = Array.from({ length: N * 40 }, Math.random), at = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, v = (p, r) => q[(p % N) + (r % 40) * N]; return (v(i, j) * (1 - a) + v(i + 1, j) * a) * (1 - b) + (v(i, j + 1) * (1 - a) + v(i + 1, j + 1) * a) * b; };
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 128; x++) { const u = (x / 127 - 0.5) * 3, tyre = Math.exp(-(((Math.abs(u) - 0.76) / 0.2) ** 2)), oil = Math.exp(-((u / 0.24) ** 2)) * (0.35 + 0.9 * at(x / 9, y / 12.8) ** 2), n = 0.55 + 0.6 * at(x / 30 + 3, y / 12.8), k = (y * 128 + x) * 4; im.data[k] = 14; im.data[k + 1] = 13; im.data[k + 2] = 13; im.data[k + 3] = 255 * Math.min(0.5, (tyre * 0.24 + oil * 0.34) * n) * Math.min(1, (1.5 - Math.abs(u)) * 5); }
+  g.putImageData(im, 0, 0);
+});
 // Left: a square of newer tar. Middle: a cracked, sunken patch. Right: a drain cover.
 const scarTexture = () => canvasTexture(768, 256, (g) => {
   g.clearRect(0, 0, 768, 256); let q = 11; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;

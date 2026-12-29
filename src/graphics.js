@@ -56,9 +56,12 @@ export class Graphics {
     this.sun.castShadow = q.shadows; this.renderer.shadowMap.enabled = q.shadows;
     this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
     this.scene.fog.near = q.far * 0.3; this.scene.fog.far = q.far * 0.95;
-    camera.far = q.far; this.ratio = q.ratio;
+    camera.far = 4200; this.open = -1; this.ratio = q.ratio;
     this.resize(camera);
   }
+
+  // Out of town the air is clearer and the view goes further, more so from a height
+  air(open, y) { const k = Math.round(open * 50) / 50, h = Math.round(Math.max(0, y) / 4) * 4; if (k === this.open && h === this.up) return; this.open = k; this.up = h; const f = this.scene.fog, q = this.preset.far, big = this.quality === 'high' ? 1500 : 1000, near = q * 0.3, far = q * 0.95; f.near = near + (110 + h - near) * k; f.far = far + (big + h * 11 - far) * k; }
 
   resize(camera) {
     const w = innerWidth, h = innerHeight;

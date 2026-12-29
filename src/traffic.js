@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SPEC, PAINTS, VEHICLES, FAR } from './world/models.js';
 import { Signals } from './signals.js';
 import { Dents, dentable } from './damage.js';
+import { lie, G } from './ground.js';
 
 // Every vehicle apart from the player's own. A vehicle is in one of these modes:
 //   parked - standing at the kerb   drive - following a lane
@@ -171,6 +172,7 @@ export class Traffic {
   #slide(b, dt) {
     const sin = Math.sin(b.yaw), cos = Math.cos(b.yaw), fallen = b.spec.two && b.fall;
     let f = b.vx * sin + b.vz * cos, r = b.vx * cos - b.vz * sin; const cut = (v, a) => v - Math.sign(v) * Math.min(Math.abs(v), a * dt);
+    const l = lie(this.world, b.x, b.z, b.yaw, b.spec.hl * 0.7, b.spec.hw * 0.8), wet = this.world.waterAt(b.x, b.z), stiff = Math.hypot(b.vx, b.vz) < 0.3 && Math.hypot(l.gx, l.gz) < 0.3; if (l.gx || l.gz) { const k = stiff ? 0 : G * dt / (1 + l.gx * l.gx + l.gz * l.gz); f -= (l.gx * sin + l.gz * cos) * k; r -= (l.gx * cos - l.gz * sin) * k; } if (wet > 0.1) { const k = Math.exp(-Math.min(3, wet * 2) * dt); f *= k; r *= k; }
     f = cut(f, fallen ? 6 : b.traffic ? 3 : 4.5); r = cut(r, fallen ? 6 : 7.5); b.w = cut(b.w, 3.2) * Math.exp(-1.2 * dt);
     b.vx = f * sin + r * cos; b.vz = f * cos - r * sin; b.x += b.vx * dt; b.z += b.vz * dt; b.yaw += b.w * dt;
     if (fallen) b.tilt += (1.32 * b.fall - b.tilt) * Math.min(1, dt * 7);
@@ -221,7 +223,7 @@ export class Traffic {
     if (!b.dents) this.#ownShape(b);
     b.dmg = Math.min(100, b.dmg + (dv - 0.9) * 7);
     if (!b.spec.two) dent(b, b.dents, x, z, nx, nz, dv);
-    this.fx.crash(x, 0.6, z, dv);
+    this.fx.crash(x, 0.6 + this.world.baseAt(x, z), z, dv);
   }
   #ownShape(b) {
     if (b.solo) return;
@@ -281,8 +283,9 @@ export class Traffic {
     for (const b of this.moving) {
       const alpha = b.mode === 'drive' ? half : one;
       b.rx = b.px + (b.x - b.px) * alpha; b.rz = b.pz + (b.z - b.pz) * alpha; b.ryaw = b.pyaw + wrap(b.yaw - b.pyaw) * alpha;
-      if (b.solo) { place(b, alpha, this.world); if (b.dmg > 60 && b.far < 90 && Math.random() < dt * 5) this.fx.smoke(b.x + Math.sin(b.yaw) * b.spec.hl * 0.7, 1, b.z + Math.cos(b.yaw) * b.spec.hl * 0.7, false); continue; }
-      const m = (b.far > 55 ? this.far : this.inst)[b.kind], i = m.count++; m.live.array[i * 2] = b.roll || 0; m.live.array[i * 2 + 1] = b.brake || b.mode === 'free' ? 1 : 0; O.position.set(b.rx, 0, b.rz); O.rotation.set(0, b.ryaw, b.spec.two ? clamp(b.w * -0.25, -0.35, 0.35) : 0, 'YXZ'); O.updateMatrix(); m.setMatrixAt(i, O.matrix); m.setColorAt(i, C.set(b.color));
+      const l = b.lie = lie(this.world, b.rx, b.rz, b.ryaw, b.spec.hl * 0.65, b.spec.hw * 0.8); b.y = l.y;
+      if (b.solo) { place(b, alpha, this.world); if (b.dmg > 60 && b.far < 90 && Math.random() < dt * 5) this.fx.smoke(b.x + Math.sin(b.yaw) * b.spec.hl * 0.7, 1 + b.y, b.z + Math.cos(b.yaw) * b.spec.hl * 0.7, false); continue; }
+      const m = (b.far > 55 ? this.far : this.inst)[b.kind], i = m.count++; m.live.array[i * 2] = b.roll || 0; m.live.array[i * 2 + 1] = b.brake || b.mode === 'free' ? 1 : 0; O.position.set(b.rx, l.y, b.rz); O.rotation.set(l.pitch, b.ryaw, b.spec.two ? clamp(b.w * -0.25, -0.35, 0.35) : l.roll, 'YXZ'); O.updateMatrix(); m.setMatrixAt(i, O.matrix); m.setColorAt(i, C.set(b.color));
     }
     for (const set of [this.inst, this.far]) for (const m of Object.values(set)) { m.visible = m.count > 0; m.live.needsUpdate = m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
   }
@@ -293,7 +296,7 @@ const yawOf = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
 const snap = (b) => { b.px = b.x; b.pz = b.z; b.pyaw = b.yaw; };
 const push = (v, q) => { const l = v.path[v.path.length - 1], d = Math.hypot(q[0] - l[0], q[1] - l[1]); if (d < 0.02) return; v.path.push(q); v.cum.push(v.cum[v.cum.length - 1] + d); };
 const push2 = (b, px, pz, jx, jz) => { b.vx += jx / b.spec.m; b.vz += jz / b.spec.m; b.w = clamp(b.w + (pz * jx - px * jz) / b.spec.spin, -7, 7); };
-function place(b, t, world) { const m = b.solo; m.position.set(b.px + (b.x - b.px) * t, b.fall ? 0.22 * Math.min(1, Math.abs(b.tilt)) : world.heightAt(b.x, b.z), b.pz + (b.z - b.pz) * t); m.rotation.set(0, b.pyaw + wrap(b.yaw - b.pyaw) * t, b.tilt); }
+function place(b, t, world) { const m = b.solo, x = b.px + (b.x - b.px) * t, z = b.pz + (b.z - b.pz) * t, yaw = b.pyaw + wrap(b.yaw - b.pyaw) * t, l = b.lie = lie(world, x, z, yaw, b.spec.hl * 0.65, b.spec.hw * 0.8); b.y = l.y; m.position.set(x, l.y + (b.fall ? 0.22 * Math.min(1, Math.abs(b.tilt)) : world.heightAt(b.x, b.z) - world.baseAt(b.x, b.z)), z); m.rotation.set(l.pitch, yaw, b.tilt + l.roll); }
 function trim(line, d) { // cut both ends short to leave room for the turn
   const cut = (l) => { let left = d; l = l.slice(); while (l.length > 1) { const L = Math.hypot(l[1][0] - l[0][0], l[1][1] - l[0][1]); if (L > left) { l[0] = [l[0][0] + (l[1][0] - l[0][0]) * left / L, l[0][1] + (l[1][1] - l[0][1]) * left / L]; return l; } if (l.length === 2) return l; left -= L; l.shift(); } return l; };
   return cut(cut(line).reverse()).reverse();
