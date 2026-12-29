@@ -23,6 +23,7 @@ export class Walkers {
     this.total = 0; this.weights = this.paths.map((w) => (this.total += w.L * w.busy));
   }
 
+  get count() { let n = 0; for (const w of this.list) if (!w.post) n++; else n += 0.8; return n; }
   #spawn(eye, first) {
     let x = R() * this.total, i = this.weights.findIndex((w) => w > x); const w = this.paths[Math.max(0, i)], s = R() * w.L, [px, pz] = along(w, s), dx = px - eye.x, dz = pz - eye.z, d = Math.hypot(dx, dz);
     if (d > this.range || (!first && d < 45) || (!first && d < this.range * 0.75 && (dx * Math.sin(eye.yaw) + dz * Math.cos(eye.yaw)) / d > 0.35)) return;
@@ -33,9 +34,10 @@ export class Walkers {
     [base.x, base.z] = this.world.collision.walk(base.x, base.z, base.x + 0.01, base.z, 0.25); base.y = this.world.footAt(base.x, base.z); base.tough = R() < 0.3; this.list.push(base);
     if (!base.animal && base.mode === 'walk' && R() < 0.28) { const who2 = R() < 0.5 ? pick(CAST.men) : pick(CAST.women); if (who2 !== who) this.list.push({ ...base, who: who2, off: base.off + 0.62, t: R() * 9, natural: this.crowd.models[who2].clips.walk.speed, tint: pick(TINTS), brave: R() < 0.55 }); if (this.list.length > 1) { const [a, b] = this.list.slice(-2); if (b.path === a.path && b.s === a.s) { a.pal = b; b.pal = a; } } } // friends side by side
   }
-  populate(eye) { for (let i = 0; i < 6000 && this.list.length < this.target; i++) this.#spawn(eye, true); }
+  populate(eye) { for (let i = 0; i < 6000 && this.count < this.target; i++) this.#spawn(eye, true); }
 
   // Someone thrown off a two-wheeler: they get up and walk away
+  tint() { return pick(TINTS); }
   spill(who, b, tint = TINTS[0]) {
     let path = null, bd = 1e9; for (const p of this.paths) { const d = Math.min(Math.hypot(p.p[0][0] - b.x, p.p[0][1] - b.z), Math.hypot(p.p.at(-1)[0] - b.x, p.p.at(-1)[1] - b.z)); if (d < bd) { bd = d; path = p; } }
     this.list.push({ who, path, s: 0, dir: 1, x: b.x + Math.cos(b.yaw) * b.fall, z: b.z - Math.sin(b.yaw) * b.fall, y: 0.1, off: 0, t: 0, size: 0.97, tint, mode: 'down', clip: 'idle', wait: 3, tilt: -0.6, vx: b.vx * 0.5 + Math.cos(b.yaw) * b.fall * 1.5, vz: b.vz * 0.5 - Math.sin(b.yaw) * b.fall * 1.5, yaw: b.yaw, natural: 1.41, pace: 1.3, hp: 60, brave: R() < 0.5 });
@@ -44,7 +46,7 @@ export class Walkers {
 
   step(dt, eye, threats) {
     this.tick++; this.onRoad.length = 0;
-    if (this.tick % 20 === 0) { this.list = this.list.filter((w) => { const keep = !w.over && (w.cop || Math.hypot(w.x - eye.x, w.z - eye.z) < this.range + 15); if (!keep) { w.rag?.end(); w.body?.end(); w.rag = w.body = null; } return keep; }); this.quiet = 0; for (let i = 0; i < 10 && this.list.length < this.target; i++) this.#spawn(eye, false); }
+    if (this.tick % 20 === 0) { this.list = this.list.filter((w) => { const keep = !w.over && (w.cop || Math.hypot(w.x - eye.x, w.z - eye.z) < this.range + 15); if (!keep) { w.rag?.end(); w.body?.end(); w.rag = w.body = null; } return keep; }); this.quiet = 0; for (let i = 0; i < 10 && this.count < this.target; i++) this.#spawn(eye, false); }
     for (const w of this.list) {
       w.t += dt * (w.mode === 'walk' || w.mode === 'cross' ? w.pace / w.natural : 1);
       if (w.sx === undefined) { w.sx = w.x; w.sz = w.z; } if (w.act) { w.act.t += dt * (w.act.rate || 1); if (w.act.t > w.act.end) w.act = null; } if (w.st < 100) w.st = Math.min(100, w.st + (w.act ? 2 : 15) * dt); w.poise = Math.max(0, (w.poise || 0) - 9 * dt);
@@ -54,6 +56,7 @@ export class Walkers {
         else if (w.rag.standing) { w.yaw = w.rag.yaw; w.rag.end(); w.rag = null; w.y = this.world.footAt(w.x, w.z); w.hp = Math.max(w.hp, 35); this.#after(w); }
         if (this.world.onRoad(w.x, w.z)) this.onRoad.push(w); continue;
       }
+      if (w.mode === 'post' || w.mode === 'back') { this.#post(w, dt); continue; }
       if (w.mode === 'down') { w.wait -= dt; const up = w.wait < 0.7; w.tilt += ((up ? 0 : -1.45) - w.tilt) * damp(up ? 5 : 9, dt); w.x += w.vx * dt; w.z += w.vz * dt; w.vx *= 1 - damp(4, dt); w.vz *= 1 - damp(4, dt); this.#solid(w); this.#keep(w); if (w.wait < 0) { w.tilt = 0; this.#home(w); } continue; }
       if (!w.cop || w.mode !== 'cop') this.#watch(w, threats, dt); if (w.rag) continue;
       if (this.#moods(w, dt)) { this.#keep(w); this.#body(w, dt); const h = this.world.footAt(w.x, w.z); w.y += (h - w.y) * damp(14, dt); if (this.world.onRoad(w.x, w.z)) this.onRoad.push(w); continue; }
@@ -66,6 +69,13 @@ export class Walkers {
       this.#keep(w); this.#body(w, dt);
       const h = this.world.footAt(w.x, w.z); w.y += (h - w.y) * damp(14, dt); if (this.world.onRoad(w.x, w.z)) this.onRoad.push(w);
     }
+  }
+
+  // Someone who belongs to a place: guests, dancers, staff. After trouble they go back to where they were
+  #post(w, dt) {
+    const p = w.post, f = this.foot; if (w.mode === 'post') { w.fixed = true; w.y = p.y; if (f?.active && w.clip === 'idle' && !f.rag && GONE(w, f.x, f.z) < 3) w.yaw += wrap(FACE(w, f.x, f.z) - w.yaw) * damp(3, dt); else w.yaw += wrap(p.yaw - w.yaw) * damp(4, dt); return; }
+    const d = Math.hypot(p.x - w.x, p.z - w.z); if (d < 0.5) { w.x = w.sx = p.x; w.z = w.sz = p.z; w.mode = 'post'; w.clip = p.clip; w.up = p.up; return; }
+    const ox = w.x, oz = w.z, v = w.pace; w.fixed = false; w.up = 0; w.bend = (w.bend || 0) * (1 - damp(0.6, dt)); w.yaw += wrap(Math.atan2(p.x - w.x, p.z - w.z) + w.bend - w.yaw) * damp(6, dt); w.clip = 'walk'; w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; this.#solid(w); this.#keep(w); if (Math.hypot(w.x - ox, w.z - oz) < v * dt * 0.4) w.bend = w.bend > 0 ? -1.3 : 1.3; const h = this.world.footAt(w.x, w.z); w.y += (h - w.y) * damp(14, dt);
   }
 
   #stride(w, dt) {
@@ -92,6 +102,7 @@ export class Walkers {
     let road = false; for (let t = 0.2; t < 1; t += 0.2) if (this.world.onRoad(x + (q[0] - x) * t, z + (q[1] - z) * t)) road = true; if (d > 1 && road) { w.mode = 'kerb'; w.clip = 'idle'; w.wait = 0; w.yaw = Math.atan2(q[0] - w.x, q[1] - w.z); } else w.mode = 'cross';
   }
   #home(w) { // carry on from the closest point of the path
+    if (w.post) { w.guard = 0; w.combo = null; w.mode = 'back'; w.bend = 0; return; }
     let best = 1e9; const see = (x, z) => (this.world.collision.clearFraction(w.x, w.z, x, z, 0.4) < 1 ? 40 : 0), scan = (path) => { for (let s = 0; s <= path.L; s += 1.5) { const [x, z] = along(path, s), d = Math.hypot(x - w.x, z - w.z); if (d < best) { const e = d + see(x, z); if (e < best) { best = e; w.s = s; w.path = path; } } } };
     scan(w.path); if (best > 12) for (const p of this.paths) if (Math.abs(p.p[0][0] - w.x) + Math.abs(p.p[0][1] - w.z) < 70) scan(p); w.guard = 0; w.combo = null; w.mode = 'walk'; w.clip = 'walk'; }
   // Jump clear of a vehicle bearing down; get knocked over if too late
@@ -191,7 +202,7 @@ export class Walkers {
     const c = this.crowd, far = this.range + 10;
     for (const w of this.list) if (Math.hypot(w.x - eye.x, w.z - eye.z) < far) {
       if (w.rag) { w.rag.draw(1, w.tint); continue; } if (w.body) { c.draw(w.who, w.body.slot, 0, w.x, w.y, w.z, w.yaw, 0, w.size, w.tint, w); continue; }
-      const act = w.act; c.draw(w.who, act ? act.name : w.clip, act ? act.t : w.t * (w.clip === 'run' && w.mode === 'dodge' ? 0.75 : 1), w.x, w.y + (w.mode === 'down' ? 0.12 * Math.min(1, -w.tilt) : 0), w.z, w.yaw, w.tilt || 0, w.size, w.tint, w);
+      const act = w.act; c.draw(w.who, act ? act.name : w.clip, act ? act.t : w.t * (w.clip === 'run' && w.mode === 'dodge' ? 0.75 : 1), w.x, w.y + (w.mode === 'down' ? 0.12 * Math.min(1, -w.tilt) : w.mode === 'post' ? w.up : 0), w.z, w.yaw, w.mode === 'post' && w.clip === 'lie' ? -1.32 : w.tilt || 0, w.size, w.tint, w);
     }
     for (const v of vehicles) {
       if (v.fall || !(v.spec.two || v.kind === 'auto') || Math.hypot(v.x - eye.x, v.z - eye.z) > far) continue;

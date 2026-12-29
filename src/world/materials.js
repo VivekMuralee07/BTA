@@ -60,6 +60,7 @@ export function makeMaterials(t) {
     wall_plain: std({ color: '#1b1c1e', roughness: 0.55 }),
     boards: std({ map: t.boards, roughness: 0.85 }), rail: std({ color: '#a9aeb0', roughness: 0.42, metalness: 0.75, side: THREE.DoubleSide }),
     wear: std({ map: wearTexture(), transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    dust: std({ map: dustTexture(), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     wire: new THREE.LineBasicMaterial({ color: 0x17191b }),
   };
   // Buildings: the atlas gives windows and doors; wall paint comes from the
@@ -114,6 +115,12 @@ const wearTexture = () => canvasTexture(128, 512, (g) => {
   const im = g.createImageData(128, 512), N = 23, q = Array.from({ length: N * 40 }, Math.random), at = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, v = (p, r) => q[(p % N) + (r % 40) * N]; return (v(i, j) * (1 - a) + v(i + 1, j) * a) * (1 - b) + (v(i, j + 1) * (1 - a) + v(i + 1, j + 1) * a) * b; };
   for (let y = 0; y < 512; y++) for (let x = 0; x < 128; x++) { const u = (x / 127 - 0.5) * 3, tyre = Math.exp(-(((Math.abs(u) - 0.76) / 0.2) ** 2)), oil = Math.exp(-((u / 0.24) ** 2)) * (0.35 + 0.9 * at(x / 9, y / 12.8) ** 2), n = 0.55 + 0.6 * at(x / 30 + 3, y / 12.8), k = (y * 128 + x) * 4; im.data[k] = 14; im.data[k + 1] = 13; im.data[k + 2] = 13; im.data[k + 3] = 255 * Math.min(0.5, (tyre * 0.24 + oil * 0.34) * n) * Math.min(1, (1.5 - Math.abs(u)) * 5); }
   g.putImageData(im, 0, 0);
+});
+// Dust, dry leaves and grit against a kerb; bottom edge is the kerb
+const dustTexture = () => canvasTexture(1024, 128, (g) => {
+  const im = g.createImageData(1024, 128), q = Array.from({ length: 4096 }, Math.random), at = (x, y, n) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, v = (p, r) => q[((p % n) + r * 71) & 4095]; return (v(i, j) * (1 - a) + v(i + 1, j) * a) * (1 - b) + (v(i, j + 1) * (1 - a) + v(i + 1, j + 1) * a) * b; };
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 1024; x++) { const u = 1 - y / 127, n = at(x / 32, y / 40, 32) * 0.6 + at(x / 8, y / 9, 128) * 0.3 + Math.random() * 0.25, k = (y * 1024 + x) * 4, a = Math.max(0, 1 - u / (0.35 + n * 0.75)), c = 0.8 + Math.random() * 0.35; im.data[k] = 132 * c; im.data[k + 1] = 116 * c; im.data[k + 2] = 92 * c; im.data[k + 3] = 255 * Math.min(0.72, a ** 1.3 * 0.95); }
+  g.putImageData(im, 0, 0); for (let i = 0; i < 90; i++) { const y = 127 - Math.random() ** 2 * 70; g.fillStyle = ['#6b5a34c0', '#7d6b2fc0', '#4e4a35c0', '#a08a50c0'][i % 4]; g.beginPath(); g.ellipse(Math.random() * 1024, y, 2 + Math.random() * 5, 1 + Math.random() * 1.8, Math.random() * 3, 0, 7); g.fill(); }
 });
 // Left: a square of newer tar. Middle: a cracked, sunken patch. Right: a drain cover.
 const scarTexture = () => canvasTexture(768, 256, (g) => {

@@ -5,7 +5,7 @@ Three kinds of surface: 'arch' (tiled scans with a light map), 'props' (scanned 
 picture, light stored per corner) and 'ext' (outside, lit by the game's own sun)."""
 import sys, json, struct, gzip; import numpy as np; import common; from common import *
 NAME, OUT = sys.argv[1], sys.argv[2]; SPP = int(sys.argv[3]) if len(sys.argv) > 3 else 96
-reset(); common.FINE = False
+reset(); common.FINE = False; common.WELD = NAME == 'mall'
 SURF, ARCH, SOLID, SPOTS, FOLK, SIGNS, GLASS = {}, [], [], [], [], [], []
 
 def surf(name, tex, scale, col=(1, 1, 1), shine=0.0, ext=False, lift=1.0, grey=0.0):
@@ -32,8 +32,10 @@ def wallrun(x0, y0, x1, y1, z0, z1, name, holes=(), thick=0.0):
             if not any(h[0] < (a + b) / 2 < h[1] and h[2] < (c + d) / 2 < h[3] for h in holes): quad([at(b, c), at(a, c), at(a, d), at(b, d)], name)
 LITE = dict(ceramic_vase_01=500, brass_vase_01=600, boombox=1200, wine_bottles_01=620, hanging_industrial_lamp=900, bar_chair_round_01=1500, dining_chair_02=1300, round_wooden_table_01=900, round_wooden_table_02=1400, potted_plant_02=5000, potted_plant_01=6000, potted_plant_04=1200, wine_barrel_01=900, sofa_03=3200, dartboard=1200, CashRegister_01=1800, ceiling_fan=1600, CoffeeCart_01=5000, modular_street_seating=2200, wooden_picnic_table=1400, cardboard_box_01=400, outdoor_table_chair_set_01=1800, lifebuoy=1200, shrub_02=3000, football=700, steel_frame_shelves_03=900, ArmChair_01=2200, pachira_aquatica_01=9000, mid_century_lounge_chair=2400, vintage_suitcase=900, planter_box_02=900, metal_trash_can=1500)
 _model = common.model
-def model(name, x, y, z=0, turn=0, **k): k.setdefault('tris', LITE.get(name)); return _model(name, x, y, z, turn, **k)
-common.model = lambda name, x, y, z, turn=0, size=1.0, part=None, tris=None, tint=None, want=None: _model(name, x, y, z, turn, size, part, LITE.get(name, 900), tint, want)
+SMALL = dict(boombox=420, ceramic_vase_01=140, brass_vase_01=170, potted_plant_01=1500, pachira_aquatica_01=3000, potted_plant_02=2600, potted_plant_04=200, television_02=500, CashRegister_01=700, CoffeeCart_01=2600, football=260, dining_chair_02=800)
+if NAME == 'mall': LITE.update(SMALL)
+def model(name, x, y, z=0, turn=0, **k): k['tris'] = LITE.get(name, k.get('tris')); return _model(name, x, y, z, turn, **k)
+common.model = lambda name, x, y, z, turn=0, size=1.0, part=None, tris=None, tint=None, want=None: _model(name, x, y, z, turn, size, part, SMALL.get(name, 400), tint, want)  # the same things as stock on a shelf
 def chairs(x, y, r, n, name='dining_chair_02', turn=0, sit=0.5, who=None):
     for i in range(n):
         a = math.radians(turn + i * 360 / n); cx, cy = x + math.sin(a) * r, y - math.cos(a) * r; model(name, cx, cy, 0, math.degrees(a) + 180 if name != 'dining_chair_02' else math.degrees(a) + 180); face = (180 - math.degrees(a) - 0) % 360; face = math.degrees(math.atan2(x - cx, -(y - cy)))
@@ -85,14 +87,15 @@ def pub():
     slab(-7.5, 9.9, 0, -5.4, 10.6, 1.0, 'panel', 'd'); block(-7.5, 9.9, -5.4, 10.6, 1); model('boombox', -6.45, 10.25, 1.0, 0, want=0.36); folk('men', 'dance', -6.4, 11.2, 0, staff=1)
     for x, y in ((-7.55, 2.5), (-7.55, 9.0)): pbox(x - 0.32, y - 0.3, 0, x + 0.34, y + 0.3, 1.5, (0.03, 0.03, 0.035)); [pcyl(y, z, x + 0.34, x + 0.36, r, (0.12, 0.12, 0.13), 24, axis='x') for z, r in ((0.5, 0.24), (1.1, 0.15))]; post(x, y, 0.4, 1.4)
     for k, (c, x, y) in enumerate((((1, 0.1, 0.5), -6.5, 4), ((0.1, 0.4, 1), -3, 4.4), ((0.7, 0.15, 1), -4.8, 8.6), ((0.05, 0.9, 0.7), -6.4, 7))): lamp(x, y, 4.0, 90, 0.2, c); pcyl(x, y, 3.85, 4.1, 0.1, c, 14, emit=4)
+    pcyl(0, -0.45, 0, 0.9, 0.09, (0.75, 0.6, 0.15)); post(0, -0.45, 0.12, 0.9)
     [lamp(x, 1.4, 3.9, 60, 0.4, (1, 0.72, 0.45)) for x in (-3, 3)]; pbox(3.2, 18.93, 2.0, 6.6, 18.98, 3.9, (0.02, 0.02, 0.02)); sign('LIVE CRICKET', 4.9, 18.92, 2.95, 3.2, 1.75, style=3); model('potted_plant_01', -7.3, 13.6, 0, 0, want=1.6); post(-7.3, 13.6, 0.35); lamp(0, 0.5, 2.6, 30, 1, (0.9, 0.95, 1))
     return dict(w=W, d=D, h=H, eye=(0, 9, 1.7), px=30, light=0.35, music='club')
 
 UNITS = {}
 def mall():
     W, D, H = 28.0, 42.0, 8.5
-    surf('floor', 'large_floor_tiles_02', 2.4, (1.15, 1.12, 1.08), shine=0.75, lift=1.5, grey=0.5); surf('white', 'white_plaster_02', 2.4, (0.92, 0.91, 0.88)); surf('stone', 'granite_tile_03', 2.2, (1.25, 1.18, 1.08), shine=0.25); surf('wood', 'wooden_panels', 1.8, (0.9, 0.8, 0.7), shine=0.15); surf('shop', 'wood_floor', 1.8, (1.15, 1.05, 0.95), shine=0.25); surf('tile', 'interior_tiles', 1.4, (1, 1, 1), shine=0.4); surf('dark', 'concrete_wall_008', 3, (0.35, 0.36, 0.4))
-    surf('xclad', 'granite_tile_03', 2.4, (1.35, 1.28, 1.18), ext=True); surf('xwhite', 'white_plaster_02', 3, (0.95, 0.94, 0.9), ext=True); surf('xroof', 'concrete_floor_worn_02', 4, ext=True)
+    surf('floor', 'marble_01', 1.6, (1.0, 0.98, 0.95), shine=0.8, lift=1.5, grey=0.3); surf('white', 'white_plaster_02', 5, (0.95, 0.94, 0.91), lift=1.75, grey=0.6); surf('stone', 'granite_tile_03', 2.2, (1.25, 1.18, 1.08), shine=0.25); surf('wood', 'wooden_panels', 1.8, (0.9, 0.8, 0.7), shine=0.15); surf('shop', 'wood_floor', 1.8, (1.15, 1.05, 0.95), shine=0.25); surf('tile', 'interior_tiles', 1.4, (1, 1, 1), shine=0.4); surf('dark', 'concrete_wall_008', 3, (0.35, 0.36, 0.4))
+    surf('xclad', 'granite_tile_03', 2.4, (1.35, 1.28, 1.18), ext=True); surf('xwhite', 'white_plaster_02', 3, (0.95, 0.94, 0.9), ext=True, lift=1.4, grey=0.5); surf('xroof', 'concrete_floor_worn_02', 4, ext=True)
     S, U, F = 18.0, 8.0, 4.2  # hall half width, shop size along the wall, shop height
     quad([(-S, 0, 0), (S, 0, 0), (S, 32, 0), (-S, 32, 0)], 'floor')
     sky = [-7, 7, 5, 27]  # the glass roof
@@ -107,6 +110,7 @@ def mall():
     for a, b, c, d in ((-W - E, -7, -E, D + E), (7, W + E, -E, D + E), (-7, 7, -E, 5), (-7, 7, 27, D + E)): quad([(a, c, 9.5), (b, c, 9.5), (b, d, 9.5), (a, d, 9.5)], 'xroof')
     glass(-7, 5, 9.5, 7, 5, 10.4); glass(-7, 27, 9.5, 7, 27, 10.4); slab(-S - 1, -3.4, 6.3, S + 1, -E, 6.6, 'xwhite'); [slab(x - 0.25, -3.1, 0, x + 0.25, -2.6, 6.3, 'xclad', 'ud', solid=6) for x in (-17, -9, 9, 17)]
     sign('NAMMA BAZAAR', 0, -E - 0.12, 8.2, 15, 2.0, style=4); sign('SHOPS  ·  FOOD  ·  HOME', 0, -3.45, 6.45, 9, 0.28, style=0)
+    [(pcyl(x, -0.8, 0, 0.95, 0.09, (0.75, 0.72, 0.68)), post(x, -0.8, 0.12, 0.95)) for x in (-2.7, -1.35, 0, 1.35, 2.7)]
     # Shops down both sides and across the back
     shops = [('l', 0, 'VASTRA', 'clothes'), ('l', 1, 'PUSTAKA', 'books'), ('l', 2, 'SOUND BOX', 'sound'), ('l', 3, 'MANE', 'home'), ('r', 0, 'COFFEE ADDA', 'food'), ('r', 1, 'DOSA CORNER', 'food'), ('r', 2, 'JUICE JUNCTION', 'food'), ('r', 3, 'AATA', 'sport'), ('b', 0, 'DINASI MART', 'mart'), ('b', 1, 'MYSURU SILKS', 'silk'), ('b', 2, 'BHOOMI', 'plants')]
     for side, n, title, kind in shops:
@@ -117,19 +121,18 @@ def mall():
         def wall(u0, v0, u1, v1, z0, z1, name): a, b = P(u0, v0), P(u1, v1); wallrun(*a, *b, z0, z1, name)
         back = dict(clothes='wood', books='wood', sound='dark', home='white', food='tile', sport='white', mart='white', silk='wood', plants='white')[kind]
         q = [P(0, 0), P(w, 0), P(w, dep), P(0, dep)]; quad([(*a, 0.0) for a in q], 'tile' if kind in ('food', 'mart') else 'shop'); quad([(*a, F) for a in reversed(q)], 'white')
-        wall(w, dep, 0, dep, 0, F, back) if False else wallrun(*P(w, dep), *P(0, dep), 0, F, back); wallrun(*P(0, dep), *P(0, 0.0), 0, F, 'white'); wallrun(*P(w, 0.0), *P(w, dep), 0, F, 'white')
+        wall(w, dep, 0, dep, 0, F, back) if False else wallrun(*P(w, dep), *P(0, dep), 0, F, back); wallrun(*P(0.06, dep), *P(0.06, 0.0), 0, F, 'white'); wallrun(*P(w - 0.06, 0.0), *P(w - 0.06, dep), 0, F, 'white')
         B(0, -0.12, F - 0.7, w, 0.06, F + 0.15, 'stone'); [B(u - 0.18, -0.12, 0, u + 0.18, 0.4, F - 0.7, 'stone', 'du', solid=4) for u in (0.18, w - 0.18)]; block(*map(float, (min(P(0, 0)[0], P(0.08, dep)[0]), min(P(0, 0)[1], P(0.08, dep)[1]), max(P(0, 0)[0], P(0.08, dep)[0]), max(P(0, 0)[1], P(0.08, dep)[1]))), 4)
         cx, cy = P(w / 2, -0.15); sign(title, cx, cy, F - 0.27, 4.6, 0.52, face, style=5)
         a = {0: 0, 90: 90, 270: 270}[face]  # what a thing standing at the back and looking out of the shop faces
-        lx, ly = P(w / 2, dep * 0.45); lamp(lx, ly, F - 0.05, 330 if kind != 'sound' else 150, 3.5, (1, 0.93, 0.82)); g0 = P(w / 2 - 2, 2.2); [pbox(*[c for c in (lambda p, q: (min(p[0], q[0]), min(p[1], q[1]), F - 0.03, max(p[0], q[0]), max(p[1], q[1]), F))(P(u, v), P(u + 1.2, v + 0.3))], (1, 0.96, 0.88), 5) for u in (1.2, w / 2 - 0.6, w - 2.4) for v in (2.5, 6.5)]
+        lx, ly = P(w / 2, dep * 0.45); lamp(lx, ly, F - 0.05, 430 if kind != 'sound' else 200, 3.5, (1, 0.93, 0.82)); g0 = P(w / 2 - 2, 2.2); [pbox(*[c for c in (lambda p, q: (min(p[0], q[0]), min(p[1], q[1]), F - 0.03, max(p[0], q[0]), max(p[1], q[1]), F))(P(u, v), P(u + 1.2, v + 0.3))], (1, 0.96, 0.88), 5) for u in (1.2, w / 2 - 0.6, w - 2.4) for v in (2.5, 6.5)]
         turn = {0: 0, 90: 90, 270: -90}[face]
         def put(fn, u, v, z=0.0, t=0, **k):  # models are placed by their middle
             x, y = P(u, v); return model(fn, x, y, z, turn + t, **k)
         def rack(u0, v, z0, z1, rows, fn, wd):  # stock along the wall: built flat, then turned into place
             old = set(bpy.data.objects); fn(0, wd, z0, z1, rows); x, y = P(u0, v); M = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.radians(turn), 4, 'Z')
-            bpy.context.view_layer.update()
             for o in bpy.data.objects:
-                if o not in old: o.matrix_world = M @ o.matrix_world
+                if o not in old: o.matrix_basis = M @ o.matrix_basis
         shelfwood = mat('shelfwood', col=(0.36, 0.24, 0.15)); shelfwhite = mat('shelfwhite', col=(0.8, 0.8, 0.78)); stock = lambda x0, x1, z0, z1, n: shelves(x0, x1, z0, z1, 0, n, shelfwhite)
         if kind != 'food':
             B(w - 2.6, 6.6, 0, w - 0.9, 7.2, 1.0, 'wood', 'd', solid=1); put('CashRegister_01', w - 1.4, 6.9, 1.0, 180, want=0.4); x, y = P(w - 1.7, 7.9); folk('women', 'idle', x, y, face, staff=1)
@@ -155,13 +158,13 @@ def mall():
         if kind == 'mart':
             for u in (2.0, 4.6, 7.2): 
                 for s in (0, 180):
-                    old = set(bpy.data.objects); shelves(0, 5.0, 0.18, 1.9, 0.17, 4, shelfwhite); x, y = P(u, 1.6); M = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.radians(90 if s else -90), 4, 'Z') @ Matrix.Translation((0 if s else -5.0, -0.36 if False else 0, 0)); bpy.context.view_layer.update()
+                    old = set(bpy.data.objects); shelves(0, 5.0, 0.18, 1.9, 0.17, 4, shelfwhite); x, y = P(u, 1.6); M = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.radians(90 if s else -90), 4, 'Z') @ Matrix.Translation((0 if s else -5.0, -0.36 if False else 0, 0))
                     for o in bpy.data.objects:
-                        if o not in old: o.matrix_world = M @ o.matrix_world
+                        if o not in old: o.matrix_basis = M @ o.matrix_basis
                 block(*(lambda p, q: (min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1])))(P(u - 0.4, 1.5), P(u + 0.4, 6.7)), 1.9)
             rack(0.3, dep - 0.35, 0.4, 2.6, 4, stock, w - 4); x, y = P(5.9, 3.5); folk('women', 'phone', x, y, 40)
         if kind == 'plants':
-            for k in range(9): u, v = 1.2 + (k % 3) * 1.7, 2.0 + (k // 3) * 1.9; put(('potted_plant_01', 'potted_plant_02', 'potted_plant_01')[k % 3], u, v, 0, 50 * k, want=R.uniform(0.8, 1.7)); post(*P(u, v), 0.35, 0.8)
+            for k in range(9): u, v = 1.2 + (k % 3) * 1.7, 2.0 + (k // 3) * 1.9; put(('potted_plant_02', 'potted_plant_02', 'potted_plant_01' if k == 2 else 'potted_plant_04')[k % 3], u, v, 0, 50 * k, want=R.uniform(0.8, 1.7)); post(*P(u, v), 0.35, 0.8)
             rack(0.4, dep - 0.35, 0.6, 2.2, 3, lambda a, b, z0, z1, n: [(box(a, -0.2, z0 + 0.55 * i - 0.04, b, 0.2, z0 + 0.55 * i, shelfwood), [model('potted_plant_04', a + 0.3 + k * 0.5, 0, z0 + 0.55 * i, 40 * k, tris=700, want=0.3) for k in range(int((b - a) / 0.5))]) for i in range(n)], 7)
     [slab(-W, 31.9 + 0.12, F, W, 32.1, H, 'white', 'dub') if False else None]; wallrun(18, 32, -18, 32, F, H, 'white'); wallrun(-18, 32, -18, 0.3, F, H, 'white'); wallrun(18, 0.3, 18, 32, F, H, 'white'); [slab(s * 18 - 0.25, 0.3, F + 0.1, s * 18 + 0.25, 32, F + 0.32, 'wood') for s in (-1, 1)]; slab(-18, 31.75, F + 0.1, 18, 32.25, F + 0.32, 'wood')
     wallrun(-18, 31.9, -28, 31.9, 0, 0.01, 'white'); block(-W, 31.9, -18, D, 5); block(18, 31.9, W, D, 5); block(-5.95, 32, -5.85, D, 4)
@@ -174,10 +177,10 @@ def mall():
         for s in (-1, 1): model('modular_street_seating', 0, y + s * 2.0, 0, 0 if s < 0 else 180, part=0, want=0.9) if False else None
         for s in (-1, 1): slab(-1.6, y + s * 1.85 - 0.25, 0, 1.6, y + s * 1.85 + 0.25, 0.45, 'wood', 'd'); spot('sit', -0.8, y + s * 1.85, 0 if s < 0 else 180); folk(R.choice(('men', 'women')), 'sit2', 0.8, y + s * 1.85, 0 if s < 0 else 180)
     for x, y in ((9.2, 4.2), (9.4, 8.6), (9.2, 12.8), (10, 20.5)): model('round_wooden_table_01', x, y, 0, 0, want=0.76); post(x, y, 0.62, 0.76); chairs(x, y, 0.98, 4, turn=20, sit=0.5)
-    for x, y in ((-16.6, 1.6), (16.6, 1.6), (-16.4, 30.6), (16.4, 30.6), (-5, 1.8), (5, 1.8)): model('potted_plant_01', x, y, 0, 40 * x, want=2.0); post(x, y, 0.4, 1)
+    for x, y in ((-16.6, 1.6), (16.6, 1.6), (-16.4, 30.6), (16.4, 30.6), (-5, 1.8), (5, 1.8)): model('potted_plant_02', x, y, 0, 40 * x, want=1.9); post(x, y, 0.4, 1)
     for x, y, a, c in ((-8, 12, 80, 'phone'), (-10, 22, 200, 'idle'), (-7, 28.5, 180, 'idle'), (-6.4, 28.3, 250, 'idle'), (6, 25, 30, 'phone')): folk(R.choice(('men', 'women')), c, x, y, a)
     for x in (-10.5, 0, 10.5):
-        for y in (3, 11, 19, 28): lamp(x, y, H - 0.1, 150 if x else 60, 1.6, (1, 0.95, 0.88))
+        for y in (3, 11, 19, 28): lamp(x, y, H - 0.1, 320 if x else 110, 1.6, (1, 0.95, 0.88))
     for x in (-10.5, 10.5): [pcyl(x, y, H - 0.06, H - 0.01, 0.5, (1, 0.97, 0.9), 20, emit=5) for y in (3, 11, 19, 28)]
     sun = bpy.data.lights.new('sun', 'SUN'); sun.energy = 4.2; sun.angle = 0.03; sun.color = (1, 0.92, 0.8); o = link(bpy.data.objects.new('sun', sun)); o.rotation_euler = (0.35, 0.4, 0)
     for y in range(4): lamp(0, 8 + y * 5.4, H + 1.0, 420, 5.2, (0.82, 0.9, 1))
@@ -200,7 +203,7 @@ def shack():
     for x, y in ((-11, 6), (-11, 11), (11, 6), (11, 11), (-17, 8), (17, 8)): model('wooden_picnic_table', x, y, 0, 0); block(x - 0.5, y - 1.0, x + 0.5, y + 1.0, 0.75); [folk(R.choice(('men', 'women')), 'sit2', x + s * 0.85, y - 0.3, -90 * s) if R.random() < 0.5 else spot('sit', x + s * 0.85, y - 0.3, -90 * s) for s in (-1, 1)]; pcyl(x, y, 0, 2.6, 0.03, (0.85, 0.85, 0.82), 8); umbrella(x, y, 2.6, 1.7, R.choice(((0.85, 0.2, 0.12), (0.95, 0.75, 0.2), (0.1, 0.42, 0.55))))
     model('lifebuoy', 0, Y0 - 0.16, 1.4, 0, want=0.75); sign('ALE & ALEGALU', 0, Y0 - o - 0.05, 2.75, 4.4, 0.62, style=7)
     # Loungers down on the sand
-    for k in range(6): x = -15 + k * 6 + (0.8 if k % 2 else 0); lounger(x - 0.8, -13.5, -1.0); lounger(x + 0.8, -13.5, -1.0); pcyl(x, -13.2, -1.2, 1.5, 0.03, (0.85, 0.85, 0.82), 8); umbrella(x, -13.2, 1.5, 1.5, ((0.85, 0.2, 0.12), (0.95, 0.75, 0.2), (0.1, 0.42, 0.55))[k % 3]); spot('lie', x - 0.8, -13.5, 0, drop=1); (folk('women' if k % 4 else 'men', 'sit2', x + 0.8, -13.3, 0, drop=1) if k % 2 == 0 else None)
+    for k in range(6): x = -15 + k * 6 + (0.8 if k % 2 else 0); lounger(x - 0.8, -13.5, -0.07); lounger(x + 0.8, -13.5, -0.07); pcyl(x, -13.2, -0.5, 2.1, 0.03, (0.85, 0.85, 0.82), 8); umbrella(x, -13.2, 2.1, 1.5, ((0.85, 0.2, 0.12), (0.95, 0.75, 0.2), (0.1, 0.42, 0.55))[k % 3]); spot('lie', x - 0.8, -13.5, 0, drop=1); (folk('women' if k % 4 else 'men', 'lie', x + 0.8, -13.5, 0, drop=1, up=0.42) if k % 2 == 0 else None)
     spot('ball', 6, -22, 0, drop=1)
     return dict(w=26, d=20, h=6, eye=(0, 4, 1.7), px=0, light=1, music='beach', open=1)
 def umbrella(x, y, z, r, c):
@@ -248,7 +251,7 @@ A = archmesh(inner, 'A') if inner else None; X = archmesh(outer, 'X') if outer e
 if A and A.data.uv_layers: A.data.uv_layers.active_index = 0
 
 # --- Props: one mesh; which picture and colour each face uses is kept aside
-dg = bpy.context.evaluated_depsgraph_get(); pics, P, N, UV, C, T, EM = [], [], [], [], [], [], []; at = 0
+COUNT = {}; dg = bpy.context.evaluated_depsgraph_get(); pics, P, N, UV, C, T, EM = [], [], [], [], [], [], []; at = 0
 def picture(m):
     b = m.node_tree.nodes.get('Principled BSDF') if m and m.use_nodes else None
     if not b: return None, (1, 1, 1), 0
@@ -263,7 +266,7 @@ for o in list(bpy.data.objects):
     d = o.evaluated_get(dg).to_mesh(); d.calc_loop_triangles(); mw = o.matrix_world; nm = mw.to_3x3().inverted_safe().transposed(); u = d.uv_layers.active; mt = [picture(s.material) for s in o.material_slots] or [(None, (1, 1, 1), 0)]
     for t, _, _ in mt:
         if t and t not in pics: pics.append(t)
-    seen = {}; flip = mw.determinant() < 0
+    COUNT[o.name.split('.')[0]] = COUNT.get(o.name.split('.')[0], 0) + len(d.loop_triangles); seen = {}; flip = mw.determinant() < 0
     for t in d.loop_triangles:
         im, col, em = mt[min(t.material_index, len(mt) - 1)]; tri = []
         for li, vi, nn in zip(t.loops, t.vertices, t.split_normals):
@@ -274,7 +277,8 @@ for o in list(bpy.data.objects):
     o.evaluated_get(dg).to_mesh_clear()
 for o in list(bpy.data.objects):
     if o.type == 'MESH' and o not in (A, X): bpy.data.objects.remove(o)
-print('props', len(T), 'triangles', len(P), 'corners', len(pics), 'pictures', flush=True)
+print('props', len(T), 'triangles', len(P), 'corners', len(pics), 'pictures', sorted(COUNT.items(), key=lambda q: -q[1])[:22], flush=True)
+if os.environ.get('COUNT'): sys.exit()
 grid = math.ceil(math.sqrt(len(pics) + 1)); cell = 2048 // max(2, grid); atlas = np.ones((cell * max(2, grid), cell * max(2, grid), 3), np.float32); GW = max(2, grid)
 from PIL import Image
 for i, im in enumerate(pics):
@@ -287,7 +291,9 @@ def cellv(i, u, v):
 puv = np.array([cellv(*q) for q in UV], np.float32) if UV else np.zeros((0, 2), np.float32)
 # For the light, the props get their colours through one material reading corner colours and the joint picture
 pm = bpy.data.materials.new('props'); pm.use_nodes = True; nt = pm.node_tree; ai = bpy.data.images.new('atlas', atlas.shape[1], atlas.shape[0]); ai.pixels.foreach_set(np.concatenate([atlas[::-1], np.ones(atlas.shape[:2] + (1,), np.float32)], 2).ravel()); ti = nt.nodes.new('ShaderNodeTexImage'); ti.image = ai; ca = nt.nodes.new('ShaderNodeVertexColor'); ca.layer_name = 'base'; mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = 1; nt.links.new(ti.outputs[0], mx.inputs[6]); nt.links.new(ca.outputs[0], mx.inputs[7]); nt.links.new(mx.outputs[2], nt.nodes['Principled BSDF'].inputs['Base Color'])
-B = mesh('B', P, T, pm); L = B.data.uv_layers.new(name='UVMap'); idx = np.array(T, np.int32).ravel(); luv = puv[idx].copy(); luv[:, 1] = 1 - luv[:, 1]; L.data.foreach_set('uv', luv.ravel())
+CELL = 12; PART = {}
+for t in T: PART.setdefault((int(P[t[0]].x // CELL), int(P[t[0]].y // CELL)), []).append(t)  # so that only what is in view gets drawn
+T = [t for k in sorted(PART) for t in PART[k]]; B = mesh('B', P, T, pm); L = B.data.uv_layers.new(name='UVMap'); idx = np.array(T, np.int32).ravel(); luv = puv[idx].copy(); luv[:, 1] = 1 - luv[:, 1]; L.data.foreach_set('uv', luv.ravel())
 base = B.data.color_attributes.new('base', 'FLOAT_COLOR', 'POINT'); base.data.foreach_set('color', np.concatenate([np.array(C, np.float32), np.ones((len(C), 1), np.float32)], 1).ravel()); lit = B.data.color_attributes.new('lit', 'FLOAT_COLOR', 'POINT')
 
 def select(o): bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
@@ -297,7 +303,7 @@ if inner:
     for s in A.material_slots: n = s.material.node_tree.nodes; t = n.new('ShaderNodeTexImage'); t.image = img; n.active = t
     select(A); sc.render.bake.margin = 2; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}); a = np.empty(SIZE * SIZE * 4, np.float32); img.pixels.foreach_get(a); a = a.reshape(SIZE, SIZE, 4)[:, :, :3]; out = np.zeros_like(a); print('light map done', flush=True)
     for i, x, y, w, h, _ in rects:  # smooth away the noise inside each patch, so that nothing leaks across
-        r = a[y:y + h, x:x + w]; k = np.array([1, 4, 6, 4, 1], np.float32) / 16; big = np.sort(r.reshape(-1, 3), 0)[int(len(r.reshape(-1, 3)) * 0.998)] if r.size > 60 else r.max((0, 1)); r = np.minimum(r, big + 1e-6); q = np.pad(r, ((2, 2), (2, 2), (0, 0)), 'edge'); q = sum(k[j] * q[j:j + h] for j in range(5)); q = sum(k[j] * q[:, j:j + w] for j in range(5)); out[y - 2:y + h + 2, x - 2:x + w + 2] = np.pad(q, ((2, 2), (2, 2), (0, 0)), 'edge')
+        r = a[y:y + h, x:x + w]; k = np.array([1, 4, 6, 4, 1], np.float32) / 16; big = np.sort(r.reshape(-1, 3), 0)[int(len(r.reshape(-1, 3)) * 0.998)] if r.size > 60 else r.max((0, 1)); r = np.minimum(r, big + 1e-6); e = np.pad(r, ((2, 2), (2, 2), (0, 0)), 'edge'); r = np.median(np.stack([e[2 + a:2 + a + h, 2 + b:2 + b + w] for a in (-2, -1, 0, 1, 2) for b in (-2, -1, 0, 1, 2) if abs(a) + abs(b) < 4]), 0) if min(w, h) > 8 else r; q = np.pad(r, ((2, 2), (2, 2), (0, 0)), 'edge'); q = sum(k[j] * q[j:j + h] for j in range(5)); q = sum(k[j] * q[:, j:j + w] for j in range(5)); out[y - 2:y + h + 2, x - 2:x + w + 2] = np.pad(q, ((2, 2), (2, 2), (0, 0)), 'edge')
     scale = float(np.quantile(out[out.max(2) > 0], 0.995)); enc = np.clip(out / scale, 0, 1); enc = np.where(enc < 0.0031308, enc * 12.92, 1.055 * np.maximum(enc, 1e-9) ** (1 / 2.4) - 0.055); Image.fromarray(np.uint8(enc[::-1] * 255 + 0.5)).save(f'{OUT}/{NAME}_light.webp', quality=88, method=6)
 sc.render.bake.target = 'VERTEX_COLORS'; B.data.color_attributes.active_color = lit; select(B); sc.cycles.samples = max(48, SPP)
 bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}); a = np.empty(len(P) * 4, np.float32); B.data.color_attributes['lit'].data.foreach_get('color', a); irr = a.reshape(-1, 4)[:, :3]; print('props done', flush=True)
@@ -323,7 +329,7 @@ def flat(which):
         groups.append(dict(mat=n, **{k: s[k] for k in ('tex', 'col', 'shine', 'ext', 'lift', 'grey')}, pos=put(np.round(np.array(p) * 500).astype('<i2')), nor=put(np.round(np.array(nn) * 127).astype('i1')), uv=put(np.array(u0, '<f4')), uv1=put(np.round(np.array(u1) * 65535).astype('<u2')), idx=put(np.array(ix, '<u4' if len(p) > 65535 else '<u2')), big=len(p) > 65535))
     return groups
 head = dict(name=NAME, info=info, arch=flat(inner), ext=flat(outer), light=scale, plight=S2)
-if len(P): head['props'] = dict(pos=put(np.round(np.array([three(q) for q in P]) * 500).astype('<i2')), nor=put(np.round(np.array([three(q) for q in N]) * 127).astype('i1')), uv=put(np.round(puv * 65535).astype('<u2')), col=put(np.round(np.sqrt(np.clip(colr, 0, 1)) * 255).astype('u1')), idx=put(np.diff(np.array(T, '<i4').ravel(), prepend=0).astype('<i4')))
+if len(P): head['props'] = dict(parts=[len(PART[k]) * 3 for k in sorted(PART)], pos=put(np.round(np.array([three(q) for q in P]) * 500).astype('<i2')), nor=put(np.round(np.array([three(q) for q in N]) * 127).astype('i1')), uv=put(np.round(puv * 65535).astype('<u2')), col=put(np.round(np.sqrt(np.clip(colr, 0, 1)) * 255).astype('u1')), idx=put(np.diff(np.array(T, '<i4').ravel(), prepend=0).astype('<i4')))
 g = [[three(a) for a in q] for q in GLASS]; head.update(glass=g, solid=SOLID, spots=SPOTS, folk=FOLK, signs=SIGNS); j = json.dumps(head, default=float, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
 raw = gzip.compress(struct.pack('<I', len(j)) + j + b''.join(chunks), 9); open(f'{OUT}/{NAME}.bin', 'wb').write(raw); print('wrote', NAME, len(raw) // 1000, 'kB', 'light', round(scale, 2), round(S2, 2), flush=True)
 if os.environ.get('LOOK'):  # test pictures

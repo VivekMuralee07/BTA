@@ -7,7 +7,7 @@ R = random.Random(7)
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True); CACHE.clear(); MODELS.clear()
-CACHE, MODELS = {}, {}; FINE = True
+CACHE, MODELS = {}, {}; FINE, WELD = True, False
 def link(o): bpy.context.scene.collection.objects.link(o); return o
 
 def mat(name, tex=None, scale=1.0, col=(1, 1, 1), rough=0.7, metal=0.0, mask=0.0, grey=0.0, lift=1.0, emit=None, bump=1.0):
@@ -67,7 +67,7 @@ def model(name, x, y, z, turn=0, size=1.0, part=None, tris=None, tint=None, want
         for o in new: bpy.data.objects.remove(o)
         if tris and total > tris:
             for i, d in enumerate(out):
-                t = link(bpy.data.objects.new('t', d)); k = t.modifiers.new('d', 'DECIMATE'); k.ratio = tris / total; bpy.context.view_layer.update(); nd = bpy.data.meshes.new_from_object(t.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(t); out[i] = nd
+                t = link(bpy.data.objects.new('t', d)); e = WELD and t.modifiers.new('w', 'WELD'); k = t.modifiers.new('d', 'DECIMATE'); k.ratio = tris / total; bpy.context.view_layer.update(); nd = bpy.data.meshes.new_from_object(t.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(t); out[i] = nd
         MODELS[key] = (out, hi - lo)
     ds, dim = MODELS[key]; obs = []
     k = size if want is None else want / dim.z
@@ -95,7 +95,7 @@ PACK = [(0.8, 0.12, 0.08), (0.95, 0.72, 0.1), (0.1, 0.32, 0.62), (0.12, 0.45, 0.
 def goods(x0, x1, z, y, hmax):
     x = x0 + 0.03
     while x < x1 - 0.1:
-        k = R.random(); w = R.uniform(0.09, 0.2); h = min(hmax, R.uniform(0.14, 0.32)); c = R.choice(PACK)
+        k = R.random() * (1 if FINE else 2.6); w = R.uniform(0.09, 0.2); h = min(hmax, R.uniform(0.14, 0.32)); c = R.choice(PACK)
         if k < 0.12: model('ceramic_vase_01', x + 0.1, y, z, want=min(hmax, 0.32)); w = 0.2
         elif k < 0.2: model('brass_vase_01', x + 0.08, y, z, want=min(hmax, 0.36)); w = 0.16
         elif k < 0.26: model('boombox', x + 0.24, y, z, want=min(hmax, 0.3), tris=6000); w = 0.48
@@ -114,12 +114,14 @@ def dress(x, y, z, col, h=1.72):
     skin = mat('dummy', col=(0.72, 0.62, 0.52), rough=0.35); cl = mat(f'cl{col}', 'fabric_pattern_05', 0.35, col=col, rough=0.9, grey=1, lift=2); k = h / 1.72
     prof = [(0.0, 1.72, 0), (0.06, 1.70, 0), (0.082, 1.62, 0), (0.075, 1.54, 0), (0.05, 1.49, 0), (0.05, 1.44, 0)]; body = [(0.09, 1.43), (0.175, 1.38), (0.17, 1.22), (0.13, 1.06), (0.16, 0.9), (0.21, 0.72), (0.25, 0.5), (0.28, 0.38)]
     for pr, m, fold in (([(a, b) for a, b, _ in prof], skin, 0), (body, cl, 1)):
-        v = []; f = []; n = 48
+        v = []; f = []; n = 48 if FINE else 28
         for i, (r, zz) in enumerate(pr):
             for j in range(n): a = j / n * 6.2832; q = r * (1 + fold * max(0, 1.0 - zz) * 0.16 * math.sin(a * 11 + i * 0.3)); v.append((x + math.cos(a) * q, y + math.sin(a) * q * (0.68 if fold else 0.9), z + zz * k))
         for i in range(len(pr) - 1):
             for j in range(n): f.append((i * n + j, (i + 1) * n + j, (i + 1) * n + (j + 1) % n, i * n + (j + 1) % n))
-        o = mesh('dress', v, f, m); s = o.modifiers.new('s', 'SUBSURF'); s.levels = s.render_levels = 1; [setattr(p, 'use_smooth', True) for p in o.data.polygons]
+        o = mesh('dress', v, f, m); sub = FINE and o.modifiers.new('s', 'SUBSURF');
+        if sub: sub.levels = sub.render_levels = 1
+        [setattr(p, 'use_smooth', True) for p in o.data.polygons]
     for s in (-1, 1): a = cyl(x + s * 0.21, y, z + 0.86 * k, z + 1.4 * k, 0.03, cl if R.random() < 0.6 else skin, 14, 0.042); a.rotation_euler = (0, s * -0.1, 0); cyl(x + s * 0.07, y, z, z + 0.42 * k, 0.028, skin, 12, 0.04)
 def rail(x0, x1, z, y):
     cyl(y, z, x0, x1, 0.012, mat('steel', col=(0.42, 0.44, 0.46), rough=0.4, metal=0.8), 10, axis='x'); x = x0 + 0.05

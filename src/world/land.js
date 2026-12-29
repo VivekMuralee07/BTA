@@ -102,6 +102,7 @@ export function buildLand(world, plan, data, mats, tex) {
   for (let j = 0; j + 1 < zs.length; j++) for (let i = 0; i < nx; i++) { const q = j * (nx + 1) + i; si.push(q, q + nx + 1, q + 1, q + 1, q + nx + 1, q + nx + 2); }
   { const g = new THREE.BufferGeometry(); g.setIndex(si); g.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(sp.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('deep', new THREE.Float32BufferAttribute(sd, 1)); const m = new THREE.Mesh(g, seaMaterial(mats.time)); m.matrixAutoUpdate = false; m.renderOrder = 2; sea.add(m); group.add(sea); }
 
+  const heightCity = (x, z) => world.heightAt(x, z); // still the plain city one here
   // --- Roads -----------------------------------------------------------------------
   const roads = [], uvs = (...q) => q.flatMap(([x, , z]) => [x / 3.4, -z / 3.4]);
   const sides = (s) => s.line.map((p, i) => { const a = s.line[Math.max(0, i - 1)], b = s.line[Math.min(s.line.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / L, -(b[0] - a[0]) / L]; }); // to the left
@@ -122,6 +123,13 @@ export function buildLand(world, plan, data, mats, tex) {
       }
       const g = new THREE.Group(); for (const [m, k, c] of [[top, s.road ? mats.asphalt : mats.foot], [side, mats.plot], [mark, mats.marks], [wear, mats.wear], [rail, mats.rail, true]]) { const q = m.mesh(k, !!c); if (q) g.add(q); } group.add(g); const m = s.line[Math.floor((i0 + i1) / 2)]; roads.push({ g, x: m[0], z: m[1] });
     }
+  }
+  { // City lanes: dark tyre tracks, and dust that gathers along the kerbs
+    const cells = new Map(), cell = (x, z) => { const k = `${Math.floor(x / 160)},${Math.floor(z / 160)}`; if (!cells.has(k)) cells.set(k, { wear: new Mesher(), dust: new Mesher(), x: (Math.floor(x / 160) + 0.5) * 160, z: (Math.floor(z / 160) + 0.5) * 160 }); return cells.get(k); };
+    const walk = (l, step, fn) => { let run = 0; for (let i = 0; i + 3 < l.length; i += 2) { const x = l[i] / 100, z = l[i + 1] / 100, X = l[i + 2] / 100, Z = l[i + 3] / 100, L = Math.hypot(X - x, Z - z); if (L < 0.4) continue; const n = Math.max(1, Math.round(L / step)), dx = (X - x) / L, dz = (Z - z) / L; for (let k = 0; k < n; k++) { const a = L * k / n, b = L * (k + 1) / n; fn(x + dx * a, z + dz * a, x + dx * b, z + dz * b, dz, -dx, run + a, run + b); } run += L; } };
+    for (const [, , , f, r, line] of data.roads) for (const o of [...f, ...r]) walk(line, 14, (x, z, X, Z, nx, nz, a, b) => { const v = o / 100, q = [[X, Z, v + 1.5], [x, z, v + 1.5], [x, z, v - 1.5], [X, Z, v - 1.5]].map(([p, w, e]) => [p + nx * e, 0.006, w + nz * e]); if (!plan.inTown(x, z)) return; cell(x, z).wear.quad(...q, [1, b / 19, 1, a / 19, 0, a / 19, 0, b / 19]); });
+    for (const t of data.tiles) for (const l of t.kerb) walk(l, 10, (x, z, X, Z, nx, nz, a, b) => { const mx = (x + X) / 2, mz = (z + Z) / 2, e = heightCity(mx + nx * 0.6, mz + nz * 0.6) < 0.06 ? 1 : heightCity(mx - nx * 0.6, mz - nz * 0.6) < 0.06 ? -1 : 0; if (!e) return; const w = 1.15 * e, p = [x, 0.007, z], q = [X, 0.007, Z], c = [X + nx * w, 0.007, Z + nz * w], d = [x + nx * w, 0.007, z + nz * w], m = cell(x, z).dust; if (e > 0) m.quad(c, d, p, q, [b / 9, 1, a / 9, 1, a / 9, 0, b / 9, 0]); else m.quad(q, p, d, c, [b / 9, 0, a / 9, 0, a / 9, 1, b / 9, 1]); });
+    for (const c of cells.values()) { const g = new THREE.Group(); for (const [m, k] of [[c.wear, mats.wear], [c.dust, mats.dust]]) { const q = m.mesh(k, false); if (q) { q.receiveShadow = true; g.add(q); } } group.add(g); roads.push({ g, x: c.x, z: c.z, city: true }); }
   }
   const pad = new THREE.Group(); group.add(pad); const PAVE = { paving: mats.foot, boards: mats.boards, asphalt: mats.asphalt };
   for (const p of pads) { const t = new Mesher(), b = new Mesher(), y = p.y + 0.004, k = [[p.x0, y, p.z1], [p.x1, y, p.z1], [p.x1, y, p.z0], [p.x0, y, p.z0]]; t.quad(...k, uvs(...k)); k.forEach((a, i) => { const c = k[(i + 1) % 4]; b.quad([a[0], y - 1.6, a[2]], [c[0], y - 1.6, c[2]], c, a, uvs(a, c, c, a)); }); pad.add(t.mesh(PAVE[p.kind]), b.mesh(mats.plot)); }
@@ -172,7 +180,7 @@ export function buildLand(world, plan, data, mats, tex) {
     open: (x, z) => ease(10, 170, plan.town(x, z)),
     cull(x, z, far, near, y = 0) {
       cull.call(world, x, z, Math.min(far, 380), near); const o = this.open(x, z), wide = far * (1 + 0.5 * o); for (const p of parts) { const d = Math.hypot(p.x - x, p.z - z); p.near.visible = d < 520 && (o > 0 || p.hi > 16); p.far.visible = d >= 520 && (o > 0.02 || p.hi > 24); }
-      for (const p of roads) p.g.visible = Math.hypot(p.x - x, p.z - z) < wide * 1.6 + 80; sea.visible = z > 400 || y > 25 || o > 0.5; skyline.visible = o > 0.02 || y > 12; mow(x, z); blades.visible = o > 0;
+      for (const p of roads) p.g.visible = Math.hypot(p.x - x, p.z - z) < (p.city ? near + 110 : wide * 1.6 + 80); sea.visible = z > 400 || y > 25 || o > 0.5; skyline.visible = o > 0.02 || y > 12; mow(x, z); blades.visible = o > 0;
       let one = false; for (const t of tiles.values()) { const d = Math.hypot(Math.max(t.i * TILE - x, 0, x - (t.i + 1) * TILE), Math.max(t.j * TILE - z, 0, z - (t.j + 1) * TILE)); if (d < wide && !t.group && !one) { grow(t); one = true; } else if (t.group) { if (d > wide + 160) shed(t); else t.group.visible = d < wide; } }
     },
   });

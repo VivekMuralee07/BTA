@@ -8,7 +8,7 @@ const hash = (i, j) => { let h = (i * 374761393 + j * 668265263) | 0; h = Math.i
 export function noise(x, z) { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b; }
 const fbm = (x, z, n) => { let s = 0, k = 0.5; for (let i = 0; i < n; i++) { s += k * noise(x, z); [x, z] = [x * 1.62 + z * 1.22 + 17.1, z * 1.62 - x * 1.22 + 9.7]; k *= 0.5; } return s; };
 const ridge = (x, z, n) => { let s = 0, k = 0.5; for (let i = 0; i < n; i++) { s += k * (1 - Math.abs(noise(x, z) * 2 - 1) ** 1.5); [x, z] = [x * 1.62 + z * 1.22 + 5.3, z * 1.62 - x * 1.22 + 31.7]; k *= 0.42; } return s; };
-export const shore = (x) => 1420 + 38 * Math.sin(x / 260) + 22 * Math.sin(x / 97 + 1); // z of the waterline
+export const shore = (x) => 1420 + 38 * Math.sin(x / 260) + 22 * Math.sin(x / 97 + 1) - 30 * Math.exp(-(((x - 146) / 150) ** 2)); // z of the waterline
 
 // Roads: [from, to, class, lanes left, lanes right, half width, points]. S and N are
 // the two ends of 100 Feet Road and Old Madras Road on the real map.
@@ -43,6 +43,7 @@ export function planLand(data) {
     let h = 0.1 + away * (fbm(x / 170, z / 170, 3) * 3 - 0.6 + Math.max(0, fbm(x / 330 + 3, z / 330, 4) - 0.36) * 62 * ease(130, 460, Math.hypot(x - 125, z - 628)));
     const north = ease(-1560, -2180, v) * ease(-420, 160, u), west = ease(-800, -1230, u), east = ease(1290, 1720, u), top = ease(-2300, -2850, v), range = 1 - (1 - north) * (1 - west * 0.9) * (1 - east * 0.8) * (1 - top);
     h += range * ease(-60, -420, s) * (0.62 + 0.38 * ease(-1700, -2350, v)) * (18 + 205 * (0.35 + 0.75 * ridge(x / 430 + 7, z / 430, 5)) * (0.45 + 0.8 * fbm(x / 700 + 5, z / 700 + 2, 2)));
+    const cap = 110 - Math.max(0, z + 2230) * 0.16; if (h > cap && z > -2250) h += (cap - h) * 0.92 * ease(590, 720, x) * (1 - ease(1050, 1190, x)) * ease(-2250, -2222, z); // an open view from the tea stall to the city
     if (s > -112) h += (s < 0 ? SEA + 2.1 * (s / -112) ** 1.15 : Math.max(SEA - 11, SEA - s * 0.036 - (s / 90) ** 2)) - 0.1 + ease(-112, -70, s) * ease(0, -30, s) * (noise(x / 9, z / 9) - 0.4) * 0.35 + 0; return h;
   };
   const H = new Float32Array(NX * NZ), D = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = X0 + i * CELL, z = Z0 + j * CELL, k = j * NX + i, far = x < -800 || x > 1000 || z < -2000 || z > 900; D[k] = far ? 300 : town(x, z); H[k] = wild(x, z, D[k]); }

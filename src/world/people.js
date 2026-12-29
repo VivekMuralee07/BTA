@@ -48,12 +48,13 @@ export function aim(r, rot, bone, child, dir) {
 function bakePerson(p, clips, names) {
   const r = rig(p), s = p.female ? 'f_' : 'm_', pelvis = r.id.Pelvis, k = r.at[pelvis].y / clips[`${s}idle`].hip[1], rows = [], out = {}, order = p.bones.map((b) => names.indexOf(b.name));
   const read = (c, f) => { const hip = V(c.hip[f * 3], c.hip[f * 3 + 1], c.hip[f * 3 + 2] - c.speed * f / 30).multiplyScalar(k); return { root: pelvis, hip, rot: order.map((o, i) => (o < 0 ? r.rot[i].clone() : Q().fromArray(c.rot, (f * names.length + o) * 4).normalize())) }; };
-  for (const name of ['idle', 'walk', 'run', 'phone', 'sit']) {
+  for (const name of ['idle', 'walk', 'run', 'phone', 'sit', 'sit2', 'dance', 'dance2', 'drink', 'clap', 'cheer']) {
     const c = clips[s + name] || clips[`m_${name}`]; out[name] = { at: rows.length, n: c.frames, speed: c.speed * k };
     for (let f = 0; f < c.frames; f++) rows.push(read(c, f));
   }
   const pose = (name, edit) => { const row = read(clips.m_sit, 0); edit(row.rot, row); out[name] = { at: rows.length, n: 1, speed: 0 }; rows.push(row); };
   const arms = (rot, wide, up, bend) => { for (const [q, x] of [['L', 1], ['R', -1]]) { aim(r, rot, `${q}_UpperArm`, `${q}_Forearm`, V(x * wide, -0.75, 0.62)); aim(r, rot, `${q}_Forearm`, `${q}_Hand`, V(x * bend, up, 1)); } };
+  { const row = read(clips[`${s}idle`], 0); for (const [q, x] of [['L', 1], ['R', -1]]) { aim(r, row.rot, `${q}_UpperArm`, `${q}_Forearm`, V(x * 0.75, 0.55, 0.05)); aim(r, row.rot, `${q}_Forearm`, `${q}_Hand`, V(x * -0.8, 0.5, -0.12)); } out.lie = { at: rows.length, n: 1, speed: 0 }; rows.push(row); }
   pose('ride', (rot) => { arms(rot, 0.28, 0.1, 0.02); for (const [q, x] of [['L', 1], ['R', -1]]) { aim(r, rot, `${q}_Thigh`, `${q}_Calf`, V(x * 0.3, -0.35, 1)); aim(r, rot, `${q}_Calf`, `${q}_Foot`, V(0, -1, -0.12)); } });
   pose('drive', (rot) => arms(rot, 0.2, 0.15, -0.12));
   pose('pillion', (rot) => { arms(rot, 0.3, -0.35, -0.1); for (const [q, x] of [['L', 1], ['R', -1]]) { aim(r, rot, `${q}_Thigh`, `${q}_Calf`, V(x * 0.42, -0.3, 1)); aim(r, rot, `${q}_Calf`, `${q}_Foot`, V(0, -1, -0.35)); } });
@@ -152,8 +153,9 @@ export class Crowd {
     const m = this.models[i], live = typeof clip === 'number', c = m.clips[clip], k = m.mesh.count; if (k >= m.cap) return; m.mesh.count++;
     const row = live ? -1 - clip : c.at + this.#frame(c, clip, t); let old = 0, w = 0;
     if (self) { if (self.shown !== clip) { self.old = live || typeof self.shown === 'number' ? null : self.row; self.shown = clip; self.fade = 1; } self.row = row; self.fade = Math.max(0, (self.fade || 0) - this.dt * 6.5); if (self.old != null) { old = self.old; w = self.fade; } }
-    m.pose.array.set([row, old, w], k * 3); O.position.set(x, y, z); O.rotation.set(tilt, yaw, lean, 'YXZ'); O.scale.setScalar(size); O.updateMatrix(); m.mesh.setMatrixAt(k, O.matrix); m.mesh.setColorAt(k, tint);
+    m.pose.array.set([row, old, w], k * 3); O.position.set(x, y, z); O.rotation.set(tilt, yaw, lean, 'YXZ'); O.scale.setScalar(size); O.updateMatrix(); m.mesh.setMatrixAt(k, O.matrix); const dim = this.room?.(x, z); m.mesh.setColorAt(k, dim ? D.copy(tint).multiply(D2.fromArray(dim)) : tint);
   }
   end() { for (const m of this.models) { m.mesh.visible = m.mesh.count > 0; if (!m.mesh.count) continue; m.pose.needsUpdate = m.mesh.instanceMatrix.needsUpdate = m.mesh.instanceColor.needsUpdate = true; } }
 }
+const D = new THREE.Color(), D2 = new THREE.Color();
 const SLOTS = 8, O = new THREE.Object3D(), WHITE = new THREE.Color(1, 1, 1);

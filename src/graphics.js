@@ -76,7 +76,8 @@ export class Graphics {
     if (this.slow >= 6 && this.ratio > 1) { this.ratio = Math.max(1, Math.min(this.ratio, devicePixelRatio) - 0.25); this.slow = 0; this.resize(camera); }
   }
 
-  render(camera, focus) {
+  render(camera, focus, indoors = false) {
+    const map = this.renderer.shadowMap; this.n = (this.n || 0) + 1; map.autoUpdate = !indoors; if (indoors && this.n % 6 === 0) map.needsUpdate = true; // under a roof the sun's shadow hardly changes
     // The shadow area travels with the car in whole-texel steps, or edges shimmer.
     const s = this.sun, step = (2 * SHADOW_SPAN) / SHADOW_MAP;
     s.position.copy(focus).addScaledVector(SUN, 130); s.target.position.copy(focus);

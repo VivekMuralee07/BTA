@@ -14,17 +14,20 @@ export class OnFoot {
   #drop() { this.rag?.end(); this.body?.end(); this.rag = this.body = null; }
   get down() { return this.rag ? 1 : 0; }
 
+  // Get up from a chair, or stop whatever it was
+  rise() { const d = this.doing; this.doing = null; if (d?.out) { this.x = this.px = d.out[0]; this.z = this.pz = d.out[1]; } }
+
   // Swing at whoever is nearest in front, or where the stick points
   attack(people, aim, heavy = false) {
-    if (this.rag || this.busy || !this.active || this.stun > 0 || this.swim) return; this.doing = null; if (this.act) { if (this.act.t > this.act.hit * 0.6) this.again = heavy ? 2 : 1; return; } this.again = 0; if (this.st < 5) { this.onTired?.(); return; }
+    if (this.rag || this.busy || !this.active || this.stun > 0 || this.swim) return; if (this.doing) this.rise(); if (this.act) { if (this.act.t > this.act.hit * 0.6) this.again = heavy ? 2 : 1; return; } this.again = 0; if (this.st < 5) { this.onTired?.(); return; }
     const want = aim ?? this.yaw; let best = null, bs = 1e9;
     for (const w of people) { if (w.animal || w.rag || w.mode === 'down') continue; const dx = w.x - this.x, dz = w.z - this.z, d = Math.hypot(dx, dz); if (d > 2.7 || this.world.collision.clearFraction(this.x, this.z, w.x, w.z, 0.5) < 1) continue; const s = d + Math.abs(wrap(Math.atan2(dx, dz) - want)) * 0.8 + (w.mode === 'fight' ? -0.6 : 0); if (s < bs && (d < 1.3 || Math.abs(wrap(Math.atan2(dx, dz) - want)) < 1.5)) { bs = s; best = w; } }
     this.chain = this.since < 0.8 ? (this.chain + 1) % LIGHT.length : 0; startMove(this, heavy ? HEAVY[this.heavy++ % 2] : LIGHT[this.chain]); this.guard = 0; this.foe = best; if (!best && aim !== undefined) this.yaw = aim; this.onSwing?.();
   }
-  block(on) { if (on && !this.rag && !this.busy && this.active && !this.swim) { if (!(this.guard > 0)) this.raised = 0; this.guard = 1; this.doing = null; } else this.guard = 0; }
+  block(on) { if (on && !this.rag && !this.busy && this.active && !this.swim) { if (!(this.guard > 0)) this.raised = 0; this.guard = 1; if (this.doing) this.rise(); } else this.guard = 0; }
   dodge(heading) { if (this.rag || this.stun > 0 || this.st < 14 || this.evade > 0 || this.swim) return; this.st -= 14; this.evade = 0.3; this.act = null; this.kx = Math.sin(heading) * 7.5; this.kz = Math.cos(heading) * 7.5; this.onSwing?.(); }
   hurt(dmg, dx, dz, push, by, move) {
-    if (this.rag || this.evade > 0) return; const m = MOVES[move] || MOVES.punchR, block = guarded(this, dx, dz) && move !== 'lowkick'; this.calm = 0; this.busy = this.doing = null; this.since = 0;
+    if (this.rag || this.evade > 0) return; const m = MOVES[move] || MOVES.punchR, block = guarded(this, dx, dz) && move !== 'lowkick'; this.calm = 0; this.busy = null; if (this.doing) this.rise(); this.since = 0;
     if (block && this.raised < 0.24) { if (by) { by.stun = 1; by.act = null; by.body?.jolt(-0.7, 0.4, 1, 1.5); } this.st = Math.min(100, this.st + 12); this.onGuard?.(true); return; } // met at the last moment: they lose their balance
     if (block) { this.st -= dmg * 2.4; dmg *= 0.18; push *= 0.45; if (this.st <= 0) { this.st = 20; this.guard = 0; this.stun = 0.9; } this.onGuard?.(false); } else if (this.act && !this.act.done && dmg > 5) this.act = null;
     this.hp -= dmg; this.poise += block ? 0 : dmg; const s = Math.sin(this.yaw), c = Math.cos(this.yaw); this.#live(); this.body?.jolt(dx * s + dz * c, dx * c - dz * s, (block ? 0.25 : 1) * Math.min(1.4, dmg / 9), m.high); if (!block) this.onHurt?.(dmg, by);
@@ -41,7 +44,7 @@ export class OnFoot {
       this.rag.step(dt, vehicles); this.x = this.rag.x; this.z = this.rag.z; if (this.rag.rise < 0) { if (this.rag.still > 0.35 && this.hp > 0) this.rag.getUp(); } else if (this.rag.standing) { this.yaw = this.rag.yaw; this.#drop(); this.clip = 'idle'; this.y = W.footAt(this.x, this.z); }
       return;
     }
-    if (this.doing) { const d = this.doing; this.t += dt; if (this.clip !== d.clip) { this.clip = d.clip; this.t = 0; } this.v = this.vx = this.vz = 0; d.t = (d.t || 0) + dt; if (d.yaw !== undefined) this.yaw += wrap(d.yaw - this.yaw) * damp(8, dt); if ((push > 0.5 && d.t > 0.6) || d.t > d.end) { this.doing = null; if (d.t > d.end) d.after?.(); if (d.out) { this.x = d.out[0]; this.z = d.out[1]; } } return; }
+    if (this.doing) { const d = this.doing; this.t += dt; if (this.clip !== d.clip) { this.clip = d.clip; this.t = 0; } this.v = this.vx = this.vz = 0; d.t = (d.t || 0) + dt; this.fighting = false; if (d.yaw !== undefined) this.yaw += wrap(d.yaw - this.yaw) * damp(8, dt); if (d.t > d.end) { this.rise(); d.after?.(); } else if (push > 0.5 && d.t > 0.6) this.rise(); return; }
     const wobble = this.drunk > 1.5 ? Math.sin(this.calm * 1.7) * Math.min(0.7, (this.drunk - 1.5) * 0.2) : 0, heading = push >= 0.08 ? view + Math.atan2(-mx, -my) + wobble : null; // stick up walks away from the camera
     let near = null, nd = 9; for (const w of people) if ((w.mode === 'fight' || w.angry > 0) && !w.rag) { const d = Math.hypot(w.x - this.x, w.z - this.z); if (d < 3.2 && d < nd) { nd = d; near = w; } } const tense = !!near; if (near && !this.act) this.foe = near;
     if (this.act) {
@@ -77,7 +80,7 @@ export class OnFoot {
     this.rx = this.px + (this.x - this.px) * a; this.rz = this.pz + (this.z - this.pz) * a; if (this.rag) { this.rag.draw(1, this.tint); return; }
     this.calmer = this.fighting && !this.doing ? 0.7 : Math.max(0, (this.calmer || 0) - dt); if (this.calmer > 0 && !this.swim && !this.doing) this.#live(); else if (this.body) { this.body.end(); this.body = null; }
     if (this.body) { this.body.update(dt, this, this.vf || 0, this.vl || 0, this.foe && !this.foe.rag ? this.foe : null); this.crowd.draw(CAST.player, this.body.slot, 0, this.rx, this.y, this.rz, this.yaw, 0, 1, this.tint, this); return; }
-    this.lay = (this.lay || 0) + ((this.swim && this.clip === 'swim' ? 1.32 : 0) - (this.lay || 0)) * Math.min(1, dt * 5); // swimming: along the surface
-    this.crowd.draw(CAST.player, this.clip, this.t, this.rx - Math.sin(this.yaw) * this.lay * 0.75, this.y + this.lay * 0.92 + (this.doing?.up || 0), this.rz - Math.cos(this.yaw) * this.lay * 0.75, this.yaw, this.lay, 1, this.tint, this);
+    this.lay = (this.lay || 0) + ((this.swim && this.clip === 'swim' ? 1.32 : this.doing?.lay || 0) - (this.lay || 0)) * Math.min(1, dt * 5); // swimming: along the surface
+    this.crowd.draw(CAST.player, this.clip, this.t, this.rx - Math.sin(this.yaw) * this.lay * 0.75, this.y + Math.max(0, this.lay) * 0.92 + (this.doing?.up || 0), this.rz - Math.cos(this.yaw) * this.lay * 0.75, this.yaw, this.lay, 1, this.tint, this);
   }
 }
