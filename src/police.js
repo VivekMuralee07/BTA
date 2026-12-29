@@ -4,8 +4,8 @@ import { CAST } from './world/people.js';
 // Crime reports, patrol cars that give chase, officers who make the arrest.
 // Nothing happens until somebody sees it and rings in, or police see it themselves.
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), damp = (k, dt) => 1 - Math.exp(-k * dt);
-const UNITS = [0, 2, 3, 5], ESCAPE = [0, 22, 30, 42], SPEED = [0, 17, 20, 23.5];
-const TEXT = { fight: 'a street fight', theft: 'a stolen vehicle', run: 'a hit and run', officer: 'an attack on an officer' };
+const UNITS = [0, 3, 4, 6], ESCAPE = [0, 30, 42, 56], SPEED = [0, 19, 22.5, 26];
+const TEXT = { fight: 'a street fight', theft: 'a stolen vehicle', run: 'a hit and run', officer: 'an attack on an officer', chase: 'still on the run' };
 
 export class Police {
   constructor(traffic, walkers, world, car, foot) {
@@ -31,7 +31,7 @@ export class Police {
     const p = this.who; this.last = { x: p.x, z: p.z }; this.plan = 0;
   }
   clear() {
-    this.level = 0; this.pending = null; this.told = false; this.owner = 0; this.arrest = 0; this.hidden = 0;
+    this.level = 0; this.long = 0; this.pending = null; this.told = false; this.owner = 0; this.arrest = 0; this.hidden = 0;
     for (const w of this.walkers.list) { w.caller = false; if (w.cop) w.over = true; } for (const b of [...this.units]) { b.officer = null; if (this.traffic.moving.includes(b)) this.traffic.standDown(b); } this.units = [];
   }
 
@@ -42,7 +42,9 @@ export class Police {
     if (!this.level) return;
     this.units = this.units.filter((b) => t.moving.includes(b) && !(b.dmg >= 95) || b.mode === 'rest'); for (const v of [...t.moving]) if (v.mode === 'hunt' && !this.units.includes(v)) t.standDown(v); // wrecked: out of the chase
     for (const b of this.units) if (b.mode === 'rest') { /* spun out: not coming back */ b.out = (b.out || 0) + dt; } this.units = this.units.filter((b) => b.mode !== 'rest' || b.out < 1);
-    if ((this.plan -= dt) <= 0) { this.plan = 1.4; const s = this.met && this.hidden > 6 ? 45 : 0; if (!s || this.clock > (this.search || 0)) { if (s) this.search = this.clock + 9; this.#field(this.last.x + (Math.random() - 0.5) * s * 2, this.last.z + (Math.random() - 0.5) * s * 2); } }
+    // A long chase brings more of them
+    if (this.seen && this.level < 3) { this.long = (this.long || 0) + dt; if (this.long > (this.level === 1 ? 40 : 60)) { this.long = 0; this.#raise('chase', 'More units are joining'); } }
+    if ((this.plan -= dt) <= 0) { this.plan = 1.4; const s = this.met && this.hidden > 7 ? 30 + this.hidden : 0, on = Math.min(6, this.hidden); if (!s || this.clock > (this.search || 0)) { if (s) this.search = this.clock + 7; this.#field(this.last.x + (this.last.vx || 0) * on + (Math.random() - 0.5) * s * 2, this.last.z + (this.last.vz || 0) * on + (Math.random() - 0.5) * s * 2); } }
     // Send patrols: any passing by first, then others from around the corner
     if ((this.call -= dt) <= 0 && this.units.length < UNITS[this.level]) {
       this.call = 2.6; let b = t.moving.find((v) => v.kind === 'police' && v.mode === 'drive' && Math.hypot(v.x - p.x, v.z - p.z) < 220); if (b) t.engage(b); else b = t.callPolice(p, view, (l) => this.dist?.has(l.end));
@@ -52,8 +54,8 @@ export class Police {
     this.late = this.met ? 0 : (this.late || 0) + dt; if (this.late > 14) { this.late = 6; const b = t.callPolice(p, view, (l) => this.off?.get(l) < 60, true); if (b) { const far = this.units.sort((u, v) => Math.hypot(v.x - p.x, v.z - p.z) - Math.hypot(u.x - p.x, u.z - p.z))[0]; if (far && !far.officer) { this.units.shift(); t.drop(far); } b.stuck = b.back = 0; this.units.push(b); } }
     // Can anyone see the player?
     if ((this.look = (this.look || 0) - dt) <= 0) {
-      this.look = 0.25; const eyes = [...this.units, ...this.walkers.list.filter((w) => w.cop && !w.rag)]; this.seen = eyes.some((e) => { const d = Math.hypot(e.x - p.x, e.z - p.z); return d < 9 || (d < 65 && this.#clear(e, p)); });
-      if (this.seen) this.last = { x: p.x, z: p.z };
+      this.look = 0.25; const eyes = [...this.units, ...this.walkers.list.filter((w) => w.cop && !w.rag)]; this.seen = eyes.some((e) => { const d = Math.hypot(e.x - p.x, e.z - p.z); return d < 10 || (d < 80 && this.#clear(e, p)); });
+      if (this.seen) this.last = { x: p.x, z: p.z, vx: p.vx || 0, vz: p.vz || 0 };
     }
     this.hidden = this.seen ? 0 : this.hidden + dt * (this.met ? 1 : 0.3); if (this.seen && this.units.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 40)) this.met = true; if (this.hidden > ESCAPE[this.level]) { this.clear(); this.say?.('You lost the police'); this.onEscape?.(); return; }
     for (const b of [...this.units]) { // too far behind: let another car take over
@@ -130,7 +132,8 @@ export class Police {
       b.think = 0.1; const d = Math.hypot(p.x - b.x, p.z - b.z), near = d < 55 && this.seen && this.#clear(b, p), pv = this.foot.active ? 0 : this.car.speed; let T;
       // Far off it only follows the road; close by it is solid and has to find its way round things
       if (d > 48) { if (!b.ghost) { b.rail = null; b.v = Math.max(0, f); } b.ghost = true; } else if (b.ghost && d < 42 && ![...this.traffic.moving, ...this.traffic.parkedNear(b.x, b.z)].some((v) => v !== b && Math.hypot(v.x - b.x, v.z - b.z) < v.spec.hl + 2.3) && !b.spec.offs.some((o) => { let hit = false; this.world.collision.circle(b.x + Math.sin(b.yaw) * o, b.z + Math.cos(b.yaw) * o, b.spec.hw, () => { hit = true; }); return hit; })) b.ghost = false; if (b.ghost) return this.#rail(b, dt);
-      if (near) T = [p.x + (p.vx || 0) * Math.min(0.9, d / 22), p.z + (p.vz || 0) * Math.min(0.9, d / 22)]; else T = this.#ahead(b);
+      if (near) { const lead = this.level > 1 && this.units.indexOf(b) % 2 ? Math.min(1.7, d / 12) : Math.min(0.9, d / 22); T = [p.x + (p.vx || 0) * lead, p.z + (p.vz || 0) * lead]; } // every second car aims to cut the player off
+      else T = this.#ahead(b);
       const to = Math.atan2(T[0] - b.x, T[1] - b.z); let best = to, bs = 1e9, room = 99, flow = 0; const off = wrap(to - b.yaw); if (Math.abs(off) < 1.8) b.round = 0; else b.round ||= Math.sign(off); // a U-turn, once begun, keeps to one side
       for (const o of b.ghost ? [0] : [0, 0.28, -0.28, 0.6, -0.6, 1, -1]) {
         const a = to + o, dx = Math.sin(a), dz = Math.cos(a), L = Math.min(13, Math.max(6, near ? d : 13)); let s = Math.abs(o) * 1.2 + Math.abs(wrap(a - b.yaw)) * 0.25, gap = 99, vf = 0; const free = this.world.collision.clearFraction(b.x, b.z, b.x + dx * L, b.z + dz * L, 0.6); s += (1 - free) * 7; if (free < 0.99) gap = free * L;

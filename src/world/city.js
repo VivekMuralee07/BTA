@@ -254,6 +254,7 @@ export async function createCity(data, mats, onProgress) {
         cell.visible = d < far; detail.visible = d < near; for (const [m, q] of swaps) { m.visible = d < 35; q.visible = !m.visible; }
       }
     },
+    sea: -99, baseAt: () => 0, waterAt: () => 0, onRoad(x, z) { return this.heightAt(x, z) < 0.115 && this.footAt(x, z) < 0.115; },
     // For feet: also the top of the divider
     footAt(x, z) { const t = tiles.get(key(Math.floor(x / T), Math.floor(z / T))); return t && t.median.some((r) => inside(r[0], x, z)) ? 0.36 : this.heightAt(x, z); },
     heightAt(x, z) {

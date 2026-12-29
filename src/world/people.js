@@ -82,11 +82,24 @@ function fightClips(r, rows, out, idle) {
     forceA: make({ lean: 0.4, head: 0.1, L: [[0.2, -0.5, 0.8], [-0.1, 0, 1]], R: [[-0.2, -0.45, 0.8], [0.1, 0.1, 1]] }), forceB: make({ twist: 0.35, lean: 0.3, head: 0.1, L: [[0.2, -0.5, 0.8], [-0.1, 0, 1]], R: [[-0.4, -0.7, 0.2], [0.1, 0.2, 1]] }),
     crouch: make({ lean: 0.75, head: 0.2, L: [[0.25, -0.9, 0.4], [-0.1, -0.7, 0.7]], R: [[-0.25, -0.9, 0.4], [0.1, -0.7, 0.7]], legL: [[0.22, 0.02, 1], [0.05, -1, -0.45]], legR: [[-0.22, -0.45, 1], [-0.05, -0.75, -0.8]] }), idle: idle(),
   };
+  Object.assign(P, {
+    hookA: make({ twist: -0.95, lean: 0.14, L: [[0.85, -0.35, 0.1], [0.1, 0.5, 0.9]], R: upR }), hookB: make({ twist: 0.55, lean: 0.2, L: [[0.75, 0, 0.75], [-1, 0.08, 0.35]], R: upR, ahead: 0.12, legL: [[0.12, -1, 0.42], [0.02, -1, -0.12]] }),
+    gutA: make({ twist: -0.75, lean: 0.42, head: 0.05, L: upL, R: [[-0.45, -0.9, -0.35], [0.1, 0.1, 1]], legL: [[0.14, -0.9, 0.62], [0.04, -1, -0.35]], legR: [[-0.18, -0.95, 0.15], [-0.08, -0.9, -0.62]] }), gutB: make({ twist: 0.6, lean: 0.5, L: upL, R: [[-0.12, -0.4, 1], [0.1, -0.08, 1]], ahead: 0.16, legL: [[0.14, -0.9, 0.66], [0.04, -1, -0.3]], legR: [[-0.18, -0.95, 0], [-0.08, -0.9, -0.55]] }),
+    upA: make({ twist: -0.8, lean: 0.4, L: upL, R: [[-0.35, -1, -0.2], [0, -0.35, 1]], legL: [[0.14, -0.85, 0.6], [0.04, -1, -0.45]], legR: [[-0.18, -0.9, 0.25], [-0.08, -0.85, -0.7]] }), upB: make({ twist: 0.7, lean: -0.08, L: upL, R: [[-0.05, -0.1, 1], [0.05, 1, 0.35]], ahead: 0.14 }),
+    lowA: make({ twist: -0.3, lean: 0.1, L: upL, R: upR, legL: [[0.1, -1, 0.1], [0, -1, -0.1]], legR: [[-0.35, -0.9, -0.1], [-0.2, -0.6, -0.8]] }), lowB: make({ twist: 0.45, lean: -0.12, L: upL, R: [[-0.6, -0.8, -0.2], [-0.1, 0.2, 0.8]], legL: [[0.1, -1, 0.05], [0, -1, -0.08]], legR: [[-0.1, -0.75, 0.75], [0.15, -0.5, 0.9]] }),
+    block: make({ twist: -0.15, lean: 0.26, head: 0.28, L: [[0.22, -0.35, 0.9], [-0.22, 1, 0.06]], R: [[-0.22, -0.35, 0.9], [0.22, 1, 0.06]], legL: [[0.14, -0.95, 0.42], [0.04, -1, -0.25]], legR: [[-0.18, -0.95, -0.02], [-0.08, -1, -0.45]] }),
+    dizzyA: make({ twist: 0.3, lean: 0.28, head: 0.35, L: [[0.4, -1, 0.1], [0.1, -0.8, 0.5]], R: [[-0.35, -1, 0.15], [-0.1, -0.7, 0.6]], legL: [[0.25, -1, 0.2], [0.1, -1, -0.1]], legR: [[-0.28, -1, -0.15], [-0.1, -1, -0.3]] }), dizzyB: make({ twist: -0.25, lean: 0.12, head: -0.15, L: [[0.5, -1, 0.1], [0.2, -0.9, 0.4]], R: [[-0.4, -1, 0], [-0.1, -0.9, 0.4]], legL: [[0.2, -1, 0.05], [0.1, -1, -0.15]], legR: [[-0.25, -1, 0.1], [-0.1, -1, -0.25]] }),
+    swimA: make({ L: [[0.15, 1, 0.15], [0.05, 1, 0.05]], R: [[-0.35, -1, -0.1], [-0.1, -1, 0.2]], head: -0.7, legL: [[0.08, -1, 0.22], [0.05, -1, 0]], legR: [[-0.08, -1, -0.2], [-0.05, -1, -0.25]] }), swimB: make({ L: [[0.35, -0.1, 1], [0.05, -0.6, 0.8]], R: [[-0.6, 0.2, -0.7], [-0.3, 0.8, -0.2]], head: -0.7, legL: [[0.08, -1, 0], [0.05, -1, -0.1]], legR: [[-0.08, -1, 0], [-0.05, -1, -0.1]] }),
+    swimC: make({ R: [[-0.15, 1, 0.15], [-0.05, 1, 0.05]], L: [[0.35, -1, -0.1], [0.1, -1, 0.2]], head: -0.7, legR: [[-0.08, -1, 0.22], [-0.05, -1, 0]], legL: [[0.08, -1, -0.2], [0.05, -1, -0.25]] }), swimD: make({ R: [[-0.35, -0.1, 1], [-0.05, -0.6, 0.8]], L: [[0.6, 0.2, -0.7], [0.3, 0.8, -0.2]], head: -0.7, legL: [[0.08, -1, 0], [0.05, -1, -0.1]], legR: [[-0.08, -1, 0], [-0.05, -1, -0.1]] }),
+    treadA: make({ lean: 0.2, L: [[0.8, -0.5, 0.5], [0.5, 0, 0.8]], R: [[-0.8, -0.5, 0.5], [-0.5, 0, 0.8]], legL: [[0.25, -0.8, 0.5], [0.1, -1, -0.5]], legR: [[-0.2, -1, -0.1], [-0.1, -1, -0.4]] }), treadB: make({ lean: 0.2, L: [[0.6, -0.6, 0.8], [-0.3, 0, 1]], R: [[-0.6, -0.6, 0.8], [0.3, 0, 1]], legL: [[0.2, -1, -0.1], [0.1, -1, -0.4]], legR: [[-0.25, -0.8, 0.5], [-0.1, -1, -0.5]] }),
+  });
   const mix = (a, b, t) => ({ root: a.root, hip: a.hip.clone().lerp(b.hip, t), rot: a.rot.map((q, i) => q.clone().slerp(b.rot[i], t)) });
   const clip = (name, keys, loop = false) => { const n = keys.at(-1)[0] + 1; out[name] = { at: rows.length, n, speed: 0, once: !loop }; for (let f = 0; f < n; f++) { let k = 1; while (keys[k] && keys[k][0] < f) k++; const [a, p] = keys[k - 1], [b, q] = keys[k] || keys[k - 1], u = b > a ? (f - a) / (b - a) : 0; rows.push(mix(P[p], P[q], u * u * (3 - 2 * u))); } };
   clip('guard', [[0, 'guard'], [11, 'guard2'], [23, 'guard']], true); clip('punchL', [[0, 'guard'], [4, 'jab'], [6, 'jab'], [12, 'guard']]); clip('punchR', [[0, 'guard'], [3, 'wind'], [7, 'cross'], [9, 'cross'], [15, 'guard']]);
-  clip('kick', [[0, 'guard'], [5, 'knee'], [9, 'kick'], [11, 'kick'], [15, 'knee'], [20, 'guard']]); clip('hurt', [[0, 'guard'], [3, 'hurt'], [7, 'hurt'], [15, 'guard']]); clip('hurt2', [[0, 'guard'], [4, 'hurt2'], [8, 'hurt2'], [17, 'guard']]);
-  clip('hands', [[0, 'hands'], [1, 'hands']], true); clip('force', [[0, 'forceA'], [7, 'forceB'], [11, 'forceA'], [20, 'forceA']], true); out.key = { crouch: P.crouch, idle: P.idle };
+  clip('kick', [[0, 'guard'], [6, 'knee'], [11, 'kick'], [13, 'kick'], [18, 'knee'], [25, 'guard']]); clip('hurt', [[0, 'guard'], [3, 'hurt'], [7, 'hurt'], [15, 'guard']]); clip('hurt2', [[0, 'guard'], [4, 'hurt2'], [8, 'hurt2'], [17, 'guard']]);
+  clip('hands', [[0, 'hands'], [1, 'hands']], true); clip('force', [[0, 'forceA'], [7, 'forceB'], [11, 'forceA'], [20, 'forceA']], true);
+  clip('hook', [[0, 'guard'], [4, 'hookA'], [8, 'hookB'], [10, 'hookB'], [18, 'guard']]); clip('gut', [[0, 'guard'], [3, 'gutA'], [7, 'gutB'], [9, 'gutB'], [17, 'guard']]); clip('upper', [[0, 'guard'], [6, 'upA'], [11, 'upB'], [14, 'upB'], [24, 'guard']]); clip('lowkick', [[0, 'guard'], [4, 'lowA'], [8, 'lowB'], [10, 'lowB'], [19, 'guard']]);
+  clip('block', [[0, 'block'], [1, 'block']], true); clip('dizzy', [[0, 'dizzyA'], [14, 'dizzyB'], [28, 'dizzyA']], true); clip('swim', [[0, 'swimA'], [9, 'swimB'], [18, 'swimC'], [27, 'swimD'], [36, 'swimA']], true); clip('tread', [[0, 'treadA'], [16, 'treadB'], [32, 'treadA']], true); out.key = { crouch: P.crouch, idle: P.idle };
 }
 
 function bakeAnimal(p) { // the files hold no movement, so the walk and idle are made here
@@ -143,4 +156,4 @@ export class Crowd {
   }
   end() { for (const m of this.models) { m.mesh.visible = m.mesh.count > 0; if (!m.mesh.count) continue; m.pose.needsUpdate = m.mesh.instanceMatrix.needsUpdate = m.mesh.instanceColor.needsUpdate = true; } }
 }
-const SLOTS = 5, O = new THREE.Object3D(), WHITE = new THREE.Color(1, 1, 1);
+const SLOTS = 8, O = new THREE.Object3D(), WHITE = new THREE.Color(1, 1, 1);

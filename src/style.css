@@ -25,7 +25,8 @@ button { font:inherit; color:#fff; border:0; touch-action:none; }
 .act { position:absolute; width:72px; height:72px; border-radius:50%; background:var(--pane); border:2px solid var(--line); font-size:13px; line-height:1.1; padding:4px; }
 #door { right:calc(var(--r) + 172px); bottom:calc(var(--b) + 26px); } #hand,#hit { right:calc(var(--r) + 152px); bottom:calc(var(--b) + 112px); }
 #hit { width:82px; height:82px; font-size:17px; border-color:#ff8f7f; } .act.on,.act:active { background:var(--sun); color:var(--ink); border-color:var(--sun); } #door.ready { background:#24915a; border-color:#fff; }
-#hit,.walking #hand,.walking #speed,.walking #car { display:none; } .walking #hit { display:block; }
+#hit,#block,#breath,.walking #hand,.walking #speed,.walking #car { display:none; } .walking #hit,.walking #block { display:block; } #bars .x,.walking #bars #breath { display:flex; }
+#block { right:calc(var(--r) + 242px); bottom:calc(var(--b) + 106px); } #st { background:#7cc4ff !important; }
 #speed { position:absolute; bottom:calc(var(--b) + 26px); left:50%; transform:translateX(-50%); display:flex; align-items:baseline; gap:6px; font-variant-numeric:tabular-nums; text-shadow:0 1px 4px #000c; }
 #speed b { font-size:38px; font-weight:800; min-width:2ch; text-align:right; } #speed em { font-style:normal; color:var(--sun); margin-left:4px; min-width:1ch; }
 #menu { position:absolute; top:calc(var(--t) + 10px); right:calc(var(--r) + 14px); width:48px; height:48px; border-radius:50%; background:var(--pane); font-size:20px; }

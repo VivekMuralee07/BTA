@@ -17,6 +17,7 @@ export class Sound {
   #tone(a, b, vol, len, type = 'sine', at = 0, pan = 0) { const c = this.ctx; if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + len); p.pan.value = pan; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.008); g.gain.setValueAtTime(vol, t + len * 0.7); g.gain.exponentialRampToValueAtTime(0.0008, t + len); o.connect(g).connect(p).connect(this.out); o.start(t); o.stop(t + len + 0.02); }
   swing() { this.#hiss(900, 0.8, 0.12, 0.13); }
   blow(hard) { this.#tone(150, 48, 0.55 * hard, 0.13); this.#hiss(1500, 0.7, 0.35 * hard, 0.07); this.#hiss(420, 0.8, 0.4 * hard, 0.1); }
+  guard(sharp) { this.#tone(sharp ? 420 : 210, 90, 0.3, 0.08); this.#hiss(sharp ? 2600 : 900, 1, 0.3, 0.07); }
   fall() { this.#tone(85, 38, 0.5, 0.18); this.#hiss(300, 0.6, 0.3, 0.2, 'lowpass'); }
   crash(dv) { const k = Math.min(1, dv / 9); this.#tone(110, 32, 0.7 * k, 0.3); this.#hiss(700, 0.4, 0.8 * k, 0.35, 'lowpass'); this.#hiss(3400, 1.2, 0.35 * k, 0.5, 'bandpass', 0.03); if (k > 0.4) for (let i = 0; i < 6; i++) this.#tone(2400 + Math.random() * 2600, 2000 + Math.random() * 2000, 0.05 * k, 0.08, 'sine', 0.08 + Math.random() * 0.4); }
   door() { this.#tone(130, 60, 0.4, 0.09); this.#hiss(900, 1, 0.25, 0.06); }

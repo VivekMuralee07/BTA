@@ -10,8 +10,10 @@ import { Minimap } from './minimap.js';
 import { Contacts } from './contact.js';
 import { Traffic } from './traffic.js';
 import { Particles } from './damage.js';
+import { MOVES } from './fight.js';
 import { loadPeople, Crowd } from './world/people.js';
-import { Walkers, OnFoot } from './walkers.js';
+import { Walkers } from './walkers.js';
+import { OnFoot } from './onfoot.js';
 import { FollowCamera } from './camera.js';
 import { createCity } from './world/city.js';
 import { loadTextures, makeMaterials } from './world/materials.js';
@@ -87,8 +89,13 @@ async function boot() {
     foot.busy = { t: 0, end: two ? 1.2 : 1.9, yaw: Math.atan2(b.x - foot.x, b.z - foot.z), then: () => { if (b.mode !== 'parked' && b.mode !== 'rest') return; if (!two) sound.alarm(); swap(b); police.crime('theft', car.x, car.z); say(`You took the ${NAME[b.kind]}`); } };
   };
   $('door').onclick = door; const aim = () => (Math.hypot(input.moveX, input.moveY) > 0.3 ? follow.yaw + Math.atan2(-input.moveX, -input.moveY) : undefined), close = () => walkers.list.filter((w) => Math.abs(w.x - foot.x) < 4 && Math.abs(w.z - foot.z) < 4);
-  const hit = () => { if (playing && foot.active && !over) foot.attack(close(), aim()); }; $('hit').addEventListener('pointerdown', hit);
-  addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'KeyE') door(); if (e.code === 'KeyF') hit(); });
+  const hit = (heavy = false) => { if (playing && foot.active && !over) foot.attack(close(), aim(), heavy === true); };
+  // Tap to punch, hold for a heavy blow. Block: hold; with the stick pushed it is a quick step aside.
+  let held = 0; const press = (e) => { try { $('hit').setPointerCapture(e.pointerId); } catch { /* made by a test */ } clearTimeout(held); held = setTimeout(() => { held = 0; hit(true); buzz(12); }, 230); }, lift = () => { if (held) { clearTimeout(held); held = 0; hit(); } };
+  $('hit').addEventListener('pointerdown', press); $('hit').addEventListener('pointerup', lift); $('hit').addEventListener('pointercancel', () => { clearTimeout(held); held = 0; });
+  const block = (on) => { if (!foot.active) return; if (on && aim() !== undefined && Math.hypot(input.moveX, input.moveY) > 0.6) foot.dodge(aim()); foot.block(on); $('block').classList.toggle('on', on); };
+  $('block').addEventListener('pointerdown', (e) => { try { $('block').setPointerCapture(e.pointerId); } catch { /* made by a test */ } block(true); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) $('block').addEventListener(t, () => block(false));
+  addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'KeyE') door(); if (e.code === 'KeyF') hit(); if (e.code === 'KeyG') hit(true); if (e.code === 'KeyQ') block(true); }); addEventListener('keyup', (e) => { if (e.code === 'KeyQ') block(false); });
 
   // --- What happens when things collide -------------------------------------------
   car.onCrash = (x, z, dv) => {
@@ -97,9 +104,10 @@ async function boot() {
   };
   const crash = fx.crash.bind(fx); fx.crash = (x, y, z, dv) => { crash(x, y, z, dv); const p = foot.active ? foot : car, d = Math.hypot(x - p.x, z - p.z); if (d > 3 && d < 60) sound.crash(dv / (1 + d / 12)); };
   foot.onSwing = () => sound.swing();
-  foot.onLand = (w, dmg, dx, dz, push, name) => { const cop = w.cop, was = w.hp; walkers.hurt(w, dmg, dx, dz, push, name, foot); sound.blow(name === 'kick' ? 1 : 0.8); follow.shake = name === 'kick' ? 0.12 : 0.06; buzz(name === 'kick' ? 45 : 25); if (was > 0 && w.hp <= 0) { sound.fall(); say(cop ? 'Officer down' : 'Knocked out'); } police.crime(cop ? 'officer' : 'fight', foot.x, foot.z); };
+  foot.onLand = (w, dmg, dx, dz, push, name) => { const cop = w.cop, was = w.hp, how = walkers.hurt(w, dmg, dx, dz, push, name, foot), big = MOVES[name].heavy; if (how === 'block') sound.guard(); else sound.blow(big ? 1 : 0.8); still = how === 'block' ? 0.02 : big || how === 'fall' ? 0.075 : 0.04; follow.shake = big ? 0.12 : 0.05; buzz(big ? 45 : 22); if (was > 0 && w.hp <= 0) { sound.fall(); say(cop ? 'Officer down' : 'Knocked out'); } police.crime(cop ? 'officer' : 'fight', foot.x, foot.z); };
   foot.onHurt = (dmg) => { sound.blow(0.9); follow.shake = 0.14; buzz(70); $('hud').animate?.([{ boxShadow: 'inset 0 0 90px #ff2a18c0' }, { boxShadow: 'inset 0 0 90px #ff2a1800' }], 380); };
-  foot.onHit = (v) => { follow.shake = 0.3; sound.blow(1); sound.fall(); buzz(120); say('You were hit by a vehicle'); };
+  foot.onHit = (v, b) => { follow.shake = 0.3; sound.blow(1); sound.fall(); buzz(120); say(b ? 'You were hit by a vehicle' : 'That was a long way down'); };
+  foot.onGuard = (sharp) => { sound.guard(sharp); follow.shake = 0.05; buzz(sharp ? 40 : 15); if (sharp) say('Well blocked. Hit back now'); }; foot.onTired = () => say('Out of breath');
   walkers.onKnock = (w, v, s) => { if (Math.hypot(w.x - car.x, w.z - car.z) < 60) sound.fall(); if (v === car && !foot.active) { say(w.animal ? 'You hit an animal' : 'You hit someone'); if (!w.animal && s > 3) police.crime('run', w.x, w.z); } };
   traffic.onSpill = (b) => { const [who, , tint] = b.rider || [1, 0, undefined]; walkers.spill(who, b, tint); };
   police.say = (t, hot) => { say(t, hot); if (hot) sound.bell(); }; police.onEscape = () => sound.bell();
@@ -130,10 +138,11 @@ async function boot() {
   $('view').addEventListener('webglcontextlost', () => location.reload());
 
   const STEP = 1 / 120, focus = new THREE.Vector3(), eye = new THREE.Vector3(), speedEl = $('speed').querySelector('b'), gearEl = $('speed').querySelector('em');
-  let last = performance.now(), acc = 0, frames = 0, since = last, hud = 0, slow = 0;
+  let last = performance.now(), acc = 0, still = 0, frames = 0, since = last, hud = 0, slow = 0;
   const solids = () => [car, ...traffic.moving, ...traffic.parkedNear(foot.x, foot.z)], text = (el, v) => { if (el.textContent !== v) el.textContent = v; }, bar = (el, v) => { const w = `${Math.max(0, Math.ceil(v))}%`; if (el.style.width !== w) { el.style.width = w; el.style.background = v > 60 ? '' : v > 30 ? 'var(--sun)' : 'var(--bad)'; } };
 
   const simulate = (dt) => {
+    if (still > 0) { still -= dt; dt *= 0.12; } // the instant a blow lands
     input.update(dt); const people = foot.active ? close() : [];
     for (acc += dt; acc >= STEP; acc -= STEP) {
       if (leaving && Math.abs(car.speed) < 0.6) getOut();
@@ -148,7 +157,7 @@ async function boot() {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; if (playing && innerWidth > innerHeight) simulate(dt);
     const a = acc / STEP; car.render(a); focus.copy(car.mesh.root.position); const smoke = [focus.x + Math.sin(car.yaw) * 1.4, focus.z + Math.cos(car.yaw) * 1.4];
     crowd.begin(dt);
-    if (foot.active) { foot.render(a); focus.set(foot.rx, 0, foot.rz); eye.set(foot.rx, foot.y, foot.rz); const foe = foot.rag ? null : walkers.list.reduce((p, w) => { const d = Math.hypot(w.x - foot.x, w.z - foot.z); return !w.rag && (w.mode === 'fight' || w.angry > 0) && d < (p?.d ?? 4) ? { d, x: w.x, z: w.z } : p; }, null); follow.walk(eye, foot.yaw, foot.v, input.lookX, dt, foot.act || foot.rag || foot.clip === 'guard', foe); }
+    if (foot.active) { foot.render(a, dt); focus.set(foot.rx, 0, foot.rz); eye.set(foot.rx, foot.y, foot.rz); const foe = foot.rag ? null : walkers.list.reduce((p, w) => { const d = Math.hypot(w.x - foot.x, w.z - foot.z); return !w.rag && (w.mode === 'fight' || w.angry > 0) && d < (p?.d ?? 4) ? { d, x: w.x, z: w.z } : p; }, null); follow.walk(eye, foot.yaw, foot.v, input.lookX, dt, foot.act || foot.rag || foot.clip === 'guard', foe); }
     else { eye.copy(focus); eye.y = car.heave; follow.update(eye, car.mesh.root.rotation.y, car.speed, input.lookX, dt); if (car.spec.two || car.kind === 'auto') { const [clip, up, back] = car.kind === 'auto' ? ['drive', 0.2, 0.3] : car.kind === 'moto' ? ['ride', 0.24, -0.18] : ['ride', 0.2, -0.24], y = car.mesh.root.rotation.y, lean = car.mesh.body.rotation.z; crowd.draw(0, clip, 0, focus.x + Math.sin(y) * back - Math.cos(y) * lean * 0.35 * -1, up + car.heave, focus.z + Math.cos(y) * back - Math.sin(y) * lean * 0.35, y, 0, 0.97, undefined, null, lean); } }
     input.lookX = 0; traffic.render(a, dt); walkers.render(focus, traffic.moving); crowd.end(); police.render();
     contacts.begin(); if (!car.fallen) contacts.put(car.mesh.root.position.x, Math.max(...car.wheelY), car.mesh.root.position.z, car.mesh.root.rotation.y, car.spec.hw * 2.7, car.spec.hl * 2.35);
@@ -161,7 +170,7 @@ async function boot() {
 
     frames++; if (now - since >= 500) { const fps = Math.round((frames * 1000) / (now - since)); text($('fps'), `${fps}`); if (playing) gfx.adapt(fps, follow.cam); text($('draws'), `${gfx.renderer.info.render.calls} draws`); frames = 0; since = now; }
     if ((hud -= dt) < 0 && playing) { // the panels are redrawn fifteen times a second
-      hud = 0.066; text(speedEl, `${Math.round(Math.abs(car.speed) * 3.6)}`); text(gearEl, car.speed < -0.3 ? 'R' : car.speed > 0.3 ? 'D' : 'N'); bar($('hp'), car.health); bar($('me'), foot.hp); $('wreck').hidden = car.health > 0 || foot.active;
+      hud = 0.066; text(speedEl, `${Math.round(Math.abs(car.speed) * 3.6)}`); text(gearEl, car.speed < -0.3 ? 'R' : car.speed > 0.3 ? 'D' : 'N'); bar($('hp'), car.health); bar($('me'), foot.hp); bar($('st'), foot.st); $('wreck').hidden = car.health > 0 || foot.active;
       const o = option(); $('door').classList.toggle('ready', foot.active ? !!o || !!foot.busy : leaving); text($('door'), !foot.active ? 'Get out' : foot.busy ? 'Breaking in' : o && !o.own ? `Take ${NAME[o.b.kind]}` : 'Get in');
       const L = police.level; $('alert').hidden = !L; if (L) { $('alert').classList.toggle('hidden', !police.seen); [...$('pips').children].forEach((i, k) => i.classList.toggle('on', k < L)); text($('alerttext'), police.arrest > 0.05 ? 'You are being arrested!' : police.seen ? 'Police can see you' : 'Hidden. Stay out of sight'); $('hold').firstElementChild.style.width = `${police.arrest * 100}%`; }
       const view = follow.yaw + (foot.active ? 0 : follow.orbit), marks = traffic.moving.filter((v) => v.kind === 'police').map((v) => [v.x, v.z, v.mode === 'hunt' ? (Math.floor(now / 250) % 2 ? '#ff3b2a' : '#3f7bff') : '#7fa8ff', v.mode === 'hunt' ? 8 : 6, v.mode === 'hunt']); for (const w of walkers.list) if (w.cop) marks.push([w.x, w.z, '#ff8a3c', 5, false]); else if (w.mode === 'fight') marks.push([w.x, w.z, '#ff5a45', 5, false]); if (foot.active) marks.push([car.x, car.z, '#5fd08a', 7, true]);

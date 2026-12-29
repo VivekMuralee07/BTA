@@ -59,6 +59,19 @@ export class CollisionWorld {
     });
   }
 
+  // Move a person from a to b in short steps, sliding along walls. The way
+  // taken can never cross a wall, however long the step or low the frame rate.
+  walk(ax, az, bx, bz, r, minHeight = 0.4) {
+    const n = Math.min(40, Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (r * 0.5)))), dx = (bx - ax) / n, dz = (bz - az) / n; let x = ax, z = az;
+    for (let i = 0; i < n; i++) {
+      let px = x + dx, pz = z + dz;
+      for (let k = 0; k < 3; k++) { let hit = false; this.circle(px, pz, r, (nx, nz, d) => { if (d < 0.002) return; hit = true; px += nx * d; pz += nz * d; }, minHeight); if (!hit) break; }
+      if ((px !== x || pz !== z) && this.clearFraction(x, z, px, pz, minHeight) < 1) break;
+      x = px; z = pz;
+    }
+    return [x, z];
+  }
+
   // Fraction (0..1) of the way from a to b before a wall taller than minHeight.
   // Thin things such as trees are ignored so the camera does not jitter.
   clearFraction(ax, az, bx, bz, minHeight) {
