@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#12202b">
+  <title>Namma Indiranagar</title>
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="look"></div>
+
+  <div id="hud" hidden>
+    <div id="steerzone"><div id="stick"><i></i></div></div>
+    <div id="stats"><b id="fps">--</b> fps <span id="draws"></span></div>
+    <div id="topright">
+      <button id="quality" type="button">High</button>
+      <button id="reset" type="button">Reset</button>
+      <button id="full" type="button" aria-label="Full screen">⛶</button>
+    </div>
+    <div id="speed"><b>0</b><span>km/h</span><em>N</em></div>
+    <div id="pedals">
+      <button id="hand" type="button">Hand<br>brake</button>
+      <button id="brake" type="button">Brake<small>Reverse</small></button>
+      <button id="gas" type="button">Go</button>
+    </div>
+    <button id="update" type="button" hidden>New version. Tap to update</button>
+  </div>
+
+  <div id="start">
+    <h1>Namma Indiranagar</h1>
+    <p id="msg">Stage 1: test block</p>
+    <button id="play" type="button">Drive</button>
+    <small id="build"></small>
+  </div>
+  <div id="rotate"><p>Turn your phone sideways to play</p></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

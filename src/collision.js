@@ -1,0 +1,75 @@
+// 2D collision world (x east, z south, metres). Walls are line segments, so
+// real building footprints of any shape plug straight in. A uniform grid keeps
+// lookups cheap however large the map is.
+const CELL = 8;
+const key = (i, j) => i * 100003 + j;
+
+export class CollisionWorld {
+  constructor() { this.grid = new Map(); this.stamp = 0; }
+
+  #insert(item, x0, z0, x1, z1) {
+    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
+      for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
+        const k = key(i, j);
+        if (!this.grid.has(k)) this.grid.set(k, []);
+        this.grid.get(k).push(item);
+      }
+  }
+
+  addSegment(ax, az, bx, bz, height = 10) {
+    this.#insert({ ax, az, bx, bz, r: 0, height, seen: 0 },
+      Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
+  }
+
+  addPolygon(pts, height = 10) {
+    pts.forEach(([x, z], i) => {
+      const [nx, nz] = pts[(i + 1) % pts.length];
+      this.addSegment(x, z, nx, nz, height);
+    });
+  }
+
+  addRect(x0, z0, x1, z1, height) {
+    this.addPolygon([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], height);
+  }
+
+  addCircle(x, z, r, height = 5) { // a zero-length segment with thickness
+    this.#insert({ ax: x, az: z, bx: x, bz: z, r, height, seen: 0 }, x - r, z - r, x + r, z + r);
+  }
+
+  #near(x0, z0, x1, z1, fn) {
+    const stamp = ++this.stamp;
+    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
+      for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
+        const cell = this.grid.get(key(i, j));
+        if (!cell) continue;
+        for (const s of cell) if (s.seen !== stamp) { s.seen = stamp; fn(s); }
+      }
+  }
+
+  // Calls hit(nx, nz, depth) for each wall the circle overlaps.
+  circle(x, z, r, hit) {
+    this.#near(x - r, z - r, x + r, z + r, (s) => {
+      const ex = s.bx - s.ax, ez = s.bz - s.az, len2 = ex * ex + ez * ez;
+      const t = len2 ? Math.min(1, Math.max(0, ((x - s.ax) * ex + (z - s.az) * ez) / len2)) : 0;
+      const dx = x - (s.ax + ex * t), dz = z - (s.az + ez * t);
+      const d = Math.hypot(dx, dz), depth = r + s.r - d;
+      if (depth > 0 && d > 1e-6) hit(dx / d, dz / d, depth);
+    });
+  }
+
+  // Fraction (0..1) of the way from a to b before a wall taller than minHeight.
+  // Thin things such as trees are ignored so the camera does not jitter.
+  clearFraction(ax, az, bx, bz, minHeight) {
+    let best = 1;
+    const dx = bx - ax, dz = bz - az;
+    this.#near(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), (s) => {
+      if (s.r || s.height < minHeight) return;
+      const ex = s.bx - s.ax, ez = s.bz - s.az, den = dx * ez - dz * ex;
+      if (Math.abs(den) < 1e-9) return;
+      const t = ((s.ax - ax) * ez - (s.az - az) * ex) / den;
+      const u = ((s.ax - ax) * dz - (s.az - az) * dx) / den;
+      if (t >= 0 && t < best && u >= 0 && u <= 1) best = t;
+    });
+    return best;
+  }
+}
