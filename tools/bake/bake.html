@@ -215,8 +215,8 @@ function blossom() {
 }
 function litter() { // left: fallen leaves, right: fallen petals
   const c = canvas(1024, 512), g = c.getContext('2d');
-  for (const [ox, n, col] of [[0, 210, () => pick(['#a8a13a', '#8d7a2c', '#6f5a28', '#7f9438', '#5c4a26', '#b9a94c'])], [512, 900, () => `hsl(${324 + R() * 16},${45 + R() * 20}%,${72 + R() * 14}%)`]]) for (let i = 0; i < n; i++) {
-    const a = R() * 6.283, d = R() ** .8 * 236, s = ox ? 3 + R() * 3 : 5 + R() * 6; g.save(); g.translate(ox + 256 + Math.cos(a) * d, 256 + Math.sin(a) * d); g.rotate(R() * 6.28); g.fillStyle = col(); g.beginPath(); g.ellipse(0, 0, s, s * .42, 0, 0, 7); g.fill(); g.restore(); }
+  for (const [ox, n, col] of [[0, 210, () => pick(['#a8a13a', '#8d7a2c', '#6f5a28', '#7f9438', '#5c4a26', '#b9a94c'])], [512, 1500, () => `hsl(${322 + R() * 18},${26 + R() * 24}%,${64 + R() * 18}%)`]]) for (let i = 0; i < n; i++) {
+    const a = R() * 6.283, d = R() ** .8 * 236, s = ox ? 1.7 + R() * 1.7 : 4 + R() * 4; g.save(); g.translate(ox + 256 + Math.cos(a) * d, 256 + Math.sin(a) * d); g.rotate(R() * 6.28); g.fillStyle = col(); g.beginPath(); g.ellipse(0, 0, s, s * (ox ? .6 : .42), 0, 0, 7); g.fill(); g.restore(); }
   return c;
 }
 await document.fonts.load('700 50px Kan', 'ಕ'); await document.fonts.load('700 50px Lat');

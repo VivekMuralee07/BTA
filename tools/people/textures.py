@@ -12,6 +12,7 @@ SRC = Path(sys.argv[1]) / 'Assets'; OUT = Path(__file__).parents[2] / 'public/pe
 CAST = {'Avatars/Adults/Male_Adult_08': (.76, None, 1024), 'Avatars/Professions/Wood_Male_01': (.85, None, 512), 'Avatars/Adults/Male_Adult_15': (.8, None, 512), 'Avatars/Adults/Male_Adult_14': (.78, None, 512),
         'Avatars/Adults/Male_Adult_07': (.76, None, 512), 'Avatars/Adults/Male_Adult_20': (.72, None, 512), 'Avatars/Adults/Female_Adult_05': (.8, (1.0, .74, .62), 512), 'Avatars/Adults/Female_Adult_02': (.76, (.98, .8, .55), 512),
         'Avatars/Adults/Female_Adult_06': (.75, (.75, .62, .95), 512), 'Avatars/Adults/Female_Adult_09': (.76, None, 512), 'Avatars/Professions/Business_Female_01': (.9, None, 512),
+        'Avatars/Professions/Police_Male_01': (.82, 'khaki', 512), 'Avatars/Professions/Police_Male_05': (.74, 'legs', 512),
         'Animals/Cow_Brown_01': (1, None, 512), 'Animals/Dog_GermanShepard_01': (1, None, 256)}
 
 def skin_mask(a, soft):
@@ -23,6 +24,11 @@ def tone(im, k, soft):
     a = np.asarray(im.convert('RGB'), np.float32) / 255; m = skin_mask(a, soft)
     return a * (1 - m) + (a ** (1 + (1 - k) * .55)) * np.array([k ** .75, k ** 1.05, k ** 1.3], np.float32) * m, m
 
+def khaki(a, every=False): # blue uniform cloth to the khaki of the Karnataka police; or dark trousers
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]; m = ((b > r + .03) & (b >= g)) if not every else (a.max(-1) < .42) & (a.max(-1) > .09)
+    m = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1)), np.float32)[..., None] / 255; l = a.mean(-1, keepdims=True)
+    return a * (1 - m) + np.clip(l * np.array([1.2, .97, .62]) * (1.05 if not every else 1.9), 0, 1) * m
+
 def pack(item):
     rel, (k, tint, H) = item; tex = SRC / rel / 'Textures'; name = rel.split('/')[-1]
     pick = lambda key: next((f for f in sorted(tex.glob('*color*.tga')) if key in f.name), None)
@@ -33,9 +39,16 @@ def pack(item):
     out = np.zeros((H, H * 2, 4), np.float32); out[..., 3] = 1; hh = round(H * .625)
     body = Image.open(pick('body')).resize((H, H), Image.LANCZOS); a, m = tone(body, k, 1.2)
     legs = np.asarray(body.convert('RGB'), np.float32) / 255
-    if tint: a = a * m + a * np.array(tint) * (1 - m)
+    if tint == 'khaki': a = khaki(a)
+    elif tint == 'legs': a = khaki(a, True)
+    elif tint: a = a * m + a * np.array(tint) * (1 - m)
+    if tint == 'khaki': # no real force's flag or badge on the sleeves
+        for x0, y0, x1, y1 in ((54, 252, 94, 284), (415, 250, 456, 290)): a[y0:y1, x0:x1] = a[y1:y1 + (y1 - y0), x0:x1][::-1]
+    if tint == 'legs': b = np.asarray(body.convert('RGB'), np.float32)[:225] / 255; q = b.mean(-1, keepdims=True); keep = (np.arange(H) > 135) & (np.arange(H) < 355); a[:225] = np.where(keep[None, :, None], a[:225], np.clip((q * 1.5 + .16) * np.array([1.2, .97, .62]), 0, 1))
     out[:, :H, :3] = a
     out[:hh, H:, :3] = tone(Image.open(pick('head')).resize((H, hh), Image.LANCZOS), k, 2)[0]
+    if tint == 'khaki': out[:hh, H:, :3] = khaki(out[:hh, H:, :3])
+    if tint == 'legs': out[190:235, H + 60:H + 125, :3] = .06
     if pick('opacity'): op = np.asarray(Image.open(pick('opacity')).convert('RGBA').resize((H, H - hh), Image.LANCZOS), np.float32) / 255; out[hh:, H:] = op; out[hh:, H:, :3] *= .55 if k < .9 else 1
     Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).save(OUT / f'{name}.webp', quality=84, method=6, exact=True); return name
 

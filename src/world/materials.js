@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { contactMaterial } from '../contact.js';
 import { STYLES, bodySkin, bodyMaterial } from './bodywork.js';
 
 const FILES = ['asphalt', 'asphalt_n', 'pavers', 'pavers_n', 'dirt', 'dirt_n', 'grass', 'bark', 'plaster', 'facade', 'facade_n', 'facade_o', 'signs', 'leaves', 'blossom', 'litter', 'mural', 'sky', 'env'];
@@ -38,7 +39,7 @@ const ground = (o, tint) => patch(std(o), [], [['#include <map_fragment>', `
   vec3 gc = mix(ga, gb, smoothstep(gk * .85, gk * 1.15, gn) * ${tint.mix});
   gc = mix(gc, vec3(dot(gc, vec3(.33))), ${tint.grey});
   gc = mix(gc, vec3(gk), ${tint.calm});
-  diffuseColor.rgb *= gc * vec3(${tint.rgb}) * clamp(.75 + .25 * gm / gk, .85, 1.15);`]]);
+  diffuseColor.rgb *= gc * vec3(${tint.rgb}) * clamp(.75 + .25 * gm / gk, .85, 1.15);`], ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * clamp(.62 + .4 * gm / gk, .6, 1.1);']]);
 
 export function makeMaterials(t) {
   const tile = (tex) => tex;
@@ -77,12 +78,21 @@ export function makeMaterials(t) {
     #ifdef USE_INSTANCING_COLOR
       if (min(color.r, min(color.g, color.b)) > .999) vColor.rgb = instanceColor.rgb;
     #endif`]], []);
-  const foliage = (map) => patch(std({ map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.75 }), [],
-    [['#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;']]);
+  m.time = { value: 0 }; m.contact = contactMaterial();
+  // Leaves sway a little and let the sun shine through them
+  const foliage = (map) => patch(std({ map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.75 }), [['#include <common>', '#include <common>\nuniform float time;'], ['#include <begin_vertex>', `#include <begin_vertex>
+  #ifdef USE_INSTANCING
+    float wp = time * 1.4 + instanceMatrix[3].x * .3 + position.x; transformed.xz += vec2(sin(wp), cos(wp * .83)) * .035 * min(2., position.y * .4);
+  #endif`]],
+    [['#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'], ['#include <emissivemap_fragment>', `#ifdef USE_FOG
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.15, 1.1, .6) * pow(max(dot(normalize(vFogDir), vec3(.556, .745, .368)), 0.), 2.) * .9;
+#endif`]], { time: m.time });
   // Bodies with drawn skins; the simpler vehicles use plain painted parts
   const skins = Object.fromEntries(Object.keys(STYLES).map((k) => [k, bodySkin(k)]));
   m.vehicle = { auto: m.painted, bike: m.painted, moto: m.painted, ...Object.fromEntries(Object.entries(skins).map(([k, s]) => [k, bodyMaterial(s, false)])) };
-  m.playerCar = bodyMaterial(bodySkin('car', 'KA 03 NAMMA'), true);
+  // A material of its own for a vehicle the player drives, so its lamps work by themselves
+  const mine = bodySkin('car', 'KA 03 NAMMA');
+  m.drivable = (kind, own) => (skins[kind] ? bodyMaterial(own ? mine : skins[kind], true) : m.painted);
   m.scar = std({ map: scarTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 0.95 });
   m.leaves = foliage(t.leaves); m.blossom = foliage(t.blossom);
   return m;

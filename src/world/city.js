@@ -1,3 +1,4 @@
+import { contactGeometry } from '../contact.js';
 import * as THREE from 'three';
 import { CollisionWorld } from '../collision.js';
 import { rng, treeModel, bushModel, poleModel, barricade, VEHICLES, FAR, PAINTS, SPEC, PROPS, propModel } from './models.js';
@@ -66,7 +67,7 @@ export async function createCity(data, mats, onProgress) {
   const o = new THREE.Object3D(), tint = new THREE.Color();
   const names = nameBoards(data);
 
-  const vehiclesFar = Object.fromEntries(Object.entries(FAR).map(([k, make]) => [k, make()]));
+  const shade = contactGeometry(), vehiclesFar = Object.fromEntries(Object.entries(FAR).map(([k, make]) => [k, make()]));
   const instanced = (geo, mat, list, place, cast = true) => {
     if (!list.length) return null;
     const m = new THREE.InstancedMesh(geo, mat, list.length);
@@ -190,6 +191,7 @@ export async function createCity(data, mats, onProgress) {
       const m = instanced(vehicles[kind], mats.vehicle[kind], list, ([x, z, yaw, , c]) => { at(x, z, 0); o.rotation.y = yaw; if (SPEC[kind].two) o.rotation.z = 0.12; return tint.set(cols[c % cols.length]); });
       if (m) { // the far version shares places and colours, so hiding one hides both
         const q = new THREE.InstancedMesh(vehiclesFar[kind], m.material, 1); q.instanceMatrix = m.instanceMatrix; q.instanceColor = m.instanceColor; q.count = m.count; q.boundingSphere = m.boundingSphere; q.castShadow = q.receiveShadow = true; q.matrixAutoUpdate = false; q.visible = false; add(m); add(q); swaps.push([m, q]);
+        add(instanced(shade, mats.contact, list, ([x, z, yaw]) => { at(x, z, 0.02); o.rotation.y = yaw; o.scale.set(SPEC[kind].hw * 2.7, 1, SPEC[kind].hl * 2.35); }, false));
       }
       list.forEach(([x, z, yaw, , c], index) => parked.push({ kind, x: x / 100, z: z / 100, yaw, color: cols[c % cols.length], mesh: m, index }));
     }
@@ -252,6 +254,8 @@ export async function createCity(data, mats, onProgress) {
         cell.visible = d < far; detail.visible = d < near; for (const [m, q] of swaps) { m.visible = d < 35; q.visible = !m.visible; }
       }
     },
+    // For feet: also the top of the divider
+    footAt(x, z) { const t = tiles.get(key(Math.floor(x / T), Math.floor(z / T))); return t && t.median.some((r) => inside(r[0], x, z)) ? 0.36 : this.heightAt(x, z); },
     heightAt(x, z) {
       const t = tiles.get(key(Math.floor(x / T), Math.floor(z / T))); if (!t) return KERB;
       if (!t.asphalt.some((r) => inside(r[0], x, z) && !r.slice(1).some((h) => inside(h, x, z)))) return KERB;

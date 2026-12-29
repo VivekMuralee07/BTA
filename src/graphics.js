@@ -1,16 +1,26 @@
 import * as THREE from 'three';
 
 const PRESETS = {
-  low: { ratio: 1, shadows: false, far: 220, near: 70, traffic: 50, people: 24 },
-  high: { ratio: 2, shadows: true, far: 380, near: 130, traffic: 90, people: 46 },
+  low: { ratio: 1, shadows: false, far: 220, near: 70, traffic: 72, people: 26 },
+  high: { ratio: 2, shadows: true, far: 380, near: 130, traffic: 130, people: 50 },
 };
 const HAZE = 0xa9b3c2, SHADOW_SPAN = 62, SHADOW_MAP = 2048;
 const SUN = new THREE.Vector3(0.556, 0.745, 0.368).normalize() // where the sun sits in sky.webp;
 
+const SUNLIT = `vec3(${SUN.toArray().map((v) => v.toFixed(4)).join()})`;
+
+// Haze that glows towards the sun, on everything, and film-like colour
+const chunk = THREE.ShaderChunk;
+chunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying float vFogDepth; varying vec3 vFogDir;\n#endif';
+chunk.fog_vertex = '#ifdef USE_FOG\nvFogDepth=-mvPosition.z; vFogDir=transpose(mat3(viewMatrix))*mvPosition.xyz;\n#endif';
+chunk.fog_pars_fragment = '#ifdef USE_FOG\nuniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogDir; uniform float fogNear,fogFar;\n#endif';
+chunk.fog_fragment = `#ifdef USE_FOG\nfloat fogFactor=smoothstep(fogNear,fogFar,vFogDepth); fogFactor=max(fogFactor,.2*(1.-exp(-vFogDepth*.007))); float fogSun=pow(max(dot(normalize(vFogDir),${SUNLIT}),0.),5.);\ngl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fogColor,vec3(1.,.86,.66),fogSun*.6),fogFactor);\n#endif`;
+chunk.tonemapping_pars_fragment = chunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\( vec3 color \) \{ return color; \}/, 'vec3 CustomToneMapping( vec3 color ) { vec3 c = AgXToneMapping( color * 1.45 ); float l = dot( c, vec3( .2126, .7152, .0722 ) ); c = mix( vec3( l ), c, 1.26 ); c = pow( max( c, 0. ), vec3( 1.2 ) ) * 1.16; return c * vec3( 1.02, 1., .975 ); }');
+
 export class Graphics {
   constructor(canvas, textures) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
@@ -32,7 +42,7 @@ export class Graphics {
       vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); }',
       fragmentShader: `uniform sampler2D sky; uniform vec3 haze; varying vec3 d;
         void main(){ vec3 n=normalize(d); vec2 uv=vec2(atan(n.z,n.x)/6.2831853+.5, asin(clamp(n.y,0.,1.))/1.5707963);
-          gl_FragColor=vec4(mix(haze, texture2D(sky,uv).rgb*1.12, smoothstep(.015,.16,n.y)),1.);
+          float g=pow(max(dot(n,${SUNLIT}),0.),5.); gl_FragColor=vec4(mix(mix(haze,vec3(1.,.86,.66),g*.6), texture2D(sky,uv).rgb*1.12+vec3(.3,.22,.1)*pow(g,3.), smoothstep(.015,.16,n.y)),1.);
           #include <colorspace_fragment>
         }`,
     }));

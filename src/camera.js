@@ -12,14 +12,16 @@ export class FollowCamera {
   // Slide over, instead of jumping, when the player leaves or enters the car
   glide(from, to) { this.shift.subVectors(from, to); this.yaw += this.orbit; this.orbit = 0; this.idle = 0; }
 
-  walk(target, yaw, speed, lookX, dt) {
+  walk(target, yaw, speed, lookX, dt, steady = false, foe = null) {
     if (this.snap) { this.yaw = yaw; this.y = target.y; this.dist = 3; this.snap = false; }
     if (lookX) { this.yaw = wrap(this.yaw - lookX * 0.006); this.idle = 0; } else this.idle += dt;
-    const d = wrap(yaw - this.yaw); if (this.idle > 0.9 && speed > 0.4 && Math.abs(d) < 2.2) this.yaw += d * damp(speed > 3 ? 1.6 : 0.9, dt);
+    const d = wrap(yaw - this.yaw); if (!steady && this.idle > 0.9 && speed > 0.4 && Math.abs(d) < 2.2) this.yaw += d * damp(speed > 3 ? 1.6 : 0.9, dt);
     this.y += (target.y - this.y) * damp(9, dt); this.shift.multiplyScalar(1 - damp(6, dt)); const x = target.x + this.shift.x, z = target.z + this.shift.z, fast = Math.min(1, speed / 5.5);
-    const dx = -Math.sin(this.yaw), dz = -Math.cos(this.yaw), want = 2.9 + fast * 0.7, free = this.world.collision.clearFraction(x, z, x + dx * (want + 0.5), z + dz * (want + 0.5), 1.7), room = Math.max(0.7, free * (want + 0.5) - 0.5);
+    this.side = (this.side || 0) + ((foe ? 1.05 : 0.42) - (this.side || 0)) * damp(3, dt); if (foe) { const to = Math.atan2(foe.x - target.x, foe.z - target.z); this.yaw += wrap(to + 0.55 * Math.sign(wrap(this.yaw - to) || 1) - this.yaw) * (this.idle > 0.6 ? damp(2.2, dt) : 0); }
+    const dx = -Math.sin(this.yaw), dz = -Math.cos(this.yaw), want = (foe ? 3.5 : 2.9) + fast * 0.7, free = this.world.collision.clearFraction(x, z, x + dx * (want + 0.5), z + dz * (want + 0.5), 1.7), room = Math.max(0.7, free * (want + 0.5) - 0.5);
     this.dist = Math.min(room, this.dist + (want - this.dist) * damp(4, dt));
-    this.cam.position.set(x + dx * this.dist, this.y + 1.95, z + dz * this.dist); this.cam.lookAt(x - dx * 3, this.y + 1.25, z - dz * 3); this.#finish(58 + fast * 8, dt);
+    const k = Math.min(1, this.dist / 2.4) * this.side, sx = dz * k, sz = -dx * k, ok = this.world.collision.clearFraction(x, z, x + dx * this.dist + sx * 1.5, z + dz * this.dist + sz * 1.5, 1.7) > 0.98 ? 1 : 0; this.over = (this.over ?? 1) + (ok - (this.over ?? 1)) * damp(6, dt); // over one shoulder
+    this.cam.position.set(x + dx * this.dist + sx * this.over, this.y + 1.95, z + dz * this.dist + sz * this.over); this.cam.lookAt(x - dx * 3 + sx * this.over, this.y + 1.2, z - dz * 3 + sz * this.over); this.#finish(58 + fast * 8, dt);
   }
 
   #finish(fov, dt) {

@@ -12,6 +12,7 @@ export class Dents {
   }
   // (x, y, z): hit point, (dx, dz): direction of the push, both in the vehicle's own frame
   hit(x, y, z, dx, dz, depth, radius) {
+    (this.log ??= []).push([x, y, z, dx, dz, depth, radius]);
     for (const { g, p0, c0 } of this.parts) {
       const p = g.attributes.position.array, n = g.attributes.normal.array, c = g.attributes.color?.array; let any = false;
       const reach = radius + MAX;
@@ -37,6 +38,7 @@ export class Dents {
     }
   }
   repair() {
+    this.log = [];
     for (const { g, p0, n0, c0 } of this.parts) {
       g.attributes.position.array.set(p0); g.attributes.normal.array.set(n0); if (c0) { g.attributes.color.array.set(c0); g.attributes.color.needsUpdate = true; }
       g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;

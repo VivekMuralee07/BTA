@@ -40,15 +40,15 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const CAR = { base: 2.45, track: 1.5, wheel: 0.3 };
 
 // Size in metres (half width, half length) and weight in kilograms, fuel and people included.
-export const SPEC = Object.fromEntries(Object.entries({ car: [0.86, 1.94, 980], sedan: [0.86, 2.1, 1150], suv: [0.9, 2.0, 1400], auto: [0.66, 1.36, 450], bike: [0.32, 0.88, 190], moto: [0.32, 1.0, 220], bus: [1.24, 5.0, 9500] }).map(([k, [hw, hl, m]]) => {
+export const SPEC = Object.fromEntries(Object.entries({ car: [0.86, 1.94, 980], sedan: [0.86, 2.1, 1150], suv: [0.9, 2.0, 1400], auto: [0.66, 1.36, 450], bike: [0.32, 0.88, 190], moto: [0.32, 1.0, 220], police: [0.9, 2.0, 1500], bus: [1.24, 5.0, 9500] }).map(([k, [hw, hl, m]]) => {
   const n = Math.max(2, Math.ceil((hl - hw) * 2 / (hw * 1.1)) + 1), offs = Array.from({ length: n }, (_, i) => (hl - hw) * (1 - (2 * i) / (n - 1)));
   return [k, { kind: k, two: k === 'bike' || k === 'moto', hw, hl, m, offs, reach: hl + 0.1, spin: m * (4 * hw * hw + 4 * hl * hl) / 12 }];
 }));
-export const PAINTS = { car: ['#f1f1ee', '#f1f1ee', '#d5d7d8', '#8f9599', '#2b2f34', '#a3191c', '#1d3f6e', '#eceae4'], sedan: ['#f1f1ee', '#eceae4', '#c9cccd', '#3a3f44', '#5a1a1f', '#f1f1ee', '#7c8a94', '#20344f'], suv: ['#c01d1f', '#f1f1ee', '#e9e7e1', '#33383c', '#4b5a4a', '#f1f1ee', '#8f9599', '#b5532a'], auto: ['#ffffff'], bike: ['#25282c', '#a01a1e', '#1f4a80', '#8c8f92', '#25282c', '#c9a227', '#3a3d40', '#e8e8e4'], moto: ['#17181b', '#17181b', '#7a1216', '#17181b', '#1b3f78', '#2c2f33', '#17181b', '#8f1a1c'], bus: ['#2465a8', '#2465a8', '#2f7f56', '#2465a8', '#b3352b'] };
-export const VEHICLES = { car: () => bodyGeometry('car'), sedan: () => bodyGeometry('sedan'), suv: () => bodyGeometry('suv'), auto: () => autoRickshaw(), bike: () => scooter(), moto: () => motorbike(), bus: () => bodyGeometry('bus') };
+export const PAINTS = { police: ['#f4f4f2'], car: ['#f1f1ee', '#f1f1ee', '#d5d7d8', '#8f9599', '#2b2f34', '#a3191c', '#1d3f6e', '#eceae4'], sedan: ['#f1f1ee', '#eceae4', '#c9cccd', '#3a3f44', '#5a1a1f', '#f1f1ee', '#7c8a94', '#20344f'], suv: ['#c01d1f', '#f1f1ee', '#e9e7e1', '#33383c', '#4b5a4a', '#f1f1ee', '#8f9599', '#b5532a'], auto: ['#ffffff'], bike: ['#25282c', '#a01a1e', '#1f4a80', '#8c8f92', '#25282c', '#c9a227', '#3a3d40', '#e8e8e4'], moto: ['#17181b', '#17181b', '#7a1216', '#17181b', '#1b3f78', '#2c2f33', '#17181b', '#8f1a1c'], bus: ['#2465a8', '#2465a8', '#2f7f56', '#2465a8', '#b3352b'] };
+export const VEHICLES = { car: () => bodyGeometry('car'), sedan: () => bodyGeometry('sedan'), suv: () => bodyGeometry('suv'), auto: () => autoRickshaw(), bike: () => scooter(), moto: () => motorbike(), police: () => bodyGeometry('police'), bus: () => bodyGeometry('bus') };
 // The same shapes for the distance: fewer triangles, small fittings left out
 const plain = (make) => () => { lean = true; try { return make(); } finally { lean = false; } };
-export const FAR = { car: () => bodyGeometry('car', 0), sedan: () => bodyGeometry('sedan', 0), suv: () => bodyGeometry('suv', 0), auto: plain(() => autoRickshaw()), bike: plain(() => scooter()), moto: plain(() => motorbike()), bus: () => bodyGeometry('bus', 0) };
+export const FAR = { car: () => bodyGeometry('car', 0), sedan: () => bodyGeometry('sedan', 0), suv: () => bodyGeometry('suv', 0), auto: plain(() => autoRickshaw()), bike: plain(() => scooter()), moto: plain(() => motorbike()), police: () => bodyGeometry('police', 0), bus: () => bodyGeometry('bus', 0) };
 
 export const autoRickshaw = coarse(() => {
   const G = '#1d6b3c', Y = '#e3b31c', K = '#17181a';

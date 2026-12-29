@@ -23,6 +23,8 @@ export const STYLES = {
     top: [[-5, 2.78], [-4.93, 2.93], [-4.7, 3.03], [-4, 3.07], [4, 3.07], [4.7, 3.03], [4.93, 2.93], [5, 2.78]] },
 };
 
+STYLES.police = { ...STYLES.suv, police: true };
+
 // Where each picture sits on the sheet, in pixels of a 1024 sheet
 const SHEET = 1024, SIDE = [0, 0, 1024, 400], TOP = [0, 400, 1024, 224], FRONT = [0, 624, 400, 400], BACK = [400, 624, 400, 400], WHEEL = [800, 624, 224, 224], BLACK = [900, 950];
 
@@ -61,7 +63,8 @@ export function bodyGeometry(kind, level = 1) {
   else {
     const paintUv = sheet([SIDE[0] + 512, SIDE[1] + SIDE[3] - 4 - (0.72 / s.H) * (SIDE[3] - 8)]), mz = s.glass.front[1] - 0.22, my = lerp(s.belt[0], s.belt[1], 0.75) + 0.1;
     for (const x of [-1, 1]) { extra(new THREE.SphereGeometry(0.1, fine ? 12 : low ? 4 : 7, fine ? 8 : low ? 3 : 5).scale(1, 0.72, 0.62).translate(x * (W + 0.06), my, mz), () => paintUv); extra(new THREE.BoxGeometry(0.13, 0.03, 0.05).translate(x * (W - 0.03), my - 0.04, mz)); }
-    if (s.clad) for (const x of [-1, 1]) extra(new THREE.BoxGeometry(0.035, 0.035, 1.7).translate(x * 0.6, 1.69, -0.6));
+    if (s.police) extra(new THREE.BoxGeometry(1.25, 0.07, 0.3).translate(0, 1.73, 0.0));
+    else if (s.clad) for (const x of [-1, 1]) extra(new THREE.BoxGeometry(0.035, 0.035, 1.7).translate(x * 0.6, 1.69, -0.6));
   }
   const wheels = []; if (!fine) for (const z of s.axle) for (const x of [-1, 1]) wheels.push([x, z]);
   const tw = s.bus ? 0.27 : 0.2; for (const [x, z] of wheels) extra(new THREE.CylinderGeometry(s.r, s.r, tw, low ? 8 : s.bus ? 14 : 16).rotateZ(Math.PI / 2).translate(x * (W - tw / 2 + 0.012), s.r, z), (px, py, pz, nx) => (Math.abs(nx) > 0.9 ? wheelUv((pz - z) / s.r, (py - s.r) / s.r) : sheet([WHEEL[0] + 112, WHEEL[1] + 4])), [s.r, z, 1]);
@@ -129,6 +132,10 @@ export function bodySkin(kind, plate = 'KA 03 MN 4127') {
       S.seam([[-hl + 0.2, 0.7], [0, 0.735], [hl - 0.4, 0.71]], 0.012, 'rgba(0,0,0,.16)'); S.seam([[-hl + 0.2, 0.715], [0, 0.75], [hl - 0.4, 0.725]], 0.01, 'rgba(255,255,255,.7)');
       S.seam([[hl - 0.42, 0.68], [hl - 0.38, 0.45], [hl - 0.36, 0.3]]); S.seam([[-hl + 0.36, 0.72], [-hl + 0.34, 0.3]]); S.fill(S.soft(S.rect(-hl + 0.44, 0.74, -hl + 0.6, 0.88), 0.03), 'rgba(0,0,0,.08)');
       if (s.clad) { S.fill(S.path(S.rect(-hl, 0, hl, 0.4)), '#1d1f21', MATTE); S.fill(S.path(S.rect(-0.75, 0.33, 0.75, 0.355)), '#8b8f92', CHROME); }
+      if (s.police) { // patrol colours: blue band, thin red line, plain lettering
+        S.fill(S.path(S.rect(-hl, 0.62, hl, 0.86)), '#17479e', MATTE); S.fill(S.path(S.rect(-hl, 0.58, hl, 0.61)), '#c8201c', MATTE);
+        C.fillStyle = '#ffffff'; C.textAlign = 'center'; C.textBaseline = 'middle'; C.font = `800 ${0.2 * S.k}px sans-serif`; C.fillText('POLICE', S.X(-0.02), S.Y(0.735));
+      }
       for (const z of s.axle) { const p = new Path2D(); p.arc(S.X(z), S.Y(s.r), (s.r + (s.clad ? 0.13 : 0.075)) * S.k, 0, 7); S.fill(p, s.clad ? '#1b1d1f' : 'rgba(0,0,0,.28)', s.clad ? MATTE : null); const q = new Path2D(); q.arc(S.X(z), S.Y(s.r), (s.r + 0.055) * S.k, 0, 7); S.fill(q, '#070808', MATTE); }
       // Lamps wrap round the corners
       const [ny0, ny1] = s.clad ? [0.74, 0.93] : [0.58, 0.76]; S.fill(S.soft([[hl, ny0], [hl, ny1], [hl - 0.42, ny1 + 0.07], [hl - 0.3, ny0 + 0.03]], 0.03), '#d9e0e3', HEAD); S.fill(S.soft([[hl - 0.12, ny0 + 0.03], [hl - 0.12, ny1 - 0.02], [hl - 0.33, ny1 + 0.03], [hl - 0.26, ny0 + 0.06]], 0.02), '#e8953a', HEAD);
@@ -142,7 +149,8 @@ export function bodySkin(kind, plate = 'KA 03 MN 4127') {
       glass(z0, z1, r, w); T.seam([[z1 - 0.02, 0.1], [z1 - 0.1, 0.62]], 0.018, '#050606'); T.seam([[z1 - 0.02, -0.45], [z1 - 0.1, 0.05]], 0.018, '#050606'); C.fillStyle = 'rgba(60,64,66,.6)'; C.fillRect(T.X(z0 + 0.12), T.Y(-0.1), 0.05 * T.k, 0.2 / W * 108);
       if (s.glass.rear) { glass(s.glass.rear[1], s.glass.rear[0], r, W * 0.76); for (let i = 1; i < 6; i++) { const z = lerp(...s.glass.rear, i / 6); T.seam([[z, -r], [z, r]], 0.004, 'rgba(150,120,80,.4)'); } T.seam([[s.glass.rear[0] - 0.09, -W * 0.8], [s.glass.rear[0] - 0.09, W * 0.8]]); }
       for (const x of [-0.52, 0.52]) T.seam([[z0 - 0.08, x * 0.95], [-1.3, x]], 0.014, 'rgba(0,0,0,.35)'); T.fill(T.path(T.rect(-1.34, -0.02, -1.24, 0.02)), '#17191b', MATTE);
-      if (s.clad) { T.fill(T.path([[z0 - 0.05, -r], [-1.72, -r], [-1.72, r], [z0 - 0.05, r]]), '#17191b', CHROME); }
+      if (s.clad) { T.fill(T.path([[z0 - 0.05, -r], [-1.72, -r], [-1.72, r], [z0 - 0.05, r]]), s.police ? '#eceeee' : '#17191b', CHROME); }
+      if (s.police) { C.save(); C.translate(T.X((z1 + hl) / 2), T.Y(0)); C.rotate(Math.PI / 2); C.fillStyle = '#17479e'; C.textAlign = 'center'; C.textBaseline = 'middle'; C.font = '800 44px sans-serif'; C.scale(0.62, 1); C.fillText('ಪೊಲೀಸ್', 0, 0); C.restore(); }
     });
     F.clip(() => {
       const tall = s.clad, y0 = tall ? 0.74 : 0.58, y1 = tall ? 0.93 : 0.755; C.fillStyle = F.grad(0.95, 0.2, [[0, '#fff'], [0.5, '#e8e8e8'], [1, '#a0a0a0']]); C.fillRect(...FRONT);
@@ -162,6 +170,7 @@ export function bodySkin(kind, plate = 'KA 03 MN 4127') {
       B.fill(B.path([[-W, 0], [W, 0], [W, s.clad ? 0.46 : 0.32], [-W, s.clad ? 0.46 : 0.32]]), '#191b1d', MATTE); B.seam([[-W, 0.55], [W, 0.55]]); B.seam([[-0.62, 0.55], [-0.6, t1 + 0.05]]); B.seam([[0.62, 0.55], [0.6, t1 + 0.05]]);
       for (const x of [-1, 1]) { const l = B.soft([[x * 0.47, t0 + 0.03], [x * 0.5, t1 - 0.01], [x * W, t1], [x * W, t0]], 0.03); B.fill(l, '#8f1010', BRAKE); C.save(); C.clip(l); C.fillStyle = '#d9281c'; C.fillRect(B.X(x * 0.66) - 24, B.Y(t1), 48, 0.6 * (t1 - t0) * B.k); C.fillStyle = '#f1e6e0'; C.fillRect(B.X(x * 0.6) - 12, B.Y(t0 + 0.07), 24, 0.05 * B.k); C.fillStyle = '#e8953a'; C.fillRect(B.X(x * 0.77) - 11, B.Y(t0 + 0.07), 22, 0.05 * B.k); C.restore(); B.fill(B.path(B.rect(x * 0.68 - 0.07, 0.4, x * 0.68 + 0.07, 0.425)), '#a51a14', CHROME); }
       B.fill(B.soft(B.rect(-0.34, 0.72, 0.34, 0.745), 0.01), '#d5d9db', CHROME); plateAt(B, 0.64);
+      if (s.police) { C.fillStyle = '#17479e'; C.textAlign = 'center'; C.font = `800 ${0.13 * B.k}px sans-serif`; C.fillText('POLICE', B.X(0), B.Y(0.86)); }
     });
     function tailY() { return s.clad ? [0.78, 1.04] : s.glass.rear ? [0.68, 0.88] : [0.7, 0.98]; }
   }

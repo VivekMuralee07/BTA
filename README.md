@@ -1,6 +1,6 @@
 # Namma Indiranagar
 
-A 3D open-world driving game for mobile browsers, set in Indiranagar, Bengaluru.
+A 3D open-world game for mobile browsers, set in Indiranagar, Bengaluru.
 Built with Three.js and Vite, installable as a PWA.
 
 `npm install && npm run dev` to run; `npm run build` writes the static site to `dist/`.
@@ -10,14 +10,20 @@ Units are metres: x points east, z points south, y up.
 | File | Job |
 |---|---|
 | `src/main.js` | Start-up, game loop, buttons |
-| `src/vehicle.js` | Car handling and model |
+| `src/vehicle.js` | Handling of every vehicle the player can drive |
 | `src/traffic.js` | Moving and parked vehicles, crashes between vehicles |
 | `src/signals.js` | Traffic signals and their timing |
 | `src/walkers.js` | People and animals on the footpaths, riders, the player on foot |
+| `src/fight.js` | Punches and kicks: timing, reach, strength |
+| `src/ragdoll.js` | Bodies that fall by physics and get up again |
+| `src/police.js` | Crime reports, patrol cars, officers, arrests |
+| `src/audio.js` | All sound, made in code |
+| `src/minimap.js` | The round map |
+| `src/contact.js` | Soft shadows where things meet the ground |
 | `src/damage.js` | Dents, scraped paint, sparks and smoke |
 | `src/collision.js` | Walls and obstacles |
 | `src/camera.js` | Follow camera |
-| `src/input.js` | Touch and keyboard controls |
+| `src/input.js` | Two joysticks, with a keyboard fallback (WASD, Space, E, F) |
 | `src/graphics.js` | Renderer, sun, sky, Low/High settings |
 | `src/world/city.js` | Builds the streets from the map file |
 | `src/world/materials.js`, `models.js` | Surfaces; vehicles, trees, poles |

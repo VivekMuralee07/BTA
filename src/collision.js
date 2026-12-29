@@ -47,8 +47,10 @@ export class CollisionWorld {
   }
 
   // Calls hit(nx, nz, depth) for each wall the circle overlaps.
-  circle(x, z, r, hit) {
+  // Things lower than minHeight are left out: people can step over a divider.
+  circle(x, z, r, hit, minHeight = 0) {
     this.#near(x - r, z - r, x + r, z + r, (s) => {
+      if (s.height < minHeight) return;
       const ex = s.bx - s.ax, ez = s.bz - s.az, len2 = ex * ex + ez * ez;
       const t = len2 ? Math.min(1, Math.max(0, ((x - s.ax) * ex + (z - s.az) * ez) / len2)) : 0;
       const dx = x - (s.ax + ex * t), dz = z - (s.az + ez * t);

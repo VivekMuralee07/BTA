@@ -1,84 +1,46 @@
-// Touch controls with a keyboard fallback. Every control tracks its own
-// pointer id, so steering and pedals work together.
-const $ = (id) => document.getElementById(id);
+// Two joysticks, like a game pad, with a keyboard fallback. In a vehicle the
+// left one steers and the right one is Go (up) and Brake (down). On foot the
+// left one walks, runs when pushed all the way, and the right one looks around.
+const $ = (id) => document.getElementById(id), R = 52;
+
+class Stick {
+  constructor(zone, base, opts = {}) {
+    this.x = this.y = 0; this.id = null; this.base = base; this.knob = base.querySelector('i'); let cx = 0, cy = 0; this.free = opts.free ?? (() => [1, 1]);
+    const move = (e) => { const [ax, ay] = this.free(); let dx = (e.clientX - cx) * ax, dy = (e.clientY - cy) * ay; const l = Math.hypot(dx, dy); if (l > R) { dx *= R / l; dy *= R / l; } this.knob.style.transform = `translate(${dx}px,${dy}px)`; this.x = dx / R; this.y = dy / R; base.classList.toggle('full', l > R * 0.93); };
+    zone.addEventListener('pointerdown', (e) => {
+      if (this.id !== null) return; this.id = e.pointerId; try { zone.setPointerCapture(e.pointerId); } catch { /* made by a test */ }
+      const z = zone.getBoundingClientRect(), H = 68; cx = Math.min(z.right - 72, Math.max(z.left + 72, e.clientX)); cy = Math.min(z.bottom - 72, Math.max(z.top + 60, e.clientY)); // the stick comes to the thumb
+      base.style.left = `${cx - z.left - H}px`; base.style.top = `${cy - z.top - H}px`; base.style.right = base.style.bottom = 'auto'; base.classList.add('on'); move(e);
+    });
+    zone.addEventListener('pointermove', (e) => { if (e.pointerId === this.id) move(e); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(t, (e) => { if (e.pointerId === this.id) this.end(); });
+  }
+  end() { this.id = null; this.x = this.y = 0; this.knob.style.transform = ''; this.base.removeAttribute('style'); this.base.classList.remove('on', 'full'); }
+}
 
 export class Input {
   constructor() {
-    this.steer = 0; this.gas = 0; this.brake = 0; this.hand = 0;
-    this.lookX = 0; // pixels dragged since last read
-    this.keys = new Set();
-    this.touchSteer = 0; this.touchY = 0; this.moveX = 0; this.moveY = 0; this.walking = false;
-    this.held = { gas: false, brake: false, hand: false };
-    this.#stick(); this.#pedals(); this.#look();
-
-    addEventListener('keydown', (e) => this.keys.add(e.code));
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => this.release());
-    addEventListener('contextmenu', (e) => e.preventDefault());
+    Object.assign(this, { steer: 0, gas: 0, brake: 0, hand: 0, lookX: 0, moveX: 0, moveY: 0, run: 0, walking: false, held: { hand: false } }); this.keys = new Set();
+    this.left = new Stick($('leftzone'), $('left'), { free: () => (this.walking ? [1, 1] : [1, 0]) }); this.right = new Stick($('rightzone'), $('right'), { free: () => (this.walking ? [1, 1] : [0, 1]) });
+    const h = $('hand'), set = (on) => { this.held.hand = on; h.classList.toggle('on', on); }; h.addEventListener('pointerdown', (e) => { try { h.setPointerCapture(e.pointerId); } catch { /* made by a test */ } set(true); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) h.addEventListener(t, () => set(false)); this.letGo = () => set(false);
+    this.#look();
+    addEventListener('keydown', (e) => this.keys.add(e.code)); addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => this.release()); addEventListener('contextmenu', (e) => e.preventDefault());
   }
+  release() { this.keys.clear(); this.left.end(); this.right.end(); this.letGo(); }
 
-  release() {
-    this.keys.clear();
-    for (const id in this.held) { this.held[id] = false; $(id).classList.remove('on'); }
-    this.endStick();
-  }
-
-  #stick() {
-    const zone = $('steerzone'), base = $('stick'), knob = base.firstElementChild;
-    const R = 50;
-    let id = null, cx = 0, cy = 0;
-    const move = (e) => {
-      const dx = Math.max(-R, Math.min(R, e.clientX - cx));
-      let dy = this.walking ? e.clientY - cy : 0; const l = Math.hypot(dx, dy); if (l > R) dy *= R / l;
-      knob.style.transform = `translate(${l > R && this.walking ? dx * R / l : dx}px,${dy}px)`; this.touchY = dy / R; this.touchX = dx / R / Math.max(1, l / R);
-      const v = dx / R, a = Math.max(0, Math.abs(v) - 0.06) / 0.94;
-      this.touchSteer = Math.sign(v) * a ** 1.4; // gentle near the centre
-    };
-    zone.addEventListener('pointerdown', (e) => {
-      if (id !== null) return;
-      id = e.pointerId; zone.setPointerCapture(id);
-      // The stick jumps to the thumb, so there is no exact spot to find.
-      const z = zone.getBoundingClientRect();
-      cx = Math.max(74, e.clientX); cy = e.clientY;
-      base.style.left = `${cx - 66}px`;
-      base.style.bottom = `${Math.max(6, z.bottom - e.clientY - 66)}px`;
-      move(e);
-    });
-    zone.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
-    this.endStick = () => {
-      id = null; this.touchSteer = this.touchX = this.touchY = 0;
-      knob.style.transform = ''; base.style.left = ''; base.style.bottom = '';
-    };
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
-      zone.addEventListener(t, (e) => { if (e.pointerId === id) this.endStick(); });
-  }
-
-  #pedals() {
-    for (const name of Object.keys(this.held)) {
-      const el = $(name);
-      const set = (on) => { this.held[name] = on; el.classList.toggle('on', on); };
-      el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); set(true); });
-      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, () => set(false));
-    }
-  }
-
-  #look() {
-    const el = $('look');
-    let id = null, last = 0;
+  #look() { // dragging anywhere else on the screen also looks around
+    const el = $('look'); let id = null, last = 0;
     el.addEventListener('pointerdown', (e) => { if (id === null) { id = e.pointerId; last = e.clientX; el.setPointerCapture(id); } });
     el.addEventListener('pointermove', (e) => { if (e.pointerId === id) { this.lookX += e.clientX - last; last = e.clientX; } });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
-      el.addEventListener(t, (e) => { if (e.pointerId === id) id = null; });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, (e) => { if (e.pointerId === id) id = null; });
   }
 
-  update() {
-    const k = (...c) => (c.some((x) => this.keys.has(x)) ? 1 : 0);
-    const keySteer = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA');
-    this.steer = keySteer || this.touchSteer;
-    this.gas = +this.held.gas || k('ArrowUp', 'KeyW');
-    this.brake = +this.held.brake || k('ArrowDown', 'KeyS');
-    this.hand = +this.held.hand || k('Space');
-    // On foot the stick walks and Go runs
-    this.moveX = keySteer || this.touchX || 0; this.moveY = this.touchY || k('ArrowDown', 'KeyS') - k('ArrowUp', 'KeyW'); this.run = +this.held.gas || k('ShiftLeft', 'ShiftRight');
+  update(dt = 0.016) {
+    const k = (...c) => (c.some((x) => this.keys.has(x)) ? 1 : 0), side = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'), L = this.left, Q = this.right;
+    const soft = (v, p = 1.4) => Math.sign(v) * (Math.max(0, Math.abs(v) - 0.07) / 0.93) ** p; // gentle near the centre
+    this.steer = side || (this.walking ? 0 : soft(L.x)); const pedal = this.walking ? 0 : soft(-Q.y, 1.1);
+    this.gas = k('ArrowUp', 'KeyW') || Math.max(0, pedal); this.brake = k('ArrowDown', 'KeyS') || Math.max(0, -pedal); this.hand = +this.held.hand || k('Space');
+    this.moveX = side || L.x; this.moveY = L.y || k('ArrowDown', 'KeyS') - k('ArrowUp', 'KeyW'); this.run = Math.hypot(L.x, L.y) > 0.9 || k('ShiftLeft', 'ShiftRight');
+    if (this.walking && Q.id !== null) this.lookX += soft(Q.x, 1.6) * 460 * dt;
   }
 }

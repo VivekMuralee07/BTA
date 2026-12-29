@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // Each clip is worked out once at start-up as one row of bone matrices per
 // picture; the graphics chip then bends every body by itself, so a crowd costs
 // about as much as standing statues.
-export const CAST = { player: 0, men: [1, 2, 3, 4, 5], women: [6, 7, 8, 9, 10], cow: 11, dog: 12 };
+export const CAST = { player: 0, men: [1, 2, 3, 4, 5], women: [6, 7, 8, 9, 10], cow: 11, dog: 12, cop: 13, traffic: 14 };
 
 export async function loadPeople(onProgress) {
   const buf = await (await fetch('people.bin')).arrayBuffer(), size = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))), base = 4 + size;
@@ -27,20 +27,19 @@ function rig(p) {
   return { bind, inv, rot, at, off, id: Object.fromEntries(p.bones.map((b, i) => [b.name, i])), up: p.bones.map((b) => b.up) };
 }
 // rows: list of { rot: [quaternion per bone], hip: position of the pelvis }
+const ONE = V(1, 1, 1), TMP = M();
+export function joints(r, { rot, root, hip }) { const pos = []; for (let i = 0; i < r.bind.length; i++) pos[i] = i === root ? hip : r.up[i] < 0 ? r.at[i] : r.off[i].clone().applyQuaternion(rot[r.up[i]]).add(pos[r.up[i]]); return pos; }
+function writeRow(r, data, f, row) {
+  const n = r.bind.length, pos = joints(r, row);
+  for (let i = 0; i < n; i++) { const e = TMP.compose(pos[i], row.rot[i], ONE).multiply(r.inv[i]).elements, o = (f * n + i) * 12; for (let k = 0; k < 3; k++) { data[o + k * 4] = e[k]; data[o + k * 4 + 1] = e[4 + k]; data[o + k * 4 + 2] = e[8 + k]; data[o + k * 4 + 3] = e[12 + k]; } }
+}
 function toTexture(r, rows) {
-  const n = r.bind.length, data = new Float32Array(rows.length * n * 12), m = M(), one = V(1, 1, 1);
-  rows.forEach(({ rot, root, hip }, f) => {
-    const pos = [];
-    for (let i = 0; i < n; i++) {
-      pos[i] = i === root ? hip : r.up[i] < 0 ? r.at[i] : r.off[i].clone().applyQuaternion(rot[r.up[i]]).add(pos[r.up[i]]);
-      const e = m.compose(pos[i], rot[i], one).multiply(r.inv[i]).elements, o = (f * n + i) * 12;
-      for (let k = 0; k < 3; k++) data.set([e[k], e[4 + k], e[8 + k], e[12 + k]], o + k * 4);
-    }
-  });
+  const n = r.bind.length, data = new Float32Array(rows.length * n * 12);
+  rows.forEach((row, f) => writeRow(r, data, f, row));
   const t = new THREE.DataTexture(data, n * 3, rows.length, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t;
 }
 // Turn a bone so that it points a given way, bringing everything below it along
-function aim(r, rot, bone, child, dir) {
+export function aim(r, rot, bone, child, dir) {
   const i = r.id[bone], c = r.id[child], now = r.off[c].clone().normalize().applyQuaternion(rot[i]), t = Q().setFromUnitVectors(now, dir.clone().normalize());
   const below = (k) => { while (k >= 0) { if (k === i) return true; k = r.up[k]; } return false; };
   rot.forEach((q, k) => { if (below(k)) q.premultiply(t); });
@@ -58,7 +57,36 @@ function bakePerson(p, clips, names) {
   pose('ride', (rot) => { arms(rot, 0.28, 0.1, 0.02); for (const [q, x] of [['L', 1], ['R', -1]]) { aim(r, rot, `${q}_Thigh`, `${q}_Calf`, V(x * 0.3, -0.35, 1)); aim(r, rot, `${q}_Calf`, `${q}_Foot`, V(0, -1, -0.12)); } });
   pose('drive', (rot) => arms(rot, 0.2, 0.15, -0.12));
   pose('pillion', (rot) => { arms(rot, 0.3, -0.35, -0.1); for (const [q, x] of [['L', 1], ['R', -1]]) { aim(r, rot, `${q}_Thigh`, `${q}_Calf`, V(x * 0.42, -0.3, 1)); aim(r, rot, `${q}_Calf`, `${q}_Foot`, V(0, -1, -0.35)); } });
-  return { bones: toTexture(r, rows), clips: out, hip: r.at[pelvis].y, width: p.bones.length * 3 };
+  fightClips(r, rows, out, () => read(clips[`${s}idle`], 0));
+  return { bones: toTexture(r, rows), clips: out, hip: r.at[pelvis].y, width: p.bones.length * 3, rig: r, rows };
+}
+
+// Fighting and a few other moves, built from key poses. Directions are in the
+// body's own space: x to its left, y up, z ahead.
+function fightClips(r, rows, out, idle) {
+  const below = (k, i) => { while (k >= 0) { if (k === i) return true; k = r.up[k]; } return false; };
+  const turn = (rot, bone, x, y, z) => { const i = r.id[bone], t = Q().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')); rot.forEach((q, k) => { if (below(k, i)) q.premultiply(t); }); };
+  const make = ({ twist = 0, lean = 0, head = 0, L, R, legL = [[0.14, -1, 0.32], [0.04, -1, -0.12]], legR = [[-0.18, -1, -0.12], [-0.08, -1, -0.38]], ahead = 0 }) => {
+    const row = idle(), { rot } = row; turn(rot, 'Spine', lean, twist * 0.6, 0); turn(rot, 'Spine2', 0, twist * 0.4, 0); turn(rot, 'Neck', head - lean * 0.6, -twist * 0.8, 0);
+    for (const [s, arm, leg] of [['L', L, legL], ['R', R, legR]]) { if (arm) { aim(r, rot, `${s}_UpperArm`, `${s}_Forearm`, V(...arm[0])); aim(r, rot, `${s}_Forearm`, `${s}_Hand`, V(...arm[1])); } const foot = rot[r.id[`${s}_Foot`]].clone(), toe = rot[r.id[`${s}_Toe0`]]?.clone(); if (leg) { aim(r, rot, `${s}_Thigh`, `${s}_Calf`, V(...leg[0])); aim(r, rot, `${s}_Calf`, `${s}_Foot`, V(...leg[1])); if (leg[1][1] < -0.5) { rot[r.id[`${s}_Foot`]] = foot; if (toe) rot[r.id[`${s}_Toe0`]] = toe; } } }
+    const at = joints(r, row), low = Math.min(at[r.id.L_Foot].y, at[r.id.R_Foot].y); row.hip = row.hip.clone().add(V(0, r.at[r.id.L_Foot].y - low, ahead)); return row; // the lower foot stays on the ground
+  };
+  const upL = [[0.35, -0.8, 0.5], [-0.25, 0.85, 0.55]], upR = [[-0.4, -0.9, 0.25], [0.25, 0.9, 0.45]];
+  const P = {
+    guard: make({ twist: -0.35, lean: 0.12, head: 0.1, L: upL, R: upR }), guard2: make({ twist: -0.3, lean: 0.17, head: 0.08, L: [[0.38, -0.75, 0.5], [-0.25, 0.8, 0.6]], R: [[-0.42, -0.85, 0.3], [0.25, 0.85, 0.5]], legL: [[0.14, -1, 0.42], [0.04, -1, -0.2]], legR: [[-0.18, -1, -0.05], [-0.08, -1, -0.48]] }),
+    jab: make({ twist: -0.8, lean: 0.2, L: [[0.12, 0.02, 1], [0, 0.06, 1]], R: upR, ahead: 0.14, legL: [[0.12, -1, 0.5], [0.02, -1, -0.1]] }), wind: make({ twist: -0.7, lean: 0.1, L: upL, R: [[-0.7, -0.6, -0.3], [0.1, 0.5, 0.9]] }),
+    cross: make({ twist: 0.75, lean: 0.24, L: upL, R: [[-0.1, 0.04, 1], [0.12, 0.08, 1]], ahead: 0.2, legL: [[0.12, -1, 0.5], [0.02, -1, -0.1]] }),
+    knee: make({ twist: 0.1, lean: -0.1, L: upL, R: upR, legL: [[0.08, -1, 0.05], [0, -1, -0.1]], legR: [[-0.05, 0.12, 1], [0, -0.9, 0.1]] }), kick: make({ twist: 0.35, lean: -0.42, L: [[0.6, -0.6, 0.3], [0, 0.5, 0.8]], R: [[-0.6, -0.8, -0.2], [-0.1, -0.2, 0.8]], legL: [[0.08, -1, 0.02], [0, -1, -0.06]], legR: [[-0.02, 0.05, 1], [0, 0.12, 1]], ahead: 0.16 }),
+    hurt: make({ twist: 0.3, lean: -0.36, head: -0.5, L: [[0.7, -0.7, 0.1], [0.3, 0.1, 0.9]], R: [[-0.7, -0.6, 0.2], [-0.2, 0.3, 0.8]], legL: [[0.16, -1, 0.15], [0.04, -1, 0]], legR: [[-0.2, -1, -0.3], [-0.1, -1, -0.3]] }), hurt2: make({ twist: -0.35, lean: 0.62, head: 0.35, L: [[0.3, -0.7, 0.6], [-0.6, -0.2, 0.6]], R: [[-0.3, -0.7, 0.6], [0.6, -0.2, 0.6]], legL: [[0.16, -1, 0.35], [0.04, -1, -0.3]] }),
+    hands: make({ L: [[0.85, 0.35, 0.1], [-0.12, 1, 0.12]], R: [[-0.85, 0.35, 0.1], [0.12, 1, 0.12]], legL: [[0.1, -1, 0], [0.04, -1, 0]], legR: [[-0.1, -1, 0], [-0.04, -1, 0]] }),
+    forceA: make({ lean: 0.4, head: 0.1, L: [[0.2, -0.5, 0.8], [-0.1, 0, 1]], R: [[-0.2, -0.45, 0.8], [0.1, 0.1, 1]] }), forceB: make({ twist: 0.35, lean: 0.3, head: 0.1, L: [[0.2, -0.5, 0.8], [-0.1, 0, 1]], R: [[-0.4, -0.7, 0.2], [0.1, 0.2, 1]] }),
+    crouch: make({ lean: 0.75, head: 0.2, L: [[0.25, -0.9, 0.4], [-0.1, -0.7, 0.7]], R: [[-0.25, -0.9, 0.4], [0.1, -0.7, 0.7]], legL: [[0.22, 0.02, 1], [0.05, -1, -0.45]], legR: [[-0.22, -0.45, 1], [-0.05, -0.75, -0.8]] }), idle: idle(),
+  };
+  const mix = (a, b, t) => ({ root: a.root, hip: a.hip.clone().lerp(b.hip, t), rot: a.rot.map((q, i) => q.clone().slerp(b.rot[i], t)) });
+  const clip = (name, keys, loop = false) => { const n = keys.at(-1)[0] + 1; out[name] = { at: rows.length, n, speed: 0, once: !loop }; for (let f = 0; f < n; f++) { let k = 1; while (keys[k] && keys[k][0] < f) k++; const [a, p] = keys[k - 1], [b, q] = keys[k] || keys[k - 1], u = b > a ? (f - a) / (b - a) : 0; rows.push(mix(P[p], P[q], u * u * (3 - 2 * u))); } };
+  clip('guard', [[0, 'guard'], [11, 'guard2'], [23, 'guard']], true); clip('punchL', [[0, 'guard'], [4, 'jab'], [6, 'jab'], [12, 'guard']]); clip('punchR', [[0, 'guard'], [3, 'wind'], [7, 'cross'], [9, 'cross'], [15, 'guard']]);
+  clip('kick', [[0, 'guard'], [5, 'knee'], [9, 'kick'], [11, 'kick'], [15, 'knee'], [20, 'guard']]); clip('hurt', [[0, 'guard'], [3, 'hurt'], [7, 'hurt'], [15, 'guard']]); clip('hurt2', [[0, 'guard'], [4, 'hurt2'], [8, 'hurt2'], [17, 'guard']]);
+  clip('hands', [[0, 'hands'], [1, 'hands']], true); clip('force', [[0, 'forceA'], [7, 'forceB'], [11, 'forceA'], [20, 'forceA']], true); out.key = { crouch: P.crouch, idle: P.idle };
 }
 
 function bakeAnimal(p) { // the files hold no movement, so the walk and idle are made here
@@ -76,12 +104,13 @@ function bakeAnimal(p) { // the files hold no movement, so the walk and idle are
 
 // Bends the body in the shader. `pose` is the row to show; the shadow uses it too.
 const BEND = `
-attribute vec4 boneId; attribute vec4 boneW; attribute float pose; uniform sampler2D bones;
-mat4 boneAt(float i, int row){ int x=int(i+.5)*3; vec4 a=texelFetch(bones,ivec2(x,row),0),b=texelFetch(bones,ivec2(x+1,row),0),c=texelFetch(bones,ivec2(x+2,row),0); return transpose(mat4(a,b,c,vec4(0.,0.,0.,1.))); }
-mat4 bend(){ int row=int(pose+.5); mat4 m=boneAt(boneId.x,row)*boneW.x; if(boneW.y>0.)m+=boneAt(boneId.y,row)*boneW.y; if(boneW.z>0.)m+=boneAt(boneId.z,row)*boneW.z; if(boneW.w>0.)m+=boneAt(boneId.w,row)*boneW.w; return m; }`;
-const bendable = (m, bones, normals) => {
+attribute vec4 boneId; attribute vec4 boneW; attribute vec3 pose; uniform sampler2D bones,dyn; // pose: now, before, how much of before. Below zero: worked out live
+mat4 boneAt(float i, int row){ int x=int(i+.5)*3; vec4 a,b,c; if(row<0){ int q=-row-1; a=texelFetch(dyn,ivec2(x,q),0);b=texelFetch(dyn,ivec2(x+1,q),0);c=texelFetch(dyn,ivec2(x+2,q),0); } else { a=texelFetch(bones,ivec2(x,row),0);b=texelFetch(bones,ivec2(x+1,row),0);c=texelFetch(bones,ivec2(x+2,row),0); } return transpose(mat4(a,b,c,vec4(0.,0.,0.,1.))); }
+mat4 bendTo(float p){ int row=int(floor(p+.5)); mat4 m=boneAt(boneId.x,row)*boneW.x; if(boneW.y>0.)m+=boneAt(boneId.y,row)*boneW.y; if(boneW.z>0.)m+=boneAt(boneId.z,row)*boneW.z; if(boneW.w>0.)m+=boneAt(boneId.w,row)*boneW.w; return m; }
+mat4 bend(){ mat4 m=bendTo(pose.x); if(pose.z>.01) m=m*(1.-pose.z)+bendTo(pose.y)*pose.z; return m; }`;
+const bendable = (m, bones, dyn, normals) => {
   m.onBeforeCompile = (s) => {
-    s.uniforms.bones = { value: bones }; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', `${normals ? '' : 'mat4 bm=bend();'} vec3 transformed=(bm*vec4(position,1.)).xyz;`);
+    s.uniforms.bones = { value: bones }; s.uniforms.dyn = { value: dyn }; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', `${normals ? '' : 'mat4 bm=bend();'} vec3 transformed=(bm*vec4(position,1.)).xyz;`);
     if (normals) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'mat4 bm=bend(); vec3 objectNormal=mat3(bm)*normal;');
   };
   m.customProgramCacheKey = () => `bend${normals}`; return m;
@@ -90,20 +119,28 @@ const bendable = (m, bones, normals) => {
 export class Crowd {
   constructor(scene, models, most = 40) {
     this.models = models.map((m, i) => {
-      const cap = i ? most : 1, geo = m.geo; geo.setAttribute('pose', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage));
-      const mesh = new THREE.InstancedMesh(geo, bendable(new THREE.MeshStandardMaterial({ map: m.map, roughness: 0.85, alphaTest: 0.5, side: THREE.DoubleSide }), m.bones, true), cap);
-      mesh.customDepthMaterial = bendable(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.map, alphaTest: 0.5, side: THREE.DoubleSide }), m.bones, false);
+      const cap = i ? most : 1, geo = m.geo; geo.setAttribute('pose', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      const live = new THREE.DataTexture(new Float32Array(m.width * 4 * SLOTS), m.width, SLOTS, THREE.RGBAFormat, THREE.FloatType); live.needsUpdate = true;
+      const mesh = new THREE.InstancedMesh(geo, bendable(new THREE.MeshStandardMaterial({ map: m.map, roughness: 0.85, alphaTest: 0.5, side: THREE.DoubleSide }), m.bones, live, true), cap);
+      mesh.customDepthMaterial = bendable(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.map, alphaTest: 0.5, side: THREE.DoubleSide }), m.bones, live, false);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
-      return { ...m, mesh, cap, pose: geo.attributes.pose };
+      return { ...m, mesh, cap, pose: geo.attributes.pose, live, used: new Set() };
     });
   }
-  begin() { for (const m of this.models) m.mesh.count = 0; }
+  begin(dt = 0.016) { this.dt = dt; for (const m of this.models) m.mesh.count = 0; }
+  // A slot holds one body whose pose is worked out live, such as a falling one
+  take(i) { const u = this.models[i].used; for (let s = 0; s < SLOTS; s++) if (!u.has(s)) { u.add(s); return s; } return -1; }
+  give(i, s) { this.models[i].used.delete(s); }
+  write(i, s, row) { const m = this.models[i]; writeRow(m.rig, m.live.image.data, s, row); m.live.needsUpdate = true; }
+  row(i, clip, t) { const m = this.models[i], c = m.clips[clip]; return m.rows[c.at + this.#frame(c, clip, t)]; }
+  #frame(c, clip, t) { let f = Math.floor(t * 30); if (c.once) return Math.min(c.n - 1, Math.max(0, f)); if (clip === 'phone') { f %= 2 * c.n - 2; return f >= c.n ? 2 * c.n - 2 - f : f; } return ((f % c.n) + c.n) % c.n; }
   // Draw one body this frame. t: seconds into the clip. lean: fallen over, 0 to 1
-  draw(i, clip, t, x, y, z, yaw, tilt = 0, size = 1, tint = WHITE) {
-    const m = this.models[i], c = m.clips[clip], k = m.mesh.count; if (k >= m.cap) return; m.mesh.count++;
-    let f = Math.floor(t * 30); if (clip === 'phone') { f %= 2 * c.n - 2; if (f >= c.n) f = 2 * c.n - 2 - f; } else f = ((f % c.n) + c.n) % c.n;
-    m.pose.array[k] = c.at + f; O.position.set(x, y, z); O.rotation.set(tilt, yaw, 0, 'YXZ'); O.scale.setScalar(size); O.updateMatrix(); m.mesh.setMatrixAt(k, O.matrix); m.mesh.setColorAt(k, tint);
+  draw(i, clip, t, x, y, z, yaw, tilt = 0, size = 1, tint = WHITE, self = null, lean = 0) { // self: whoever this is, so that a change of clip can be blended
+    const m = this.models[i], live = typeof clip === 'number', c = m.clips[clip], k = m.mesh.count; if (k >= m.cap) return; m.mesh.count++;
+    const row = live ? -1 - clip : c.at + this.#frame(c, clip, t); let old = 0, w = 0;
+    if (self) { if (self.shown !== clip) { self.old = live || typeof self.shown === 'number' ? null : self.row; self.shown = clip; self.fade = 1; } self.row = row; self.fade = Math.max(0, (self.fade || 0) - this.dt * 6.5); if (self.old != null) { old = self.old; w = self.fade; } }
+    m.pose.array.set([row, old, w], k * 3); O.position.set(x, y, z); O.rotation.set(tilt, yaw, lean, 'YXZ'); O.scale.setScalar(size); O.updateMatrix(); m.mesh.setMatrixAt(k, O.matrix); m.mesh.setColorAt(k, tint);
   }
   end() { for (const m of this.models) { m.mesh.visible = m.mesh.count > 0; if (!m.mesh.count) continue; m.pose.needsUpdate = m.mesh.instanceMatrix.needsUpdate = m.mesh.instanceColor.needsUpdate = true; } }
 }
-const O = new THREE.Object3D(), WHITE = new THREE.Color(1, 1, 1);
+const SLOTS = 5, O = new THREE.Object3D(), WHITE = new THREE.Color(1, 1, 1);

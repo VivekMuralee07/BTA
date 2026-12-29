@@ -8,7 +8,7 @@ const T = await import('three'), { FBXLoader } = await import('three/addons/load
 const [, , ROOT, MO] = process.argv, { MeshoptSimplifier: Simp } = await import(path.resolve(MO, 'node_modules/meshoptimizer/index.js')); await Simp.ready;
 const load = (f) => { const b = fs.readFileSync(path.join(ROOT, 'Assets', f)); const g = new FBXLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), ''); g.updateMatrixWorld(true); return g; };
 export const CAST = [['Adults/Male_Adult_08', 7400], ['Professions/Wood_Male_01', 2300], ['Adults/Male_Adult_15', 2300], ['Adults/Male_Adult_14', 2300], ['Adults/Male_Adult_07', 2300], ['Adults/Male_Adult_20', 2300],
-  ['Adults/Female_Adult_05', 2300], ['Adults/Female_Adult_02', 2300], ['Adults/Female_Adult_06', 2300], ['Adults/Female_Adult_09', 2300], ['Professions/Business_Female_01', 2300], ['Animals/Cow_Brown_01', 1500], ['Animals/Dog_GermanShepard_01', 1300]];
+  ['Adults/Female_Adult_05', 2300], ['Adults/Female_Adult_02', 2300], ['Adults/Female_Adult_06', 2300], ['Adults/Female_Adult_09', 2300], ['Professions/Business_Female_01', 2300], ['Animals/Cow_Brown_01', 1500], ['Animals/Dog_GermanShepard_01', 1300], ['Professions/Police_Male_01', 2800], ['Professions/Police_Male_05', 2600]];
 const FACE = /Bip01_(M|R|L)(UpperLip|Upperlip|Caninus|EyeBlink|MouthCorner|Cheek|InnerEyebrow|OuterEyebrow|MiddleEyebrow|Nose|Eye|Jaw|MouthBottom|Tongue|BottomLip|Masseter)/;
 const drop = (n) => FACE.test(n) || /Finger|Toe01|Nub|Xtra/.test(n);
 const chunks = []; let at = 0; const out = { people: [], clips: {} };

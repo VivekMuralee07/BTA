@@ -6,12 +6,14 @@ import { Dents, dentable } from './damage.js';
 // Every vehicle apart from the player's own. A vehicle is in one of these modes:
 //   parked - standing at the kerb   drive - following a lane
 //   free   - knocked loose          rest  - stopped after a knock
+//   hunt   - police on a call, steered by police.js
 const CELL = 10, ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const LIMIT = [0, 6.5, 9.5, 12.5]; // m/s by road class: side street, busy street, main road
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const PATROLS = 3;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const CAP = 90, MOST = 48; // vehicles with their own dented shape at one time
+const CAP = 110, MOST = 48; // vehicles with their own dented shape at one time
 const lookup = (w, table) => { let r = Math.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((r -= w[i]) < 0) return table[i]; return table[0]; };
 
 export class Traffic {
@@ -85,12 +87,32 @@ export class Traffic {
     if (Math.random() > lane.cls / 3 + 0.15) return;
     const dx = x - player.x, dz = z - player.z, d = Math.hypot(dx, dz); if (d > this.range || d < (first ? 16 : 60)) return;
     if (!first && d < this.range * 0.72 && (dx * Math.sin(player.yaw) + dz * Math.cos(player.yaw)) / d > 0.3) return; // never appear in plain view
-    const kind = lane.cls > 1 ? lookup([3.4, 2.2, 2.2, 3, 2.6, 4, lane.cls > 2 ? 0.9 : 0.35], ['car', 'sedan', 'suv', 'auto', 'bike', 'moto', 'bus']) : lookup([3.4, 2, 2, 2.4, 2.6, 3.4], ['car', 'sedan', 'suv', 'auto', 'bike', 'moto']);
+    const kind = lane.cls > 1 && Math.random() < 0.05 && this.moving.filter((o) => o.kind === 'police').length < PATROLS ? 'police' : lane.cls > 1 ? lookup([3.4, 2.2, 2.2, 3, 2.6, 4, lane.cls > 2 ? 0.9 : 0.35], ['car', 'sedan', 'suv', 'auto', 'bike', 'moto', 'bus']) : lookup([3.4, 2, 2, 2.4, 2.6, 3.4], ['car', 'sedan', 'suv', 'auto', 'bike', 'moto']);
     const spec = SPEC[kind]; for (const o of this.moving) if (Math.hypot(o.x - x, o.z - z) < (spec.two || o.spec.two ? 2 : 3.6) + spec.hl + o.spec.hl) return;
     if (this.moving.filter((o) => o.kind === kind).length > CAP - 6) return;
     const v = { kind, spec, mode: 'drive', color: pick(PAINTS[kind]), x, z, yaw: lane.y0, vx: 0, vz: 0, w: 0, dmg: 0, tilt: 0, temper: 0.85 + Math.random() * 0.3, v: LIMIT[lane.cls] * 0.6, wait: 0, traffic: true };
     this.#route(v, lane, i, [x, z]); this.moving.push(v);
   }
+  // A patrol car joining from further away, out of sight
+  callPolice(eye, view, can = () => true, close = false) {
+    for (let n = 0; n < 400; n++) {
+      const lane = pick(this.good); if (!can(lane)) continue; const i = Math.floor(Math.random() * (lane.line.length - 1)), [x, z] = lane.line[i], dx = x - eye.x, dz = z - eye.z, d = Math.hypot(dx, dz); if (close ? d < 32 || d > 95 || this.world.collision.clearFraction(eye.x, eye.z, x, z, 1.5) > 0.97 : d < 85 || d > 190 || (d < 150 && (dx * Math.sin(view) + dz * Math.cos(view)) / d > 0.4)) continue;
+      if (this.moving.some((o) => Math.hypot(o.x - x, o.z - z) < 8)) continue;
+      const b = { kind: 'police', spec: SPEC.police, mode: 'hunt', color: PAINTS.police[0], x, z, yaw: lane.y0, vx: 0, vz: 0, w: 0, dmg: 0, tilt: 0, temper: 1.1, v: 0, wait: 0, traffic: true, holds: [] }; snap(b); this.moving.push(b); return b;
+    }
+    return null;
+  }
+  engage(b) { this.#release(b); b.mode = 'hunt'; } // an ordinary patrol answers the call
+  standDown(b) { this.moving.splice(this.moving.indexOf(b), 1); b.mode = 'rest'; b.rested = this.clock; b.vx = b.vz = b.w = 0; this.#store(b); if (!this.#resume(b, { x: 1e6, z: 1e6 })) this.#ownShape(b); }
+  drop(b) { this.#remove(b); }
+
+  // The player takes a standing vehicle away, or leaves one behind
+  take(b) {
+    this.#unstore(b); if (b.mesh) { b.mesh.setMatrixAt(b.index, ZERO); b.mesh.instanceMatrix.needsUpdate = true; b.mesh = null; }
+    if (b.solo) { const i = this.own.indexOf(b); if (i >= 0) this.own.splice(i, 1); if (!b.mine) { this.scene.remove(b.solo); b.solo.geometry.dispose(); } }
+  }
+  adopt(b) { Object.assign(b, { spec: SPEC[b.kind], vx: 0, vz: 0, w: 0, tilt: b.fall ? 1.32 * b.fall : b.spec?.two || SPEC[b.kind].two ? 0.12 : 0, solo: b.mine.root, traffic: false }); snap(b); this.#store(b); this.own.push(b); place(b, 1, this.world); return b; }
+
   #route(v, lane, i, from) { Object.assign(v, { lane, path: [from], cum: [0], s: 0, gates: [], leaves: [], holds: [], ends: false }); for (const q of lane.line.slice(i + 1)) push(v, q); if (v.path.length < 2) push(v, [from[0] + Math.sin(lane.y1), from[1] + Math.cos(lane.y1)]); this.#extend(v); const p = this.#at(v, 1); v.yaw = yawOf(from, p); snap(v); }
 
   // --- Driving -------------------------------------------------------------
@@ -123,6 +145,8 @@ export class Traffic {
     };
     for (const o of this.moving) look(o, false); look(player, true);
     this.#around(v.x, v.z, (o) => { if (o.mode === 'rest') look(o, false); });
+    // A siren coming up: pull to the left and let it by
+    if (v.kind !== 'police') { let siren = false; for (const o of this.moving) if (o.mode === 'hunt' && !o.officer) { const dx = v.x - o.x, dz = v.z - o.z, d = Math.hypot(dx, dz); if (d < 32 && Math.hypot(o.vx, o.vz) > 3 && (dx * o.vx + dz * o.vz) > 0 && Math.cos(o.yaw - v.yaw) > 0.5) siren = true; } v.pull = (v.pull || 0) + ((siren && bend < 0.25 ? 0.75 : 0) - (v.pull || 0)) * Math.min(1, dt * 1.6) * (v.v > 0.4 ? 1 : 0); if (siren) want = Math.min(want, 4.5); }
     // Give way to people in the road
     const person = (p) => { const dx = p.x - v.x, dz = p.z - v.z, f = dx * sin + dz * cos; if (f < 0 || f > 22 || Math.abs(dx * cos - dz * sin) > sp.hw + 0.75) return; const gap = f - sp.hl - 1.4, w = gap < 0 ? 0 : Math.sqrt(5 * gap); if (w < want) { want = w; cause = p; } };
     for (const p of this.walkers) person(p); if (this.foot) person(this.foot);
@@ -131,9 +155,16 @@ export class Traffic {
     v.wait = v.held ? Math.min(v.wait, 2) : v.v < 0.4 ? v.wait + dt : 0; v.roll = ((v.roll || 0) + v.v * dt / (v.kind === 'bus' ? 0.48 : 0.305)) % 6.2832; v.brake = want < v.v - 0.25 || (v.v < 0.3 && want < 0.5);
     v.s += v.v * dt;
     const m = this.#at(v, v.s), axle = sp.hl * 0.62, ahead = this.#at(v, v.s + axle), behind = this.#at(v, Math.max(v.cum[0], v.s - axle));
-    const old = v.yaw; v.x = m[0]; v.z = m[1]; v.yaw += wrap(yawOf(behind, ahead) - v.yaw) * Math.min(1, dt * 12);
+    const old = v.yaw; v.x = m[0] + cos * (v.pull || 0); v.z = m[1] - sin * (v.pull || 0); v.yaw += wrap(yawOf(behind, ahead) - v.yaw) * Math.min(1, dt * 12);
     v.w = wrap(v.yaw - old) / dt; v.vx = Math.sin(v.yaw) * v.v; v.vz = Math.cos(v.yaw) * v.v;
     if (v.ends && v.s > v.cum[v.cum.length - 1] - 1) v.gone = true;
+  }
+
+  #walls(b) {
+    for (const o of b.spec.offs) this.world.collision.circle(b.x + Math.sin(b.yaw) * o, b.z + Math.cos(b.yaw) * o, b.spec.hw * 0.98, (nx, nz, d) => {
+      b.x += nx * d; b.z += nz * d; const px = Math.sin(b.yaw) * o - nx * b.spec.hw, pz = Math.cos(b.yaw) * o - nz * b.spec.hw, vn = (b.vx + b.w * pz) * nx + (b.vz - b.w * px) * nz; if (vn >= 0) return;
+      const arm = pz * nx - px * nz, J = -1.2 * vn / (1 / b.spec.m + arm * arm / b.spec.spin); push2(b, px, pz, nx * J, nz * J); this.#damage(b, b.x + px, b.z + pz, nx, nz, J / b.spec.m);
+    });
   }
 
   // --- Knocked vehicles ------------------------------------------------------
@@ -143,17 +174,14 @@ export class Traffic {
     f = cut(f, fallen ? 6 : b.traffic ? 3 : 4.5); r = cut(r, fallen ? 6 : 7.5); b.w = cut(b.w, 3.2) * Math.exp(-1.2 * dt);
     b.vx = f * sin + r * cos; b.vz = f * cos - r * sin; b.x += b.vx * dt; b.z += b.vz * dt; b.yaw += b.w * dt;
     if (fallen) b.tilt += (1.32 * b.fall - b.tilt) * Math.min(1, dt * 7);
-    for (const o of b.spec.offs) this.world.collision.circle(b.x + Math.sin(b.yaw) * o, b.z + Math.cos(b.yaw) * o, b.spec.hw * 0.98, (nx, nz, d) => {
-      b.x += nx * d; b.z += nz * d; const px = Math.sin(b.yaw) * o - nx * b.spec.hw, pz = Math.cos(b.yaw) * o - nz * b.spec.hw, vn = (b.vx + b.w * pz) * nx + (b.vz - b.w * px) * nz; if (vn >= 0) return;
-      const arm = pz * nx - px * nz, J = -1.2 * vn / (1 / b.spec.m + arm * arm / b.spec.spin); push2(b, px, pz, nx * J, nz * J); this.#damage(b, b.x + px, b.z + pz, nx, nz, J / b.spec.m);
-    });
+    this.#walls(b);
     b.still = Math.hypot(b.vx, b.vz) < 0.2 && Math.abs(b.w) < 0.12 ? (b.still || 0) + dt : 0;
     if (b.still > 0.4 && (!fallen || Math.abs(b.tilt) > 1.2)) { b.mode = 'rest'; b.vx = b.vz = b.w = 0; b.rested = this.clock; this.moving.splice(this.moving.indexOf(b), 1); this.#store(b); }
   }
 
   // Two vehicles touching: find the deepest overlap and trade momentum there.
   #touch(a, b) {
-    if (Math.hypot(a.x - b.x, a.z - b.z) > a.spec.reach + b.spec.reach) return;
+    if (a === b || ((a.ghost || b.ghost) && !a.player && !b.player) || Math.hypot(a.x - b.x, a.z - b.z) > a.spec.reach + b.spec.reach) return;
     const ra = a.spec.hw * 0.98, rb = b.spec.hw * 0.98, as = Math.sin(a.yaw), ac = Math.cos(a.yaw), bs = Math.sin(b.yaw), bc = Math.cos(b.yaw); let D = 0, nx, nz, cx, cz;
     for (const i of a.spec.offs) for (const j of b.spec.offs) {
       const dx = a.x + as * i - b.x - bs * j, dz = a.z + ac * i - b.z - bc * j, d = Math.hypot(dx, dz), o = ra + rb - d;
@@ -163,7 +191,7 @@ export class Traffic {
     const A = a.spec.m, B = b.spec.m, pax = cx - a.x, paz = cz - a.z, pbx = cx - b.x, pbz = cz - b.z;
     const rvx = a.vx + a.w * paz - b.vx - b.w * pbz, rvz = a.vz - a.w * pax - b.vz + b.w * pbx, vn = rvx * nx + rvz * nz;
     const aa = paz * nx - pax * nz, ab = pbz * nx - pbx * nz; let inv = 1 / A + aa * aa / a.spec.spin, ib = 1 / B + ab * ab / b.spec.spin;
-    let J = vn < 0 ? -1.14 * vn / (inv + ib) : 0; const loose = b.mode === 'free' || J / B > 0.35;
+    let J = vn < 0 ? -1.14 * vn / (inv + ib) : 0; const loose = b.mode === 'free' || b.mode === 'hunt' || J / B > 0.35;
     if (!loose) { ib = 0; J = vn < 0 ? -1.05 * vn / inv : 0; } // a gentle nudge does not shift a braked vehicle
     const share = loose ? B / (A + B) : 1; a.x += nx * D * share; a.z += nz * D * share;
     if (loose) { if (b.mode !== 'free') this.#loosen(b); b.x -= nx * D * (1 - share); b.z -= nz * D * (1 - share); }
@@ -175,6 +203,7 @@ export class Traffic {
   }
 
   #loosen(b) {
+    if (b.mode === 'hunt') return;
     if (b.mode === 'parked' || b.mode === 'rest') { this.#unstore(b); this.moving.push(b); } else this.#release(b);
     b.mode = 'free'; b.still = 0; snap(b); this.#ownShape(b);
   }
@@ -196,15 +225,15 @@ export class Traffic {
   }
   #ownShape(b) {
     if (b.solo) return;
-    if (this.own.length >= MOST) { const far = this.own.reduce((p, o) => (o.mode !== 'drive' && o.mode !== 'free' && o.far > (p?.far ?? 90) ? o : p), null); if (far) this.#remove(far); }
+    if (this.own.length >= MOST) { const far = this.own.reduce((p, o) => (o.mode !== 'drive' && o.mode !== 'free' && o.mode !== 'hunt' && !o.driven && o.far > (p?.far ?? 90) ? o : p), null); if (far) this.#remove(far); }
     if (b.mesh) { b.mesh.setMatrixAt(b.index, ZERO); b.mesh.instanceMatrix.needsUpdate = true; b.mesh = null; }
     const g = this.shapes[b.kind].clone(), c = g.attributes.color, k = new THREE.Color(b.color);
     for (let i = 0; i < c.count; i++) if (Math.min(c.getX(i), c.getY(i), c.getZ(i)) > 0.999) c.setXYZ(i, k.r * 0.998, k.g * 0.998, k.b * 0.998);
     b.solo = new THREE.Mesh(g, this.mats.vehicle[b.kind]); b.solo.castShadow = b.solo.receiveShadow = true; b.solo.rotation.order = 'YXZ'; b.dents = new Dents([g]); this.scene.add(b.solo); this.own.push(b); place(b, 1, this.world);
   }
   #remove(b) {
-    if (b.mode === 'drive' || b.mode === 'free') { this.#release(b); const i = this.moving.indexOf(b); if (i >= 0) this.moving.splice(i, 1); } else this.#unstore(b);
-    if (b.solo) { this.scene.remove(b.solo); b.solo.geometry.dispose(); this.own.splice(this.own.indexOf(b), 1); }
+    if (b.mode === 'drive' || b.mode === 'free' || b.mode === 'hunt') { this.#release(b); const i = this.moving.indexOf(b); if (i >= 0) this.moving.splice(i, 1); } else this.#unstore(b);
+    if (b.solo) { this.scene.remove(b.solo); if (b.mine) b.mine.shell[0].dispose(); else b.solo.geometry.dispose(); this.own.splice(this.own.indexOf(b), 1); }
   }
   #release(b) { for (const j of b.holds || []) this.junctions.get(j)?.delete(b); b.holds = []; }
 
@@ -222,9 +251,10 @@ export class Traffic {
     for (const b of this.moving) if (b.mode === 'free') snap(b);
     if (this.tick++ % 2 === 0) for (const v of [...this.moving]) if (v.mode === 'drive') { snap(v); this.#drive(v, dt * 2, player); if (v.gone) this.#remove(v); }
     for (const b of [...this.moving]) if (b.mode === 'free') this.#slide(b, dt);
-    const hot = this.moving.filter((b) => b.mode === 'free');
+    for (const b of [...this.moving]) if (b.mode === 'hunt') { snap(b); this.onHunt?.(b, dt); b.x += b.vx * dt; b.z += b.vz * dt; b.yaw += b.w * dt; if (!b.ghost) this.#walls(b); b.roll = ((b.roll || 0) + (b.vx * Math.sin(b.yaw) + b.vz * Math.cos(b.yaw)) * dt / 0.345) % 6.2832; }
+    const loose = (b) => b.mode === 'free' || b.mode === 'hunt', hot = this.moving.filter(loose);
     for (const a of [player, ...hot]) {
-      for (const b of [...this.moving]) if (a !== b && !(b.mode === 'free' && a !== player && hot.indexOf(b) < hot.indexOf(a))) this.#touch(a, b);
+      for (const b of [...this.moving]) if (a !== b && !(loose(b) && a !== player && hot.indexOf(b) < hot.indexOf(a))) this.#touch(a, b);
       this.#around(a.x, a.z, (b) => this.#touch(a, b));
     }
     if (this.tick % 30 === 0) this.#tidy(player, eye);
@@ -233,16 +263,16 @@ export class Traffic {
   #tidy(player, eye) {
     for (const v of [...this.moving]) { const d = Math.hypot(v.x - eye.x, v.z - eye.z); if (v.mode === 'drive' && (d > this.range + 25 || (v.wait > 40 && d > 60))) this.#remove(v); }
     for (const b of [...this.own]) {
-      b.far = Math.hypot(b.x - eye.x, b.z - eye.z); if (b.mode !== 'rest' || !b.traffic) continue;
-      if (b.far > 170) this.#remove(b);
-      else if (b.dmg < 45 && !b.fall && this.clock - b.rested > 3) this.#resume(b, player);
+      b.far = Math.hypot(b.x - eye.x, b.z - eye.z); if (b.mode !== 'rest' || (!b.traffic && !b.driven)) continue;
+      if (b.far > (b.driven ? 400 : 170)) { if (!b.keep) this.#remove(b); }
+      else if (b.traffic && b.dmg < 45 && !b.fall && this.clock - b.rested > 3) this.#resume(b, player);
     }
     for (let i = 0; i < 24 && this.moving.length < this.target; i++) this.#spawn(eye, false);
   }
   #resume(b, player) { // shaken but drivable: rejoin the nearest lane going roughly the same way
-    if (Math.hypot(player.x - b.x, player.z - b.z) < 6) return; let best = null, bd = 9;
+    if (Math.hypot(player.x - b.x, player.z - b.z) < 6) return false; let best = null, bd = 9;
     for (const l of this.lanes) for (let i = 0; i + 1 < l.line.length; i++) { const p = l.line[i], q = l.line[i + 1], y = yawOf(p, q); if (Math.abs(wrap(y - b.yaw)) > 1.2) continue; const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, t = clamp(((b.x - p[0]) * (q[0] - p[0]) + (b.z - p[1]) * (q[1] - p[1])) / (L * L), 0, 1), d = Math.hypot(p[0] + (q[0] - p[0]) * t - b.x, p[1] + (q[1] - p[1]) * t - b.z); if (d < bd) { bd = d; best = [l, i]; } }
-    if (!best) return; const yaw = b.yaw; this.#unstore(b); b.mode = 'drive'; b.v = 0; b.wait = 0; b.temper ??= 0.8; this.#route(b, best[0], best[1], [b.x, b.z]); b.yaw = yaw; snap(b); this.moving.push(b);
+    if (!best) return false; const yaw = b.yaw; this.#unstore(b); b.mode = 'drive'; b.v = 0; b.wait = 0; b.temper ??= 0.8; this.#route(b, best[0], best[1], [b.x, b.z]); b.yaw = yaw; snap(b); this.moving.push(b); return true;
   }
 
   render(one, dt) {

@@ -13,30 +13,41 @@
   <canvas id="view"></canvas>
   <div id="look"></div>
 
+  <div id="shade"></div>
+
   <div id="hud" hidden>
-    <div id="steerzone"><div id="stick"><i></i></div></div>
-    <div id="stats"><b id="fps">--</b> fps <span id="draws"></span></div>
-    <div id="car">Car <span><i id="hp"></i></span></div>
-    <p id="wreck" hidden>Your car is wrecked. Tap Reset for a new one.</p>
-    <div id="topright">
-      <button id="quality" type="button">High</button>
-      <button id="reset" type="button">Reset</button>
-      <button id="full" type="button" aria-label="Full screen">⛶</button>
+    <canvas id="map" width="248" height="248"></canvas>
+    <div id="bars">
+      <label>You<span><i id="me"></i></span></label>
+      <label id="car">Car<span><i id="hp"></i></span></label>
+      <small><b id="fps">--</b> fps <span id="draws"></span></small>
     </div>
-    <div id="speed"><b>0</b><span>km/h</span><em>N</em></div>
+    <div id="alert" hidden><span id="pips"><i></i><i></i><i></i></span><b id="alerttext"></b><em id="hold"><i></i></em></div>
     <p id="say"></p>
-    <div id="pedals">
-      <button id="door" type="button">Get out</button>
-      <button id="hand" type="button">Hand<br>brake</button>
-      <button id="brake" type="button">Brake<small>Reverse</small></button>
-      <button id="gas" type="button">Go</button>
-    </div>
+    <p id="wreck" hidden>This vehicle is wrecked. Get out and find another.</p>
+    <button id="menu" type="button" aria-label="Menu">☰</button>
+    <div id="speed"><b>0</b><span>km/h</span><em>N</em></div>
+    <div id="leftzone"><div id="left" class="stick"><u></u><i></i></div></div>
+    <div id="rightzone"><div id="right" class="stick"><u></u><i></i></div></div>
+    <button id="door" class="act" type="button">Get out</button>
+    <button id="hand" class="act" type="button">Hand brake</button>
+    <button id="hit" class="act" type="button">Hit</button>
     <button id="update" type="button" hidden>New version. Tap to update</button>
   </div>
 
+  <div id="panel" hidden>
+    <h2>Paused</h2>
+    <button id="resume" type="button">Resume</button>
+    <button id="quality" type="button">High</button>
+    <button id="sound" type="button">Sound on</button>
+    <button id="full" type="button">Full screen</button>
+    <button id="reset" type="button">Start again</button>
+  </div>
+  <div id="fade"><p></p></div>
+
   <div id="start">
     <h1>Namma Indiranagar</h1>
-    <p id="msg">Drive or walk the real streets around 100 Feet Road and 12th Main, up to the Freedom Wall.</p>
+    <p id="msg">The real streets around 100 Feet Road and 12th Main. Drive, walk, take a vehicle, pick a fight. If someone reports you, the police come looking.</p>
     <button id="play" type="button" disabled>Loading</button>
     <small id="build"></small>
   </div>
