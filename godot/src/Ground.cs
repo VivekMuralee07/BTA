@@ -43,11 +43,11 @@ public sealed class Land
     readonly struct On { public readonly Strip s; public readonly float d, e, h; public On(Strip s, float d, float e, float h) { this.s = s; this.d = d; this.e = e; this.h = h; } }
     public record Pad(string name, float x0, float z0, float x1, float z1, float y); public record struct Parked(string kind, float x, float z, float yaw, string color);
     readonly Dictionary<(int, int), Tile> tiles = new(); readonly float[] H, D; public readonly List<Strip> strips = new(); public readonly List<Pad> pads = new(); readonly Dictionary<(int, int), List<(int, int)>> cells = new(); public readonly Walls walls = new(); public readonly List<Parked> parked = new(); public readonly Vector3 spawn; public readonly JsonElement net; public readonly JsonElement map; public float Slick;
-    public readonly List<Vector3> lamps = new();
+    public readonly List<Vector3> lamps = new(); public readonly List<Walls.Seg> segs = new(); public Func<float, float, float?> inside;
     public Land()
     {
         var p = new Pack("ground"); var h = p.Head; net = h; H = p.Get<float>(h.GetProperty("H").GetInt32(), NX * NZ).ToArray(); D = p.Get<float>(h.GetProperty("D").GetInt32(), NX * NZ).ToArray();
-        { var s = h.GetProperty("seg"); int n = s[1].GetInt32(); var f = p.Get<float>(s[0].GetInt32(), n * 8); for (int i = 0; i < n; i++) { int o = i * 8; walls.Add(f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4], f[o + 5], (int)f[o + 6], f[o + 7] > 0); } }
+        { var s = h.GetProperty("seg"); int n = s[1].GetInt32(); var f = p.Get<float>(s[0].GetInt32(), n * 8); for (int i = 0; i < n; i++) { int o = i * 8; segs.Add(walls.Add(f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4], f[o + 5], (int)f[o + 6], f[o + 7] > 0)); } }
         foreach (var s in h.GetProperty("strips").EnumerateArray()) { var l = Nums(s.GetProperty("line")); var q = new Vector2[l.Length / 2]; for (int i = 0; i < q.Length; i++) q[i] = new(l[i * 2], l[i * 2 + 1]); strips.Add(new Strip { line = q, y = Nums(s.GetProperty("y")), half = s.GetProperty("half").GetSingle(), road = s.GetProperty("road").GetBoolean() }); }
         for (int si = 0; si < strips.Count; si++) { var s = strips[si]; for (int i = 0; i + 1 < s.line.Length; i++) { Vector2 a = s.line[i], b = s.line[i + 1]; float r = s.half + 2.4f; for (int u = F(MathF.Min(a.X, b.X) - r); u <= F(MathF.Max(a.X, b.X) + r); u++) for (int v = F(MathF.Min(a.Y, b.Y) - r); v <= F(MathF.Max(a.Y, b.Y) + r); v++) { if (!cells.TryGetValue((u, v), out var c)) cells[(u, v)] = c = new(); c.Add((si, i)); } } }
         foreach (var q in h.GetProperty("pads").EnumerateArray()) pads.Add(new(q.GetProperty("name").GetString(), q.GetProperty("x0").GetSingle(), q.GetProperty("z0").GetSingle(), q.GetProperty("x1").GetSingle(), q.GetProperty("z1").GetSingle(), q.GetProperty("y").GetSingle()));
@@ -71,8 +71,8 @@ public sealed class Land
     Tile At(float x, float z) => tiles.GetValueOrDefault(((int)MathF.Floor(x / 100), (int)MathF.Floor(z / 100)));
     float City(float x, float z) { var t = At(x, z); if (t == null) return KERB; bool on = false; foreach (var r in t.asphalt) { if (!Inside(r[0], x, z)) continue; bool hole = false; for (int i = 1; i < r.Length; i++) if (Inside(r[i], x, z)) { hole = true; break; } if (!hole) { on = true; break; } } if (!on) return KERB; foreach (var h in t.hump) { float dx = x - h[0] / 100, dz = z - h[1] / 100, s = MathF.Sin(h[2]), c = MathF.Cos(h[2]), d = dx * s + dz * c; if (MathF.Abs(d) < HUMP && MathF.Abs(dx * c - dz * s) < h[3] / 200) return Hump(d); } return 0; }
     public float Base(float x, float z) => Out(x, z) ? Plan(x, z) : 0; // the large shape of the ground, without kerbs and speed breakers
-    public float Height(float x, float z) => Out(x, z) ? Plan(x, z) : City(x, z);
-    public float Foot(float x, float z) { if (Out(x, z)) return Plan(x, z); var t = At(x, z); if (t != null) foreach (var r in t.median) if (Inside(r[0], x, z)) return 0.36f; return City(x, z); }
+    public float Height(float x, float z) => inside?.Invoke(x, z) is float h ? h : Out(x, z) ? Plan(x, z) : City(x, z);
+    public float Foot(float x, float z) { if (inside?.Invoke(x, z) is float hi) return hi; if (Out(x, z)) return Plan(x, z); var t = At(x, z); if (t != null) foreach (var r in t.median) if (Inside(r[0], x, z)) return 0.36f; return City(x, z); }
     public bool Flat(float x, float z) => InTown(x, z) && !Strip_(x, z, out _); public float Water(float x, float z) => z < 1290 ? 0 : MathF.Max(0, SEA - Raw(x, z)); public float Open(float x, float z) => Ease(10, 170, Town(x, z));
     public bool OnRoad(float x, float z) { if (Strip_(x, z, out var s)) return s.s.road && s.e < 0; return InTown(x, z) && Foot(x, z) < 0.115f; }
     public int Surface(float x, float z) { if (!Out(x, z)) return 0; if ((Strip_(x, z, out var s) && s.e < 0.3f) || PadAt(x, z) != null) return 0; return z - Shore(x) > -116 ? 1 : 2; } // 0 road or paving, 1 sand, 2 grass and earth

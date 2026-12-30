@@ -52,11 +52,11 @@ public sealed class Walkers
     public sealed class Path { public Vector2[] p; public float[] cum; public float L, x0, x1, z0, z1; public int busy; } public enum M { Walk, Stand, Kerb, Cross, Dodge, Down, Flee, Fight, Yield, Stare, Call, Cop }
     public sealed class Person : Fighter
     {
-        public int dir; internal Path path, next; internal bool nextEnd; public float s, off, size, wait, natural, pace, tilt, vx, vz, stuck, bend, sx, sz, temper, cool, think, side = 1, gap = 1.5f, reel, angry, head, jam, way; public int turn = 1; public Color tint; internal M mode; public bool animal, brave, tough, beaten, victim, caller, cop, over; public Veh unit; internal Vector2 to, at; internal List<string> combo = new(); internal Person pal; internal Crowd.Look look = new();
+        public int dir; internal Path path, next; internal bool nextEnd; public float s, off, size, wait, natural, pace, tilt, vx, vz, stuck, bend, sx, sz, temper, cool, think, side = 1, gap = 1.5f, reel, angry, head, jam, way; public int turn = 1; public Color tint; internal M mode; public bool animal, brave, tough, beaten, victim, caller, cop, over; public Veh unit; public int lv; public float gate; public bool actor; internal Vector2 to, at; internal List<string> combo = new(); internal Person pal; internal Crowd.Look look = new();
         public bool Fighting => mode == M.Fight || angry > 0; public Person() { clip = "walk"; }
     }
     readonly Land land; public readonly Crowd crowd; readonly Signals signals; readonly List<Path> paths = new(); readonly Dictionary<(int, int), List<(Path p, bool end, Vector2 q)>> cells = new(); public readonly List<Person> list = new(); public int target = 60; public float range = 110; int tick; List<(Path p, float sum)> close; float cx, cz, cr, sum, room; public Action<Person, Veh, float> onKnock; public Action onReport; public Action<Person, float> onCop; Foot foot;
-    public readonly List<(float x, float z)> onRoad = new();
+    public readonly List<(float x, float z)> onRoad = new(); public Func<float, float, float, int> level = (_, _, _) => 0;
     public Walkers(Land land, Crowd crowd, Signals signals)
     {
         this.land = land; this.crowd = crowd; this.signals = signals;
@@ -90,7 +90,7 @@ public sealed class Walkers
         onRoad.Clear(); if (++tick % 20 == 0) { list.RemoveAll(w => { bool go = w.over || (!w.cop && U.Hyp(w.x - ex, w.z - ez) > range + 15); if (go) { w.rag?.End(); w.rag = null; w.DropBody(); } return go; }); Pick(ex, ez); for (int i = 0; i < 10 && list.Count < Most; i++) Spawn(ex, ez, eyaw, false); }
         for (int n = 0; n < list.Count; n++)
         {
-            var w = list[n]; if (w.act != null) { w.act.t += dt * w.act.rate; if (w.act.t > w.act.end) w.act = null; } w.st = MathF.Min(100, w.st + (w.act != null ? 2 : 15) * dt); w.poise = MathF.Max(0, w.poise - 9 * dt); if (w.kx != 0 || w.kz != 0) { w.x += w.kx * dt; w.z += w.kz * dt; float k = MathF.Exp(-7 * dt); w.kx *= k; w.kz *= k; if (MathF.Abs(w.kx) + MathF.Abs(w.kz) < 0.05f) w.kx = w.kz = 0; Solid(w); }
+            var w = list[n]; land.walls.Floor = w.lv; w.gate -= dt; if (w.act != null) { w.act.t += dt * w.act.rate; if (w.act.t > w.act.end) w.act = null; } w.st = MathF.Min(100, w.st + (w.act != null ? 2 : 15) * dt); w.poise = MathF.Max(0, w.poise - 9 * dt); if (w.kx != 0 || w.kz != 0) { w.x += w.kx * dt; w.z += w.kz * dt; float k = MathF.Exp(-7 * dt); w.kx *= k; w.kz *= k; if (MathF.Abs(w.kx) + MathF.Abs(w.kz) < 0.05f) w.kx = w.kz = 0; Solid(w); }
             if (w.rag != null)
             {
                 w.rag.Step(dt, threats); w.x = w.sx = w.rag.X; w.z = w.sz = w.rag.Z; if (w.rag.rise < 0) { if (w.rag.still > 0.5f) w.wait -= dt; if (w.wait < 0) w.rag.GetUp(); }
@@ -111,8 +111,8 @@ public sealed class Walkers
                 case M.Kerb: { w.wait -= dt; var go = signals.Walk(w.x, w.z); bool clear = true; foreach (var v in threats) { float s = U.Hyp(v.vx, v.vz); if (s < 1.5f) continue; float mx = (w.x + w.to.X) / 2 - v.x, mz = (w.z + w.to.Y) / 2 - v.z, fw = (mx * v.vx + mz * v.vz) / s; if (fw > -3 && fw < s * 3.2f && MathF.Abs(mx * v.vz - mz * v.vx) / s < 5) { clear = false; break; } } if ((clear && go != false) || w.wait < -25) { w.mode = M.Cross; w.clip = "walk"; } break; }
                 default: Stride(w, dt); break;
             }
-            Keep(w); Pose(w, dt); w.y += (land.Foot(w.x, w.z) - w.y) * U.Damp(14, dt); if (land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z));
-        }
+            Keep(w); Pose(w, dt); w.y += (land.Foot(w.x, w.z) - w.y) * U.Damp(14, dt); w.lv = level(w.x, w.z, w.y); if (land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z));
+        } land.walls.Floor = 0;
     }
     void Stride(Person w, float dt)
     {

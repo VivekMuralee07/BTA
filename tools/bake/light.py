@@ -2,13 +2,13 @@
   grid.webp   seen from above, 1 m a pixel. Red: street lamps. Green: light from shops. Blue: how much sky the ground sees.
   sky_*.webp, env_*.webp   evening, night and rain, from Poly Haven skies (CC0)
 Usage: python3 -I tools/bake/light.py <folder with the 2k .hdr files>      Needs: numpy, pillow"""
-import json, sys
+import json, os, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[2]; sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hdr import read
-TEX = ROOT / 'public/tex'; D = json.loads((ROOT / 'public/map/indiranagar.json').read_text())
+BIG = os.environ.get('BIG'); TEX = ROOT / ('assets/godot_tex' if BIG else 'public/tex'); D = json.loads((ROOT / ('godot/data/map.json' if BIG else 'public/map/indiranagar.json')).read_text())
 
 def grid():
     X0, Z0, W, H = -620, -1720, 1440, 2340; high = Image.new('F', (W, H)); g = ImageDraw.Draw(high); trees = np.zeros((H, W), np.float32); shop = np.zeros((H, W), np.float32)
@@ -67,6 +67,7 @@ def sky(name, file, u, size, gain, grade=(1, 1, 1), ground=(.16, .14, .11)):
 
 if __name__ == '__main__':
     grid()
+    if BIG: sys.exit()
     az = lambda x, z: (np.arctan2(z, x) / 2 / np.pi + .5) % 1
     sky('evening', 'belfast_sunset_puresky', az(-.45, .89), (3072, 768), .3, (1.12, .92, .86))
     sky('night', 'qwantani_moonrise_puresky', az(.62, -.78), (2048, 512), .42, (.8, .95, 1.25))

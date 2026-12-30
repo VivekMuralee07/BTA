@@ -2,14 +2,14 @@
    python tools/interiors.py
 Writes into public/map/indiranagar.json, per building: r = [[edge, cm along it from the left end to the
 middle of the room's front, which room], ...]. A person must be able to walk there from the road."""
-import json, math, random, sys
+import json, math, os, random, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 from shapely.geometry import Polygon
 from shapely.strtree import STRtree
-PATH = Path(__file__).resolve().parent.parent / 'public/map/indiranagar.json'; data = json.loads(PATH.read_text())
+PATH = Path(__file__).resolve().parent.parent / ('godot/data/map.json' if os.environ.get('BIG') else 'public/map/indiranagar.json'); data = json.loads(PATH.read_text())
 # name, width, depth, storeys, middle of the door from the middle of the front, half width of the door
 ROOMS = [('home1', 5.0, 6.0, 1, -1.2, .57), ('home2', 7.0, 8.5, 1, -2.2, .57), ('duplex1', 6.0, 8.0, 2, 1.7, .57), ('duplex2', 8.0, 9.5, 2, -2.7, .57),
          ('kirana', 5.0, 6.0, 1, 0, 1.2), ('salon', 5.0, 6.0, 1, 1.4, .7), ('cafe', 7.0, 8.5, 1, 0, .8), ('boutique', 7.0, 8.5, 2, 0, .9), ('office', 8.0, 9.5, 1, -2.6, .7), ('gadgets', 5.0, 6.0, 1, -1.2, .7), ('bank', 14.0, 14.0, 2, 0, 1.2)]

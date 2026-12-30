@@ -1,7 +1,7 @@
 """Turn data/raw.json.gz into public/map/indiranagar.json, the file the game loads.
 Units in the output are centimetres; x east, z south, origin at the 100 Feet Road
 and 12th Main junction. Needs: pip install shapely. Run again after editing."""
-import gzip, heapq, json, math, random
+import gzip, heapq, json, math, os, random
 from collections import defaultdict
 from pathlib import Path
 import shapely
@@ -69,6 +69,8 @@ route = substring(route, max(0, north['g'].length - 75), route.length)
 print('route to wall', round(route.length), 'm')
 
 region = unary_union([Point(0, 0).buffer(RADIUS, 48), route.buffer(CORRIDOR), wall_road['g'].buffer(WALL_AREA)]).buffer(60).buffer(-60)
+if os.environ.get('BIG'):  # the Android game has the whole neighbourhood, not only a strip along the main roads
+    region = unary_union([region, shapely.box(-590, -1300, 770, 425)]).buffer(40).buffer(-40)
 region = Polygon(region.exterior).simplify(1.5)
 outer = region.buffer(MARGIN)
 print('area km2', round(region.area / 1e6, 2))
@@ -432,6 +434,23 @@ data = dict(tileSize=TILE, bounds=flat(region.exterior.coords), tiles=list(tiles
     poles=[[int(m), *[[R(x), R(z), Y(y)] for x, z, y in run]] for run, m in runs],
     mural=[flat(m.coords) for m in mural_parts], route=flat(route.simplify(.3).coords), spawn=[R(s.x + math.cos(yaw) * 1.6), R(s.y - math.sin(yaw) * 1.6), Y(yaw)])
 (ROOT / 'public/map').mkdir(parents=True, exist_ok=True)
-path = ROOT / 'public/map/indiranagar.json'
+path = ROOT / ('godot/data/map.json' if os.environ.get('BIG') else 'public/map/indiranagar.json')
+if os.environ.get('BIG'):  # the invented roads of the country are tied to these junctions, and the pub takes the place of one house
+    want = {183: (26.62, 457.37), 181: (18.83, 487.24), 41: (485.19, -1348.65), 38: (490.82, -1356.23)}; ends = {}
+    for e in edges: ends[e[0]] = e[-1][:2]; ends[e[1]] = e[-1][-2:]
+    for e in narrow: ends[e[0]] = e[-1][:2]; ends[e[1]] = e[-1][-2:]
+    swap = {}
+    for number, (x, z) in want.items():
+        got = min(ends, key=lambda k: math.dist((ends[k][0] / 100, ends[k][1] / 100), (x, z))); print('junction', number, 'was', got, 'off by', round(math.dist((ends[got][0] / 100, ends[got][1] / 100), (x, z)), 2)); swap[got] = number
+    spare = max(ends) + 1
+    for number in want:
+        if number not in swap: swap[number] = spare; spare += 1
+    data['roads'] = [(swap.get(e[0], e[0]), swap.get(e[1], e[1]), *e[2:]) for e in edges]; data['narrow'] = [(swap.get(e[0], e[0]), swap.get(e[1], e[1]), *e[2:]) for e in narrow]
+    site = shapely.box(23.6, 28.5, 47.1, 45.8)
+    for t in data['tiles']:
+        for b in t['build']:
+            q = Polygon([(b['p'][i] / 100, b['p'][i + 1] / 100) for i in range(0, len(b['p']), 2)]).buffer(0)
+            if b['s'] == 29594: b['s'] += 1
+            if q.intersection(site).area > 5: b['s'] = 29594; print('makes way for the pub', round(q.area), 'm2')
 path.write_text(json.dumps(data, separators=(',', ':')))
 print('tiles', len(tiles), 'size kB', path.stat().st_size // 1000, 'gz', len(gzip.compress(path.read_bytes())) // 1000)

@@ -1,7 +1,7 @@
 # Copies pictures from the browser game into the Godot project and writes how each is to be imported.
-import os, shutil, sys, glob
+import os, shutil, sys, glob, gzip
 root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')); g = os.path.join(root, 'godot'); src = sys.argv[1]
-for d in ('tex', 'people', 'data', 'fonts'): os.makedirs(os.path.join(g, d), exist_ok=True)
+for d in ('tex', 'people', 'data', 'fonts', 'rooms', 'faces', 'guns'): os.makedirs(os.path.join(g, d), exist_ok=True)
 PEOPLE = {}
 def put(f, to, normal=0, mode=2, mips=True, hq=True):
     if not os.path.exists(to) or os.path.getmtime(f) > os.path.getmtime(to): shutil.copy2(f, to)
@@ -26,11 +26,21 @@ detect_3d/compress_to=0
 '''
     p = to + '.import'
     if not os.path.exists(p): open(p, 'w').write(imp)
-for f in glob.glob(f'{root}/public/tex/*.webp') + glob.glob(f'{root}/assets/godot_tex/*.webp') + glob.glob(f'{src}/tex/*.png'):
+own = {os.path.basename(f) for f in glob.glob(f'{root}/assets/godot_tex/*.webp')}
+for f in [f for f in glob.glob(f'{root}/public/tex/*.webp') if os.path.basename(f) not in own] + glob.glob(f'{root}/assets/godot_tex/*.webp') + glob.glob(f'{src}/tex/*.png'):
     n = os.path.basename(f); flat = n.startswith(('sky', 'env', 'grid')); put(f, f'{g}/tex/{n}', normal=1 if n[:-5].endswith('_n') else 2, mode=0 if flat else 2, mips=not flat)
 for f in glob.glob(f'{root}/public/people/*.webp'):
     if os.path.exists(f[:-5] + '_hd.webp'): continue # the finer one is used
     put(f, f'{g}/people/{os.path.basename(f)}', normal=2)
+for f in glob.glob(f'{root}/public/venues/*.webp'): # the rooms behind the doors
+    n = os.path.basename(f)
+    if not n.endswith('_pano.webp'): put(f, f'{g}/rooms/{n}', normal=1 if n[:-5].endswith('_n') else 2, mips=not n[:-5].endswith('_light'))
+for f in glob.glob(f'{root}/public/venues/*.bin'):
+    b = open(f, 'rb').read(); b = gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b
+    open(f'{g}/data/room_{os.path.basename(f)}.gz', 'wb').write(gzip.compress(b, 9))
+for f in glob.glob(f'{root}/public/story/*.webp'): put(f, f'{g}/faces/{os.path.basename(f)}', normal=2, mode=0, mips=False)
+for f in glob.glob(f'{root}/assets/godot_guns/*'):
+    if f.endswith('.webp'): put(f, f'{g}/guns/{os.path.basename(f)}', normal=2)
+    else: shutil.copy2(f, f'{g}/data/')
 for f in glob.glob(f'{src}/*.bin.gz'): shutil.copy2(f, f'{g}/data/')
-for n, to in (('indiranagar', 'map'), ('names', 'names')): shutil.copy2(f'{root}/public/map/{n}.json', f'{g}/data/{to}.json')
 print(len(os.listdir(f'{g}/tex')), len(os.listdir(f'{g}/people')))
