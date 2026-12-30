@@ -120,7 +120,7 @@ public partial class Main
         if (r.hunt != null) Pursue(dt); marks.Clear(); string f = StepTick(q, dt); if (f == "") NextStep(); else if (f != null) Fail(f);
     }
     // --- Words
-    void Subs(float dt) { if (subs.Count == 0) { if (board.sub != null) board.sub = null; return; } if (subT <= 0) { var (w, t) = subs[0]; var p = Person(w); subT = 2 + t.Length * 0.052f; board.sub = (p.name, p.tint, t); audio.Play("latch", 0.3f); } if ((subT -= dt) <= 0) { subs.RemoveAt(0); subT = 0; if (subs.Count == 0) board.sub = null; } }
+    void Subs(float dt) { board.low = foot.active; if (subs.Count == 0) { if (board.sub != null) board.sub = null; return; } if (subT <= 0) { var (w, t) = subs[0]; var p = Person(w); subT = 2 + t.Length * 0.052f; board.sub = (p.name, p.tint, t); audio.Play("latch", 0.3f); } if ((subT -= dt) <= 0) { subs.RemoveAt(0); subT = 0; if (subs.Count == 0) board.sub = null; } }
     static List<(string, string)> Lines(JsonElement q, string k = "lines") => Each(q, k).Select(l => (l[0].GetString(), l[1].GetString())).ToList();
     void Roll(List<(string who, string text)> lines, bool apart, JsonElement? choice)
     {
