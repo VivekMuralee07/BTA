@@ -49,3 +49,44 @@ public partial class Main
         }
     }
 }
+
+// Pictures of the story's screens and moments: --look name
+public partial class Main
+{
+    void Pose(string what)
+    {
+        var f = what.Split(':'); string a = f.Length > 1 ? f[1] : ""; if (f[0] == "page") { save.stars["c1m1"] = 3; save.stars["c1m2"] = 2; save.money = 48250; offersFor = null; board.Open(() => a switch { "shop" => ShopPage(), "h1" => HeistPage("h1"), "detail" => Detail(NextMission), "job" => JobPage("race", 0), _ => Missions(a) }); return; }
+        if (f[0] == "map") { hud.onMap(); nav.Set(850, -2224, "The hilltop"); for (int i = 0; i < 3; i++) nav.Update(1, Ex, Ez, 0, false); return; }
+        if (f[0] == "gun") { if (!foot.active) Door(); guns.Give(a, 90); return; }
+        // mission:step — jump into a mission just before a step and let it run
+        if (f[0] == "tale") { var d = tale.FirstOrDefault(m => m.id == a) ?? jobs.FirstOrDefault(j => j[0].id == a)?[0]; board.quick = true; if (d == null) { Heist(a); d = run?.d; } else Begin(d); int to = int.Parse(f[2]), b = 0, last = -1; for (int i = 0; i < 60 * 400 && run != null && run.i < to; i++) { if (run.i != last) { last = run.i; b = 0; } Cheat(0, ++b); Sim(default, default, 1 / 60f); guns.Update(1 / 60f, 0); loot.Update(1 / 60f, Ex, Ez); foot.hp = 100; StoryStep(1 / 60f); } for (int i = 0; i < 20; i++) { Sim(default, default, 1 / 60f); StoryStep(1 / 60f); } if (f.Length > 3) for (int i = 20; i < int.Parse(f[3]); i++) { Cheat(0, i); Sim(default, default, 1 / 60f); guns.Update(1 / 60f, 0); loot.Update(1 / 60f, Ex, Ez); StoryStep(1 / 60f); foot.hp = 100; } rig.snap = true; board.quick = false; }
+    }
+}
+
+// How hard are the gunfights? A plain player: walks at them, shoots what it is offered, never takes cover.
+public partial class Main
+{
+    void Duel(string only)
+    {
+        ready = false; const float dt = 1 / 60f; police.onBusted = () => police.Reset(); foreach (var diff in DIFFS) foreach (var m in tale.Concat(jobs.Where(j => j[0].id is "bounty" or "crates").SelectMany(j => new[] { j[0], j[4] }))) if ((only == "1" || m.id.StartsWith(only)) && Steps(m).Any(s => Str(s, "do") == "fight" && Each(s, "foes").Any(f => Str(f, "gun") != null)))
+        {
+            save = guns_reset(diff.name); Begin(m); int last = -1, b = 0; float took = 0, lowest = 100, t = 0, lost = 0; int deaths = 0, shots = guns.shotN, hits = guns.hitN; string log = ""; float side = 1, turn = 0; var double_ = new Walkers.Person(); var was = Vector2.Zero;
+            while (run != null && !run.over)
+            {
+                if (run.i != last) { last = run.i; b = 0; t = 0; } b++; bool armed = run.q?.act == "fight" && Each(run.q.q, "foes").Any(f => Str(f, "gun") != null); if (!armed) { Cheat(0, b); Sim(default, default, dt); foot.hp = MathF.Max(foot.hp, 100); } else
+                {
+                    if (b == 1) { foot.hp = 100; lost = 0; if (!foot.active) { car.v.vx = car.v.vz = 0; car.Use(car.v); Door(); } if (guns.Held == null) guns.Hold(save.clip.Keys.LastOrDefault() ?? ""); if (guns.Held == null) guns.Give("pistol", 60); } if (guns.Ammo < 5) save.ammo[save.held] = 60; t += dt; float hp = foot.hp; var foe = run.q.foes.Where(w => !w.beaten).OrderBy(w => Hd(w.x, w.z, foot.x, foot.z) + MathF.Abs(w.y - foot.y) * 5).FirstOrDefault(); (float x, float y, bool run) go = default;
+                    if (foe != null) { float tx = foe.x, tz = foe.z; if (run.q.p.room != null && Outside(run.q.p)) { tx = run.q.p.door.x; tz = run.q.p.door.z; if (Hd(tx, tz, foot.x, foot.z) < 1.2f || b % 900 < 20) { foot.x = foot.px = run.q.p.x; foot.z = foot.pz = run.q.p.z; foot.y = foot.py = run.q.p.y ?? foot.y; foot.lv = run.q.p.lv; } } float d = Hd(tx, tz, foot.x, foot.z); double_.x = foot.x; double_.z = foot.z; double_.lv = foot.lv; if (b % 8 == 0) double_.step = rooms.Way(double_, tx, tz, foe.lv); if (guns.target == null && !foe.sees && double_.step is Vector2 wp) { tx = wp.X; tz = wp.Y; } rig.yaw = MathF.Atan2(tx - foot.x, tz - foot.z); if (guns.target == null || d > 22) go = (turn > 0 ? side : 0, -1, d > 25); if (b % 60 == 0) { if (was.DistanceTo(new(foot.x, foot.z)) < 0.6f && go.y != 0) { turn = 1.2f; side = -side; } was = new(foot.x, foot.z); } turn -= dt; if (t > 100) { foot.x = foot.px = foe.x + 2; foot.z = foot.pz = foe.z; foot.y = foot.py = foe.y; foot.lv = foe.lv; t = 60; } }
+                    Sim(default, go, dt); if (foot.hp < hp) lost += hp - foot.hp; if (foot.hp <= 0) { deaths++; foot.hp = 100; if (deaths > 12) break; }
+                }
+                if (armed && Arg("say") != null && b % 240 == 1) GD.Print($"   {t:0}s me {foot.x:0.0},{foot.z:0.0},{foot.y:0.0} lv{foot.lv} hp {foot.hp:0} rag {foot.rag != null} target {guns.target != null} clip {guns.Clip} | " + string.Join("; ", run.q.foes.Select(w => $"{w.x:0.0},{w.z:0.0},{w.y:0.0} lv{w.lv} {w.mode} hp{w.hp:0} {w.gun} sees {w.sees} rag {w.rag != null} {w.clip}"))); guns.fire = armed && guns.target != null && b % 20 < 14; guns.Update(dt, 0); loot.Update(dt, Ex, Ez); int i0 = run.i; if (armed) { took = t; lowest = MathF.Min(lowest, foot.hp); } StoryStep(dt); if (armed && (run == null || run.i != i0)) { log += $" step {i0}: {took:0} s, lost {lost:0} hp;"; } if (b > 60 * 240) { log += " STUCK"; break; }
+            }
+            GD.Print($"{diff.name} {m.id}{(m.job != null ? m.level : "")}:{log} deaths {deaths}, hit {(guns.hitN - hits) * 100f / MathF.Max(1, guns.shotN - shots):0}% of {guns.shotN - shots}"); if (run != null) { if (run.over) After(); else Quit(); }
+        }
+        GetTree().Quit(); Save guns_reset(string d) { save.clip.Clear(); save.ammo.Clear(); save.held = ""; save.armour = 0; save.diff = d; return save; }
+    }
+}
+public partial class Main { void MazeMap(string a) { var q = a.Split(','); var r = rooms.Find(q[0], q.Length > 1 ? float.Parse(q[1]) : 0, q.Length > 2 ? float.Parse(q[2]) : 0); rooms.Force(r); foreach (int lv in r.up > 0 ? new[] { 0, 1 } : new[] { 0 }) GD.Print($"{r.name} lv {lv}\n" + new Maze(land, r).Show(lv)); GetTree().Quit(); } }
+public partial class Main { void Where_(string a) { var q = a.Split(',').Select(float.Parse).ToArray(); var w = new Walkers.Person { x = q[0], z = q[1], who = 3 }; var r = rooms.Find("office", -28, -214); rooms.Force(r); for (int i = 0; i < 12; i++) { var m = rooms.Way(w, q[2], q[3], 0); var l = r.Local(w.x, w.z); GD.Print($"at {w.x:0.00},{w.z:0.00} local {l.X:0.0},{l.Y:0.0} in {r.Has(w.x, w.z, 0)} gate {w.gate:0.0} step {m} door {r.dx} goal in {r.Has(q[2], q[3], 0)} trail {w.trail?.Count}"); if (m is Vector2 g) { w.x = g.X; w.z = g.Y; } w.gate -= 0.5f; } GetTree().Quit(); } }
+// Walk somebody from the door to every usable spot of every kind of room, and say where they stick
+public partial class Main { void ReachAll() { var seen = new HashSet<string>(); int ok = 0, bad = 0; walkers.list.Clear(); foreach (var r in rooms.all.ToList()) { if (r.open || !seen.Add(r.name)) continue; rooms.Force(r); var spots = r.spots.ToList(); foreach (var s in spots) { var a = r.World(r.dx, 1.8f); var w = walkers.Add(3, a.X, a.Y, 0, Colors.White, Walkers.M.Act); w.y = r.y; float t = 0, best = 99, bx = 0, bz = 0; int bl = 0; for (; t < 45; t += 1 / 30f) { land.walls.Floor = w.lv; w.gate -= 1 / 30f; w.actor = true; rooms.Update(1 / 30f, w.x, w.z, foot, walkers.list); walkers.Seek(w, s.x, s.z, s.lv, 3.4f, 1 / 30f); w.y = land.Foot(w.x, w.z); w.lv = rooms.Level(w.x, w.z, w.y); float d = Hd(w.x, w.z, s.x, s.z) + (w.lv != s.lv ? 50 : 0); if (d < best) { best = d; } bx = w.x; bz = w.z; bl = w.lv; if (Arg("say") != null && r.name == "mall" && t > 40 && t < 40.4f) GD.Print($"reach . {r.Local(w.x, w.z)} step {(w.step is Vector2 z ? r.Local(z.X, z.Y).ToString() : "")} yaw {w.yaw:0.00} head {w.head:0.00} want {MathF.Atan2((w.step?.X ?? 0) - w.x, (w.step?.Y ?? 0) - w.z):0.00} v {w.vf:0.00} hits {string.Join(";", land.walls.Circle(w.x, w.z, 0.25f, 0.4f))}"); if (d < 0.9f) break; } if (best < 1.3f) ok++; else { bad++; var l = r.Local(bx, bz); var g = r.Local(s.x, s.z); GD.Print($"reach {r.name} {s.kind} at {g.X:0.0},{g.Y:0.0} lv{s.lv}: stuck {best:0.0} m off at {l.X:0.0},{l.Y:0.0} lv{bl} jam {w.jam:0.0} step turn {land.walls.Clear(w.x, w.z, w.step?.X ?? w.x, w.step?.Y ?? w.z, 0.4f):0.00} hits {string.Join(";", land.walls.Circle(w.step?.X ?? w.x, w.step?.Y ?? w.z, 0.26f, 0.4f).Select(h => h.depth))} {(w.step is Vector2 q ? r.Local(q.X, q.Y).ToString() : "")}"); } walkers.list.Remove(w); } } GD.Print($"reach: {ok} spots reached, {bad} not, {seen.Count} kinds of room"); GetTree().Quit(); } }

@@ -6,7 +6,7 @@ public sealed class Spot { public string kind; public float x, y, z, yaw; public
 // One place that can be entered: a room behind a door in town, or the pub, the mall, the beach shack, the tea stall.
 public sealed class Room
 {
-    public string name, title; public float ax, az, y, yaw, s, c, dx, hw, dist, w = 4, d = 9, up, over; public float[] stairs; public bool site, home, open, ready, was; public Walls.Seg shut, vaultWall; public Leaf leaf; public Node3D node, inner, vault; public readonly List<Spot> spots = new(); public readonly List<Walkers.Person> folk = new(); public JsonElement head;
+    public string name, title; public float ax, az, y, yaw, s, c, dx, hw, dist, w = 4, d = 9, up, over; public float[] stairs; public bool site, home, open, ready, was; public Walls.Seg shut, vaultWall; public Maze maze; public Leaf leaf; public Node3D node, inner, vault; public readonly List<Spot> spots = new(); public readonly List<Walkers.Person> folk = new(); public JsonElement head;
     public Vector2 World(float x, float z) => new(ax + x * c + z * s, az - x * s + z * c); public Vector2 Local(float x, float z) { float a = x - ax, b = z - az; return new(a * c - b * s, a * s + b * c); }
     public bool Has(float x, float z, float m = 0) { var q = Local(x, z); return MathF.Abs(q.X) < w + m && q.Y < m && -q.Y < d + m; }
     public Vector2 Front(float far = 2.2f) => World(dx, far);
@@ -42,10 +42,11 @@ public sealed class Rooms
     public int Level(float x, float z, float y) { foreach (var r in live) if (r.up > 0 && r.ready && r.Has(x, z, 0.2f)) return y > r.y + r.up * 0.5f ? 1 : 0; return 0; }
     bool On(Room r, float x, float z) { var q = r.Local(x, z); float lo = MathF.Min(r.stairs[2], r.stairs[3]), hi = MathF.Max(r.stairs[2], r.stairs[3]); return q.X > r.stairs[0] - 0.1f && q.X < r.stairs[1] + 0.1f && -q.Y > lo - 0.1f && -q.Y < hi + 0.1f; }
     // For someone on foot making for (x, z): the next point on the way, through doors and up or down stairs. Null: straight on
-    public Vector2? Way(Walkers.Person w, float x, float z, int lv)
+    public Vector2? Way(Walkers.Person w, float x, float z, int lv) { climb = false; var m = Step_(w, x, z, lv); if (climb) return m; var r = Within(w.x, w.z); if (r == null) { if (m != null && w.gate > 0) return m; var o = m ?? new Vector2(x, z); land.walls.Floor = 0; w.trailT -= 0.13f; return U.Hyp(o.X - w.x, o.Y - w.z) < 1.2f ? m : (yard ??= new Yard(land)).Next(w, o.X, o.Y) ?? m; } if (On_(r, w)) return m; var g = m ?? new Vector2(x, z); if (!r.Has(g.X, g.Y, 0.1f)) return m; return (r.maze ??= new Maze(land, r)).Next(w.x, w.z, g.X, g.Y, w.lv); } Yard yard; bool climb; bool On_(Room r, Walkers.Person w) => r.stairs != null && On(r, w.x, w.z);
+    Vector2? Step_(Walkers.Person w, float x, float z, int lv)
     {
         if (live.Count == 0) return null; Room mine = Within(w.x, w.z), den = Within(x, z); int my = w.lv;
-        if (mine?.stairs != null && (mine != den ? my > 0 : my != lv || On(mine, w.x, w.z))) { var S = mine.stairs; float m = (S[0] + S[1]) / 2, e = MathF.Sign(S[3] - S[2]); bool up = mine == den && lv > 0, on = On(mine, w.x, w.z); Vector2 foot = mine.World(m, -(S[2] - e * 0.5f)), top = mine.World(m, -(S[3] + e * 0.5f)), from = up ? foot : top, to = up ? top : foot; if (on || U.Hyp(from.X - w.x, from.Y - w.z) < 0.6f) return to; if (mine == den ? my != lv : my > 0) return from; }
+        if (mine?.stairs != null && (mine != den ? my > 0 : my != lv || On(mine, w.x, w.z))) { var S = mine.stairs; float m = (S[0] + S[1]) / 2, e = MathF.Sign(S[3] - S[2]); bool up = mine == den && lv > 0, on = On(mine, w.x, w.z); Vector2 foot = mine.World(m, -(S[2] - e * 0.5f)), top = mine.World(m, -(S[3] + e * 0.5f)), from = up ? foot : top, to = up ? top : foot; if (on || U.Hyp(from.X - w.x, from.Y - w.z) < 0.6f) { climb = true; return to; } if (mine == den ? my != lv : my > 0) return from; }
         if (den == mine) { w.gate = 0; return null; } var v = mine ?? den; Vector2 a = v.World(v.dx, mine != null ? -1.2f : 1.8f), b = v.World(v.dx, mine != null ? 1.8f : -1.2f); if (w.gate <= 0 && U.Hyp(a.X - w.x, a.Y - w.z) < 0.9f) w.gate = 4; return w.gate > 0 ? b : a;
     }
     void Near<T>(Dictionary<(int, int), List<T>> m, float x, float z, float r, Action<T> f) { int n = (int)MathF.Ceiling(r / CELL); var (i, j) = C(x, z); for (int p = i - n; p <= i + n; p++) for (int q = j - n; q <= j + n; q++) if (m.TryGetValue((p, q), out var l)) foreach (var o in l) f(o); }
