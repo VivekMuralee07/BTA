@@ -17,8 +17,8 @@ public sealed class Car
     public void Use(Veh n)
     {
         v = n; n.mode = Mode.Mine; n.fall = 0; n.tilt = 0; n.vx = n.vz = n.w = 0; speed = steer = heave = heaveV = pitch = pitchV = roll = rollV = accel = lateral = bump = vy = 0; health = MathF.Max(20, 100 - n.dmg * 0.7f); n.onHit = Hit; foreach (var m in skin) m.QueueFree(); skin.Clear(); if (whole != null) { whole.Count = 0; whole.Send(); whole.Node.QueueFree(); whole = null; } var k = n.k;
-        if (k.wheel != null) { var mat = Mats.Body(k.name == "car" ? "mine" : k.name, false); void Put(Node3D to, Mesh g, bool flip) { var m = new MeshInstance3D { Mesh = g, MaterialOverride = mat }; if (flip) m.RotationDegrees = new(0, 180, 0); to.AddChild(m); m.SetInstanceShaderParameter("paint", n.paint.LinearToSrgb()); skin.Add(m); } Put(body, k.body, false); for (int i = 0; i < 4; i++) { wheels[i].Position = k.wheels[i]; Put(wheels[i], k.wheel, k.wheels[i].X < 0); } }
-        else whole = new Many(into, k.whole, Mats.Get("painted"), 1, false);
+        if (k.wheel != null) { var mat = own = Mats.Body(k.name == "car" ? "mine" : k.name, false); Fleet.Dents(own, v); void Put(Node3D to, Mesh g, bool flip) { var m = new MeshInstance3D { Mesh = g, MaterialOverride = mat }; if (flip) m.RotationDegrees = new(0, 180, 0); to.AddChild(m); m.SetInstanceShaderParameter("paint", n.paint.LinearToSrgb()); skin.Add(m); } Put(body, Fine?.Invoke(k.name, k.body) ?? k.body, false); for (int i = 0; i < 4; i++) { wheels[i].Position = k.wheels[i]; Put(wheels[i], k.wheel, k.wheels[i].X < 0); } }
+        else { own = null; whole = new Many(into, k.whole, Mats.Get("painted"), 1, false); }
         float h = land.Height(n.x, n.z) - land.Base(n.x, n.z); Array.Fill(wy, h); heave = h; Settle(); n.Snap(); Save();
     }
     void Settle() { var l = Lie(); v.y = l.y; tilt = l.pitch; bank = v.k.two ? 0 : l.roll; vy = air = 0; }
@@ -31,7 +31,7 @@ public sealed class Car
         float hit = rise - vy, flew = air; v.y = l.y; vy = rise; air = 0; if (flew > 0.12f) { heaveV -= MathF.Min(3.2f, hit * 0.4f); pitchV += (tilt - l.pitch) * 3; onLand?.Invoke(hit); if (hit > 6.5f) { float dv = (hit - 6) * 0.8f; health = MathF.Max(0, health - dv * 5); onCrash?.Invoke(v.x, v.z, dv); } }
         float k = 1 - MathF.Exp(-22 * dt), a = tilt, b = bank; tilt += (l.pitch - a) * k; bank += ((v.k.two ? 0 : l.roll) - b) * k; tiltV = U.Clamp((tilt - a) / dt, -1.5f, 1.5f); bankV = U.Clamp((bank - b) / dt, -1, 1);
     }
-    public void Hit(float x, float z, float nx, float nz, float dv) { if (dv < 0.9f || (lastHit > time - 0.12f && dv < lastDv * 1.3f)) return; lastHit = time; lastDv = dv; health = MathF.Max(0, health - (dv - 0.9f) * 3.6f * D.take); v.dmg = 100 - health; onCrash?.Invoke(x, z, dv); }
+    public void Hit(float x, float z, float nx, float nz, float dv) { if (dv < 0.9f || (lastHit > time - 0.12f && dv < lastDv * 1.3f)) return; lastHit = time; lastDv = dv; health = MathF.Max(0, health - (dv - 0.9f) * 3.6f * D.take); v.dmg = 100 - health; v.Dent(x, z, nx, nz, dv); if (own != null) Fleet.Dents(own, v); onCrash?.Invoke(x, z, dv); }
     public void Step(Wheel inp, float dt)
     {
         Save(); time += dt; float power = health <= 0 ? 0 : health > 45 ? 1 : 0.45f + health / 82, sin = MathF.Sin(v.yaw), cos = MathF.Cos(v.yaw), f = v.vx * sin + v.vz * cos, r = -v.vx * cos + v.vz * sin, f0 = f, abs = MathF.Abs(f);
@@ -59,7 +59,7 @@ public sealed class Car
         float B = D.@base, T = D.track, k = U.Damp(28, dt); for (int i = 0; i < 4; i++) { float fo = i < 2 ? B / 2 : -B / 2, ro = i % 2 == 1 ? T / 2 : -T / 2, x = v.x + sin * fo - cos * ro, z = v.z + cos * fo + sin * ro, rough = ground > 0 ? MathF.Sin(x * 1.9f + z * 0.7f) * MathF.Sin(z * 1.7f - x * 0.6f) * (ground == 2 ? 0.035f : 0.018f) * MathF.Min(1, MathF.Abs(speed) / 5) : 0, h = air > 0.04f ? -0.11f : land.Flat(x, z) ? land.Height(x, z) : rough; wy[i] += (h - wy[i]) * k; }
         void S(ref float p, ref float q, float to) { q += ((to - p) * 170 - q * 15) * dt; p += q * dt; } S(ref heave, ref heaveV, (wy[0] + wy[1] + wy[2] + wy[3]) / 4); S(ref pitch, ref pitchV, (wy[2] + wy[3] - wy[0] - wy[1]) / 2 / B - accel * 0.0045f); S(ref roll, ref rollV, v.k.two ? U.Clamp(lateral * 0.07f, -0.7f, 0.7f) : (wy[0] + wy[2] - wy[1] - wy[3]) / 2 / T - lateral * 0.0055f);
     }
-    public Vector3 At; public float Yaw;
+    ShaderMaterial own; public Func<string, Mesh, Mesh> Fine; public Vector3 At; public float Yaw;
     public void Render(float a, float night, bool inside)
     {
         At = new(v.px + (v.x - v.px) * a, py + (v.y - py) * a, v.pz + (v.z - v.pz) * a); Yaw = v.pyaw + (v.yaw - v.pyaw) * a; v.rx = At.X; v.rz = At.Z; v.ryaw = Yaw; root.Position = At; root.Rotation = new(ptilt + (tilt - ptilt) * a, Yaw, pbank + (bank - pbank) * a); body.Position = new(0, heave, 0); body.Rotation = new(pitch, 0, roll);
