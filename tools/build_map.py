@@ -341,6 +341,16 @@ for r in near:
 # --- Where people walk, and what stands on the pavement ---------------------------
 blocked = unary_union([asphalt.buffer(.3), all_b.buffer(.4), *[w.buffer(.35) for w, _ in walls], mural.buffer(.5)]); shapely.prepare(blocked)
 walks, props = [], []
+# Orchards (Sapota Park): grass with rows of fruit trees. They have dice of their
+# own, so that the rest of the town stays as it is.
+grove = unary_union([geom(r).buffer(0) for k in ('land_use', 'land') for r in RAW[k] if r.get('class') == 'orchard' and 'POLYGON' in r['wkt']]).intersection(outer).difference(asphalt.buffer(.1)).difference(foot)
+if not grove.is_empty:
+    green = green.union(grove); plots = plots.difference(grove); dice = random.Random(5); inner = grove.buffer(-3).difference(all_b.buffer(3)); x0, z0, x1, z1 = grove.bounds; n0 = len(trees)
+    for a in range(int((x1 - x0) / 15) + 1):
+        for b in range(int((z1 - z0) / 15) + 1):
+            p = Point(x0 + a * 15 + dice.uniform(-2.5, 2.5), z0 + b * 15 + dice.uniform(-2.5, 2.5))
+            if dice.random() < .8 and inner.contains(p) and all((p.x - t[0]) ** 2 + (p.y - t[1]) ** 2 > 36 for t in trees): trees.append((p.x, p.y, dice.uniform(.6, .95)))
+    print('orchard', round(grove.area), 'm2', len(trees) - n0, 'trees')
 posts = STRtree([Point(t[0], t[1]).buffer(.35) for t in trees] + [Point(p[0], p[1]).buffer(.3) for run, _ in runs for p in run] + [Point(b[0], b[1]).buffer(.9) for b in boards])
 near_road, near_house, on_foot = asphalt.buffer(.2), all_b.buffer(.8), foot.buffer(.3)
 for g in (near_road, near_house, on_foot): shapely.prepare(g)
