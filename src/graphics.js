@@ -39,7 +39,7 @@ export class Graphics {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
       uniforms: { sky: { value: textures.sky }, haze: { value: new THREE.Color(HAZE) } },
-      vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); }',
+      vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*50.,1.); }',
       fragmentShader: `uniform sampler2D sky; uniform vec3 haze; varying vec3 d;
         void main(){ vec3 n=normalize(d); vec2 uv=vec2(atan(n.z,n.x)/6.2831853+.5, asin(clamp(n.y,0.,1.))/1.5707963);
           float g=pow(max(dot(n,${SUNLIT}),0.),5.); gl_FragColor=vec4(mix(mix(haze,vec3(1.,.86,.66),g*.6), texture2D(sky,uv).rgb*1.12+vec3(.3,.22,.1)*pow(g,3.), smoothstep(.015,.16,n.y)),0.);

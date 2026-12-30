@@ -4,6 +4,7 @@ const TAU = Math.PI * 2, C = { land: '#e9eae1', town: '#eeece4', block: '#dcd8cd
 const ROAD = [[3.6, 1], [5.6, 1.5], [7.6, 2.6], [9.4, 3.6]]; // metres, least pixels
 // Small pictures for places, drawn on a 24 by 24 field
 export const ICON = {
+  garage: 'M21 6.500a5.500 5.500 0 0 1-7.300 5.200L6.500 19a2.300 2.300 0 0 1-3.300-3.300l7.200-7.200A5.500 5.500 0 0 1 17.500 3l-3.300 3.300.7 2.700 2.700.7z', heist: 'M5 8h14l2 12H3zM12 2a4 4 0 0 1 4 4v2h-2V6a2 2 0 0 0-4 0v2H8V6a4 4 0 0 1 4-4zM11 11v6h2v-6z', home: 'M12 3l9 8h-2.500v9H14v-6h-4v6H5.500v-9H3z',
   story: 'M12 2.2l3 6.5 7 .8-5.2 4.8 1.4 7-6.200-3.500-6.200 3.500 1.400-7L2 9.500l7-.8z', job: 'M9 4h6a2 2 0 0 1 2 2v2h3a2 2 0 0 1 2 2v3H2v-3a2 2 0 0 1 2-2h3V6a2 2 0 0 1 2-2zM9 6v2h6V6zM2 14.500h8V16h4v-1.500h8V19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z',
   bank: 'M12 2l10 6v2H2V8zM4 12h3v6H4zM10.500 12h3v6h-3zM17 12h3v6h-3zM2 20h20v2H2z', pub: 'M6 4h10v3h3a2 2 0 0 1 2 2v4a3 3 0 0 1-3 3h-2v4H6zM16 9v5h2a1 1 0 0 0 1-1V9z', mall: 'M5 8h14l1 13H4zM8 8a4 4 0 0 1 8 0h-2a2 2 0 0 0-4 0z', beach: 'M12 3a9 9 0 0 1 9 8H13v9h-2v-9H3a9 9 0 0 1 9-8z', view: 'M2 20 9 7l4 7 2-3 7 9z', art: 'M4 4h16v12H4zM6 6v8h12V6zM8 18h8v2H8zM7 13l3-4 2 2 2-3 3 5z', park: 'M12 2l6 8h-3l4 6h-6v5h-2v-5H5l4-6H6z', road: 'M9 3h2v4h2V3h2l5 18h-4l-1-4H9l-1 4H4zM11 9v3h2V9zM11 14v3h2v-3z', pin: 'M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7zm0 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z',
 };

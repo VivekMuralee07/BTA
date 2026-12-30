@@ -36,6 +36,9 @@ Units are metres: x points east, z points south, y up.
 | `src/heist.js` | Money, the bank, its vault and the getaway |
 | `src/story/missions.js` | The story as data: people, five chapters, 23 missions, eight side jobs |
 | `src/story/engine.js` | Runs a mission step by step: scenes, goals, checkpoints, difficulty, stars, saving |
+| `src/story/heists.js` | Three heists: way in, crew, preparation, shares |
+| `src/story/life.js` | Arjun and Kavya, clothes, houses, garage and car upgrades |
+| `src/story/events.js` | Things that start by themselves in the street |
 | `src/story/ui.js`, `marks.js` | Mission list, talk, results; the lit rings and arrows in the street |
 | `src/world/city.js` | Builds the streets from the map file |
 | `src/world/materials.js`, `models.js` | Surfaces; vehicles, poles |

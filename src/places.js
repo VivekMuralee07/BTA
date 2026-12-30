@@ -50,7 +50,7 @@ export class Places {
     if (o.kind === 'eat') { this.sound.pour(); go('drink', 4.2, { glass: 1, after: () => { f.hp = f.st = 100; f.drunk = Math.max(0, f.drunk - 1); this.say(pick(FOOD)); } }); return; }
     if (o.kind === 'dance') { go(R() < 0.5 ? 'dance' : 'dance2', 1e9); this.say('Move the stick to stop dancing'); return; }
     if (o.kind === 'music') { this.song++; this.sound.door(); this.say('Next song'); return; }
-    if (o.kind === 'outfit') { this.look = (this.look + 1) % CLOTHES.length; const [n, c] = CLOTHES[this.look]; f.tint = new THREE.Color(c); this.say(`${n} it is. Tap again for another`); this.sound.swing(); go('idle', 0.7); return; }
+    if (o.kind === 'outfit') { if (this.tailor) { this.tailor(); return; } this.look = (this.look + 1) % CLOTHES.length; const [n, c] = CLOTHES[this.look]; f.tint = new THREE.Color(c); this.say(`${n} it is. Tap again for another`); this.sound.swing(); go('idle', 0.7); return; }
     if (o.kind === 'darts') { go('idle', 1e9); this.darts = { n: 0, sum: 0, t: R() * 9, hits: [], s }; $('darts').hidden = false; }
   }
   // Darts: the aim drifts about; let go when it crosses the middle

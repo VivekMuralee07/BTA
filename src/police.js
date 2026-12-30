@@ -22,7 +22,7 @@ export class Police {
     if (this.deaf && kind !== 'officer' && kind !== 'patrol') return; // a story keeps them out of it
     if (kind === 'officer') { if (this.cool <= 0) { this.cool = 7; this.#raise(kind, 'You hit an officer. More units are coming'); } return; }
     if (kind === 'patrol') { this.last = { x, z }; this.level = Math.max(1, this.level); this.#raise(kind, 'All units'); return; }
-    if (kind === 'bank' || kind === 'vault') { this.last = { x, z }; this.level = kind === 'vault' ? 2 : Math.max(1, this.level); this.met = false; this.#raise(kind, kind === 'vault' ? 'Every unit is on its way' : 'The alarm went off'); this.call = kind === 'vault' ? 7 : 20; return; } // time enough for someone quick
+    if (kind === 'bank' || kind === 'vault') { this.last = { x, z }; this.level = kind === 'vault' ? 2 : Math.max(1, this.level); this.met = false; this.#raise(kind, kind === 'vault' ? 'Every unit is on its way' : 'The alarm went off'); this.call = (kind === 'vault' ? 7 : 20) + (this.wait || 0); return; } // time enough for someone quick
     this.last = { x, z }; const near = this.traffic.moving.find((v) => v.kind === 'police' && Math.hypot(v.x - x, v.z - z) < 48 && this.#clear(v, { x, z })) || this.walkers.list.find((w) => w.cop && !w.rag && Math.hypot(w.x - x, w.z - z) < 40);
     if (near) { if (this.level === 0 || this.cool <= 0) { this.cool = 9; this.#raise(kind, 'The police saw you'); } return; }
     const rank = { bang: 0, fight: 1, run: 2, shop: 3, theft: 3 }; if (!this.pending || rank[kind] > rank[this.pending]) this.pending = kind;

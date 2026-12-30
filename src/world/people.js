@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // Each clip is worked out once at start-up as one row of bone matrices per
 // picture; the graphics chip then bends every body by itself, so a crowd costs
 // about as much as standing statues.
-export const CAST = { player: 0, men: [1, 2, 3, 4, 5], women: [6, 7, 8, 9, 10], cow: 11, dog: 12, cop: 13, traffic: 14 };
+export const CAST = { player: 0, men: [1, 2, 3, 4, 5], women: [6, 7, 8, 10], friend: 9, cow: 11, dog: 12, cop: 13, traffic: 14 };
 
 export async function loadPeople(onProgress) {
   const buf = await (await fetch('people.bin')).arrayBuffer(), size = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))), base = 4 + size;
@@ -133,7 +133,7 @@ const bendable = (m, bones, dyn, normals) => {
 export class Crowd {
   constructor(scene, models, most = 40) {
     this.models = models.map((m, i) => {
-      const cap = i ? most : 1, geo = m.geo; geo.setAttribute('pose', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      const cap = i ? most : 2, geo = m.geo; geo.setAttribute('pose', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage));
       const live = new THREE.DataTexture(new Float32Array(m.width * 4 * SLOTS), m.width, SLOTS, THREE.RGBAFormat, THREE.FloatType); live.needsUpdate = true;
       const mesh = new THREE.InstancedMesh(geo, bendable(new THREE.MeshStandardMaterial({ map: m.map, roughness: 0.85, alphaTest: 0.5, side: THREE.DoubleSide }), m.bones, live, true), cap);
       mesh.customDepthMaterial = bendable(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.map, alphaTest: 0.5, side: THREE.DoubleSide }), m.bones, live, false);

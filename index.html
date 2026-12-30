@@ -34,6 +34,7 @@
     <canvas id="darts" width="320" height="320" hidden></canvas>
     <p id="wreck" hidden>This vehicle is wrecked. Get out and find another.</p>
     <button id="menu" type="button" aria-label="Menu">☰</button>
+    <button id="mate" type="button"><img id="matepic" alt=""><svg viewBox="0 0 24 24"><path d="M7 4l-5 5 5 5v-3.500h8v-3H7zM17 10l5 5-5 5v-3.500H9v-3h8z"/></svg></button>
     <div id="speed"><b>0</b><span>km/h</span><em>N</em></div>
     <div id="leftzone"><div id="left" class="stick"><u></u><i></i></div></div>
     <div id="rightzone"><div id="right" class="stick"><u></u><i></i></div></div>
@@ -47,7 +48,7 @@
   <div id="panel" hidden>
     <h2>Paused</h2>
     <button id="resume" type="button">Resume</button>
-    <button id="tales" type="button">Story and side jobs</button>
+    <button id="tales" type="button">Story, heists, side jobs</button>
     <button id="chart" type="button">Map</button>
     <button id="giveup" type="button" hidden>Leave mission</button>
     <button id="again" type="button" hidden>Back to checkpoint</button>
@@ -64,9 +65,10 @@
       <div id="mapcard" hidden><div><b id="mapname"></b><span id="mapway"></span></div><button id="mapdrop" type="button">Remove</button><button id="mapgo" type="button">Start</button></div>
     </main>
   </div>
-  <div id="film" hidden><div id="filmbox"><img id="filmpic" alt=""><p><b id="filmname"></b><span id="filmtext"></span></p><i>Tap</i></div><button id="skip" type="button">Skip scene</button></div>
+  <div id="shop" hidden><header><div><h2 id="shoptitle"></h2><small id="shopsub"></small></div><b id="shopcash"></b><button id="shopshut" type="button" aria-label="Close">✕</button></header><div id="shoprows"></div></div>
+  <div id="film" hidden><div id="choice" hidden></div><div id="filmbox"><img id="filmpic" alt=""><p><b id="filmname"></b><span id="filmtext"></span></p><i>Tap</i></div><button id="skip" type="button">Skip scene</button></div>
   <div id="storyscreen" hidden>
-    <aside><header><button id="tabstory" type="button">Story</button><button id="tabjobs" type="button">Side jobs</button></header><small id="tally"></small><div id="missions"></div></aside>
+    <aside><header><button id="tabstory" type="button">Story</button><button id="tabheists" type="button">Heists</button><button id="tabjobs" type="button">Side jobs</button></header><small id="tally"></small><div id="missions"></div></aside>
     <main><div id="detail"></div><footer><div id="diff" class="seg"></div><small id="diffnote"></small></footer></main>
     <button id="storyshut" type="button" aria-label="Close">✕</button>
   </div>
@@ -75,7 +77,7 @@
 
   <div id="start">
     <h1>Namma Indiranagar</h1>
-    <p id="msg">The real streets around 100 Feet Road and 12th Main, with hills, a beach, a mall and a pub. Walk up to most doors and they open. Take any vehicle you like, driver or not. The bank on 100 Feet Road has a vault. Play the story, take side jobs, or just roam.</p>
+    <p id="msg">The real streets around 100 Feet Road and 12th Main, with hills, a beach, a mall and a pub. Walk up to most doors and they open. Take any vehicle you like, driver or not. The bank on 100 Feet Road has a vault. Play the story, plan a heist, take side jobs, or just roam as Arjun or Kavya.</p>
     <div class="btns"><button id="tostory" type="button" hidden>Story mode</button><button id="play" type="button" disabled>Loading</button></div>
     <small id="build"></small>
   </div>

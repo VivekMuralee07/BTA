@@ -96,7 +96,7 @@ async function boot() {
   };
   let story = null; const sitIn = () => { const from = new THREE.Vector3(foot.x, 0, foot.z); foot.stop(); car.fallen = 0; follow.glide(from, new THREE.Vector3(car.x, 0, car.z)); sound.door(); mode(); };
   const swap = (b) => { const old = car.leave(); traffic.take(b); car.takeOver(b); traffic.adopt(old); sitIn(); };
-  const locked = (b) => b.kind !== 'bike' && !b.open && Math.abs(Math.floor(b.x * 7 + b.z * 13)) % 8 === 0;
+  const locked = (b) => story?.life.who !== 'kavya' && b.kind !== 'bike' && !b.open && Math.abs(Math.floor(b.x * 7 + b.z * 13)) % 8 === 0;
   // Somebody is at the wheel: hold on to the vehicle, pull them out, take their place
   const hijack = (b, driver) => {
     const two = b.spec.two || b.kind === 'auto', end = two ? 0.8 : b.kind === 'bus' ? 2 : 1.35, s = Math.sin(b.yaw), c = Math.cos(b.yaw); foot.act = null; b.grab = 3; sound.door();
@@ -111,7 +111,7 @@ async function boot() {
     const o = option(), u = places.option(); if (u && (!o || foot.doing || u.d < o.d)) return places.use(u, aim() ?? foot.yaw); if (!o) { if (!foot.rag) say('Stand next to a vehicle to get in'); return; }
     if (o.b === car) return sitIn(); if (o.own) return swap(o.b); if (traffic.moving.includes(o.b)) return hijack(o.b, o.driver); if (o.b.open) { swap(o.b); police.crime(o.b.kind === 'police' ? 'patrol' : 'theft', car.x, car.z); return; } if (locked(o.b)) { say('This one is locked tight. Try another'); sound.door(); return; }
     const { b } = o, two = b.spec.two || b.kind === 'auto'; foot.act = null; sound.door(); if (!two) { setTimeout(() => foot.busy && sound.glass(), 700); }
-    foot.busy = { t: 0, end: two ? 1.2 : 1.9, yaw: Math.atan2(b.x - foot.x, b.z - foot.z), then: () => { if (b.mode !== 'parked' && b.mode !== 'rest') return; if (!two) sound.alarm(); swap(b); police.crime('theft', car.x, car.z); say(`You took the ${NAME[b.kind]}`); } };
+    foot.busy = { t: 0, end: (two ? 1.2 : 1.9) * (story?.life.me.quick ?? 1), yaw: Math.atan2(b.x - foot.x, b.z - foot.z), then: () => { if (b.mode !== 'parked' && b.mode !== 'rest') return; if (!two) sound.alarm(); swap(b); police.crime('theft', car.x, car.z); say(`You took the ${NAME[b.kind]}`); } };
   };
   $('door').onclick = door; const aim = () => (Math.hypot(input.moveX, input.moveY) > 0.3 ? follow.yaw + Math.atan2(-input.moveX, -input.moveY) : undefined), close = () => walkers.list.filter((w) => !w.safe && Math.abs(w.x - foot.x) < 4 && Math.abs(w.z - foot.z) < 4);
   const hit = (heavy = false) => { if (playing && foot.active && !over && !story?.locked) foot.attack(close(), aim(), heavy === true, solids()); };
@@ -143,33 +143,33 @@ async function boot() {
   foot.onHurt = (dmg) => { sound.blow(0.9); follow.shake = 0.14; buzz(70); $('hud').animate?.([{ boxShadow: 'inset 0 0 90px #ff2a18c0' }, { boxShadow: 'inset 0 0 90px #ff2a1800' }], 380); };
   foot.onHit = (v, b) => { follow.shake = 0.3; sound.blow(1); sound.fall(); buzz(120); say(b ? 'You were hit by a vehicle' : 'That was a long way down'); };
   foot.onGuard = (sharp) => { sound.guard(sharp); follow.shake = 0.05; buzz(sharp ? 40 : 15); if (sharp) say('Well blocked. Hit back now'); }; foot.onTired = () => say('Out of breath');
-  walkers.onKnock = (w, v, s) => { if (Math.hypot(w.x - car.x, w.z - car.z) < 60) sound.fall(); if (v === car && !foot.active) { say(w.animal ? 'You hit an animal' : 'You hit someone'); if (!w.animal && s > 3) police.crime('run', w.x, w.z); } };
+  walkers.onKnock = (w, v, s) => { if (Math.hypot(w.x - car.x, w.z - car.z) < 60) sound.fall(); if (v === car && !foot.active) { say(w.animal ? 'You hit an animal' : 'You hit someone'); if (!w.animal && s > 3) !w.foe && police.crime('run', w.x, w.z); } };
   traffic.onSpill = (b) => { const [who, , tint] = b.rider || [1, 0, undefined]; walkers.spill(who, b, tint); };
   police.say = (t, hot) => { say(t, hot); if (hot) sound.bell(); }; police.onEscape = () => sound.bell();
 
   // Out cold, or caught: the screen goes dark and the day starts again nearby
   const end = (text) => {
-    if (over) return; if (story?.run) { story.fail(text.replace(' The police let you off with a warning.', '')); return; } over = 1; $('fade').firstElementChild.textContent = text; $('fade').classList.add('on'); input.release();
+    if (over) return; story?.dropEvent(); if (story?.run) { story.fail(text.replace(' The police let you off with a warning.', '')); return; } over = 1; $('fade').firstElementChild.textContent = text; $('fade').classList.add('on'); input.release();
     const gone = heist.lose(); if (gone) $('fade').firstElementChild.textContent += ` You lost the ${rupees(gone)} you were carrying.`;
-    setTimeout(() => { restart(); $('fade').classList.remove('on'); over = 0; }, 3000);
+    setTimeout(() => { restart(); story?.life.wake(); $('fade').classList.remove('on'); over = 0; }, 3000);
   };
   const restart = () => {
     police.clear(); const parked = traffic.own.find((b) => b.mine === car.first); if (parked) traffic.take(parked); if (car.mesh !== car.first) gfx.scene.remove(car.mesh.root);
-    leaving = false; foot.stop(); foot.hp = 100; foot.calm = 9; car.fallen = 0; car.reset(); follow.shift.set(0, 0, 0); follow.snap = true; mode();
+    leaving = false; foot.stop(); foot.hp = 100; foot.calm = 9; car.fallen = 0; car.reset(); story?.life.mount(); follow.shift.set(0, 0, 0); follow.snap = true; mode();
     for (const v of [...traffic.moving]) if (Math.hypot(v.x - car.x, v.z - car.z) < 9) traffic.drop(v); walkers.list = walkers.list.filter((w) => { if (w.mode === 'fight' || w.mode === 'flee') { w.rag?.end(); return false; } return true; });
   };
   police.onBusted = () => end('You were arrested. The police let you off with a warning.');
 
   walkers.populate(car); traffic.populate(car);
-  const pause = (on) => { $('panel').hidden = !on; $('tales').hidden = !!story?.run; $('giveup').hidden = $('again').hidden = !story?.run; $('reset').hidden = !!story?.run; playing = !on; input.release(); sound.pause(on); };
+  const pause = (on) => { $('panel').hidden = !on; $('tales').hidden = !!story?.mission; $('giveup').hidden = $('again').hidden = !story?.mission; $('reset').hidden = !!story?.mission; playing = !on; input.release(); sound.pause(on); };
   // --- The story ------------------------------------------------------------------
-  const fadeTo = (title, sub, then) => { over = 1; story.busy = true; const f = $('fade'); f.firstElementChild.textContent = title; f.lastElementChild.textContent = sub; f.classList.add('on'); input.release(); setTimeout(() => { try { then(); } finally { setTimeout(() => { f.classList.remove('on'); over = 0; story.busy = false; f.lastElementChild.textContent = ''; }, 1300); } }, 750); };
+  const fadeTo = (title, sub, then, quick = false) => { over = 1; story.busy = true; const f = $('fade'); f.firstElementChild.textContent = title; f.lastElementChild.textContent = sub; f.classList.add('on'); input.release(); setTimeout(() => { try { then(); } finally { setTimeout(() => { f.classList.remove('on'); over = 0; story.busy = false; f.lastElementChild.textContent = ''; }, quick ? 650 : 1300); } }, quick ? 420 : 750); };
   const here = () => (foot.active ? { x: foot.x, z: foot.z, yaw: foot.yaw, v: foot.v, foot: true } : { x: car.x, z: car.z, yaw: car.yaw, v: car.speed, foot: false });
-  story = new Story({ world, gfx, car, foot, traffic, walkers, police, heist, places, nav, atlas, sound, follow, input, store, say, buzz, here, mode, restart, outside, getOut, swap, sit: sitIn, fade: fadeTo, pause: (on) => pause(on) });
+  story = new Story({ fx, crowd, world, gfx, car, foot, traffic, walkers, police, heist, places, nav, atlas, sound, follow, input, store, say, buzz, here, mode, restart, outside, getOut, swap, sit: sitIn, fade: fadeTo, pause: (on) => pause(on) });
   const ready = () => { playing = true; $('start').hidden = true; $('hud').hidden = false; fullscreen(); sound.start(); };
-  $('tostory').hidden = false; $('tostory').onclick = () => { ready(); story.ui.show('world'); }; $('tales').onclick = () => { if (!story.run) story.ui.show('world'); }; $('giveup').onclick = () => story.leave(); $('again').onclick = () => story.retry();
+  $('tostory').hidden = false; $('tostory').onclick = () => { ready(); story.life.wake(); story.ui.show('world'); }; $('tales').onclick = () => { if (!story.mission) story.ui.show('world'); }; $('giveup').onclick = () => story.leave(); $('again').onclick = () => story.retry();
   $('play').textContent = 'Free roam'; $('play').disabled = false;
-  $('play').onclick = () => ready();
+  $('play').onclick = () => { ready(); story.life.wake(); };
   $('menu').onclick = () => pause(true); $('resume').onclick = () => pause(false);
   $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : fullscreen());
   $('quality').onclick = () => setQuality(gfx.quality === 'high' ? 'low' : 'high');
@@ -178,7 +178,7 @@ async function boot() {
   $('mapopen').onclick = $('chart').onclick = () => { if (!over) big.show(true); }; addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && $('start').hidden) big.show(!big.open); }); nav.onArrive = (p) => { if (p.quiet) return; say(`You have arrived: ${p.title}`); sound.bell(); buzz(60); };
   const travel = (p) => { restart(); foot.start(...p.go, Math.atan2(p.at[0] - p.go[0], p.at[1] - p.go[1])); follow.snap = true; mode(); say(p.title); };
   $('sound').onclick = () => { $('sound').textContent = sound.toggle() ? 'Sound on' : 'Sound off'; };
-  $('reset').onclick = () => { restart(); pause(false); };
+  $('reset').onclick = () => { story.dropEvent(); restart(); story.life.wake(); pause(false); };
   addEventListener('resize', () => { gfx.resize(follow.cam); if (big.open) { big.resize(); big.draw(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) input.release(); if (playing) sound.pause(document.hidden); });
   $('view').addEventListener('webglcontextlost', () => location.reload());
@@ -200,19 +200,21 @@ async function boot() {
     if (foot.active && foot.hp <= 0 && !over && (slow += dt) > 1.6) { slow = 0; end('You were knocked out and taken to hospital.'); }
   };
 
+  // With the garage or the wardrobe open, the picture moves over to make room, and leaves in front of the car are cut away
+  let moved = false; const aside = (on) => { const c = follow.cam; c.near = on === 'car' ? Math.max(0.3, follow.dist - 2.7) : 0.3; if (on) c.setViewOffset(innerWidth, innerHeight, innerWidth * 0.27, 0, innerWidth, innerHeight); else if (moved) c.clearViewOffset(); moved = on; };
   const frame = (now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; if (big.open) { big.step(dt); return; } if (playing && innerWidth > innerHeight) simulate(dt);
     const a = acc / STEP; car.render(a); focus.copy(car.mesh.root.position); const smoke = [focus.x + Math.sin(car.yaw) * 1.4, focus.z + Math.cos(car.yaw) * 1.4];
     crowd.begin(dt);
     if (foot.active) { foot.render(a, dt); focus.set(foot.rx, foot.y, foot.rz); eye.set(foot.rx, foot.y, foot.rz); const foe = foot.rag ? null : walkers.list.reduce((p, w) => { const d = Math.hypot(w.x - foot.x, w.z - foot.z); return !w.rag && (w.mode === 'fight' || w.angry > 0) && d < (p?.d ?? 4) ? { d, x: w.x, z: w.z } : p; }, null); if (!story.shoot(follow.cam, dt)) follow.walk(eye, foot.yaw, foot.v, input.lookX, dt, foot.act || foot.rag || foot.clip === 'guard', foe, foot.lv || 0); }
-    else { eye.copy(focus); eye.y += car.heave; follow.update(eye, car.mesh.root.rotation.y, car.speed, input.lookX, dt, car.kind === 'bus' ? 1 : 0); if (car.spec.two || car.kind === 'auto') { const [clip, up, back] = car.kind === 'auto' ? ['drive', 0.2, 0.3] : car.kind === 'moto' ? ['ride', 0.24, -0.18] : ['ride', 0.2, -0.24], y = car.mesh.root.rotation.y, lean = car.mesh.body.rotation.z; crowd.draw(0, clip, 0, focus.x + Math.sin(y) * back - Math.cos(y) * lean * 0.35 * -1, up + focus.y + car.heave, focus.z + Math.cos(y) * back - Math.sin(y) * lean * 0.35, y, 0, 0.97, undefined, null, lean); } }
+    else { eye.copy(focus); eye.y += car.heave; if (story.ui.look === 'car') { follow.idle = 0; follow.orbit += dt * 0.32; } follow.update(eye, car.mesh.root.rotation.y, car.speed, input.lookX, dt, car.kind === 'bus' ? 1 : 0); if (car.spec.two || car.kind === 'auto') { const [clip, up, back] = car.kind === 'auto' ? ['drive', 0.2, 0.3] : car.kind === 'moto' ? ['ride', 0.24, -0.18] : ['ride', 0.2, -0.24], y = car.mesh.root.rotation.y, lean = car.mesh.body.rotation.z; crowd.draw(foot.who, clip, 0, focus.x + Math.sin(y) * back - Math.cos(y) * lean * 0.35 * -1, up + focus.y + car.heave, focus.z + Math.cos(y) * back - Math.sin(y) * lean * 0.35, y, 0, 0.97, undefined, null, lean); } }
     places.update(dt, focus, playing); heist.update(dt, playing); input.lookX = 0; traffic.render(a, dt); walkers.render(focus, traffic.moving); crowd.end(); police.render(); story.marks.render(story.film ? [] : story.spots, focus);
     contacts.begin(); if (!car.fallen) { const m = car.mesh.root; if (car.air < 0.05) contacts.put(m.position.x, m.position.y + Math.max(0, ...car.wheelY), m.position.z, m.rotation.y, car.spec.hw * 2.7, car.spec.hl * 2.35, m.rotation.x, m.rotation.z); }
     for (const v of traffic.moving) if ((v.far ?? 0) < 110 && !v.fall) contacts.put(v.rx, v.y || 0, v.rz, v.ryaw, v.spec.hw * 2.7, v.spec.hl * 2.35, v.lie?.pitch, v.lie?.roll); for (const b of traffic.own) if (b.mode === 'rest' && !b.fall) contacts.put(b.x, world.heightAt(b.x, b.z), b.z, b.yaw, b.spec.hw * 2.7, b.spec.hl * 2.35);
     for (const w of walkers.list) if (!w.rag) contacts.put(w.x, w.y, w.z, w.yaw, w.animal ? 0.8 : 0.75, w.animal ? 1.5 : 0.75); if (foot.active && !foot.rag) contacts.put(foot.rx, foot.y, foot.rz, 0, 0.8, 0.8); contacts.end();
     if (car.health < 45 && Math.random() < dt * (car.health > 0 ? 9 : 16)) fx.smoke(smoke[0], 1 + focus.y, smoke[1], car.health < 20);
     fx.mat.uniforms.scale.value = gfx.renderer.domElement.height / (2 * Math.tan(follow.cam.fov * Math.PI / 360)); fx.update(dt);
-    const shut = places.inside; world.cull(focus.x, focus.z, shut ? 75 : gfx.preset.far, shut ? 45 : gfx.preset.near, focus.y); gfx.air(world.open(focus.x, focus.z), focus.y); mats.time.value = now / 1000; gfx.render(follow.cam, focus, !!shut);
+    const shut = places.inside; world.cull(focus.x, focus.z, shut ? 75 : gfx.preset.far, shut ? 45 : gfx.preset.near, focus.y); gfx.air(world.open(focus.x, focus.z), focus.y); mats.time.value = now / 1000; aside(story.ui.look); gfx.render(follow.cam, focus, !!shut);
     if (playing) sound.update(dt, { x: focus.x, z: focus.z, yaw: follow.yaw, car: foot.active ? null : car, foot: foot.active ? foot : null, gas: foot.active ? 0 : input.gas, town: (places.inside ? 0.25 : 1) * (1 - 0.8 * world.open(focus.x, focus.z)), hall: places.inside?.name === 'mall', shore: Math.min(1, Math.max(0, (focus.z - 1250) / 170)) }, traffic.moving);
 
     frames++; if (now - since >= 500) { const fps = Math.round((frames * 1000) / (now - since)); text($('fps'), `${fps}`); if (playing) gfx.adapt(fps, follow.cam); text($('draws'), `${gfx.renderer.info.render.calls} draws`); frames = 0; since = now; }

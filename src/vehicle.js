@@ -20,7 +20,7 @@ const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 export class Car {
   constructor(world, mats) {
     this.world = world; this.mats = mats; this.scene = null; this.kind = 'car';
-    this.first = this.mesh = buildVehicle(mats, 'car', '#b01217', true); this.color = '#b01217'; this.drive = DRIVE.car;
+    this.first = this.mesh = buildVehicle(mats, 'car', '#b01217', true); this.color = '#b01217'; this.drive = DRIVE.car; this.up = {}; this.own = 0; this.skill = { top: 1, grip: 1, crash: 1 }; this.base = { color: '#b01217', up: {}, own: 0 };
     this.prev = { x: 0, z: 0, yaw: 0, y: 0, tilt: 0, bank: 0 }; Object.assign(this, { y: 0, vy: 0, tilt: 0, bank: 0, tiltV: 0, bankV: 0, air: 0, depth: 0, ground: 0, wet: 0 });
     this.wheelY = [0, 0, 0, 0]; // FL FR RL RR
     this.spec = SPEC.car; this.dents = this.mesh.dents;
@@ -31,7 +31,7 @@ export class Car {
   set w(v) { this.yawRate = v; }
 
   reset() {
-    this.use({ kind: 'car', color: '#b01217', mesh: this.first }); this.health = 100; this.lastHit = 0; this.lastDv = 0; this.time = 0; this.dents.repair(); this.mesh.lamps.lampHead.value = 0.35; this.stolen = false;
+    this.use({ kind: 'car', mesh: this.first, ...this.base }); this.health = 100; this.lastHit = 0; this.lastDv = 0; this.time = 0; this.dents.repair(); coat(this.mesh, this.color); this.mesh.lamps.lampHead.value = 0.35; this.stolen = false;
     const s = this.world.spawn;
     Object.assign(this, { x: s.x, z: s.z, yaw: s.yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, speed: 0, spin: 0,
       heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, accel: 0, lateral: 0, braking: false, bump: 0 });
@@ -40,19 +40,25 @@ export class Car {
   }
 
   // Take the wheel of another vehicle. `mesh` when the player has driven it before.
-  use({ kind, color, mesh, dents, tag }) {
-    this.tag = tag;
-    if (mesh === this.mesh) return; if (!mesh) { mesh = buildVehicle(this.mats, kind, color, false); for (const h of dents?.log || []) mesh.dents.hit(...h); }
-    mesh.dents ??= this.dents; this.scene?.add(mesh.root); Object.assign(this, { kind, color, mesh, spec: SPEC[kind], drive: DRIVE[kind], dents: mesh.dents });
+  use({ kind, color, mesh, dents, tag, up, own }) {
+    this.tag = tag; this.up = up || {}; this.own = own;
+    if (mesh === this.mesh) { this.color = color; this.retune(); return; } if (!mesh) { mesh = buildVehicle(this.mats, kind, color, false); for (const h of dents?.log || []) mesh.dents.hit(...h); }
+    mesh.dents ??= this.dents; this.scene?.add(mesh.root); Object.assign(this, { kind, color, mesh, spec: SPEC[kind], drive: DRIVE[kind], dents: mesh.dents }); this.retune();
   }
+  // How it drives with these parts, and with this person at the wheel
+  retune() {
+    const d = DRIVE[this.kind], u = this.up || {}, k = this.skill, e = u.engine || 0, t = u.tyres || 0; this.drive = { ...d, top: d.top * (1 + e * 0.07) * k.top, pull: d.pull * (1 + e * 0.13), grip: d.grip * (1 + t * 0.07) * k.grip, stop: 1 + (u.brakes || 0) * 0.17, take: (1 - (u.armour || 0) * 0.18) * k.crash };
+  }
+  mend() { this.health = 100; this.lastHit = 0; this.dents.repair(); coat(this.mesh, this.color); this.mesh.lamps.lampHead.value = 0.35; }
+  paint(color) { this.color = color; coat(this.mesh, color); }
   takeOver(b) {
-    const h = this.world.heightAt(b.x, b.z) - this.world.baseAt(b.x, b.z); this.use({ kind: b.kind, color: b.color, mesh: b.mine, dents: b.dents, tag: b.tag });
+    const h = this.world.heightAt(b.x, b.z) - this.world.baseAt(b.x, b.z); this.use({ kind: b.kind, color: b.color, mesh: b.mine, dents: b.dents, tag: b.tag, up: b.up, own: b.own });
     Object.assign(this, { x: b.x, z: b.z, yaw: b.yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, speed: 0, heave: h, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, accel: 0, lateral: 0, bump: 0, lastHit: 0, health: b.health !== undefined ? Math.min(b.health, 100 - b.dmg * 0.9) : Math.max(20, 100 - b.dmg * 0.7), stolen: b.stolen ?? true }); this.wheelY.fill(h); this.settle(); this.savePrev(); this.mesh.lamps.lampHead.value = 0.35;
   }
   // What stays behind on the road when the player takes something else
   leave() {
     const m = this.mesh; m.body.position.set(0, 0, 0); m.body.rotation.set(0, 0, 0); m.lamps.lampBrake.value = 0; for (const w of m.wheels) { w.position.y = this.drive.wheel; w.rotation.y = 0; }
-    return { kind: this.kind, color: this.color, tag: this.tag, x: this.x, z: this.z, yaw: this.yaw, mine: this.mesh, dents: this.dents, health: this.health, stolen: this.stolen, mode: 'rest', dmg: 100 - this.health, driven: true };
+    return { kind: this.kind, color: this.color, tag: this.tag, up: this.up, own: this.own, x: this.x, z: this.z, yaw: this.yaw, mine: this.mesh, dents: this.dents, health: this.health, stolen: this.stolen, mode: 'rest', dmg: 100 - this.health, driven: true };
   }
 
   savePrev() { const p = this.prev; p.x = this.x; p.z = this.z; p.yaw = this.yaw; p.y = this.y; p.tilt = this.tilt; p.bank = this.bank; }
@@ -74,7 +80,7 @@ export class Car {
   onHit(x, z, nx, nz, dv) {
     if (dv < 0.9 || (this.lastHit > this.time - 0.12 && dv < this.lastDv * 1.3)) return;
     this.lastHit = this.time; this.lastDv = dv;
-    this.health = Math.max(0, this.health - (dv - 0.9) * 3.6);
+    this.health = Math.max(0, this.health - (dv - 0.9) * 3.6 * (this.drive.take ?? 1));
     dent(this, this.dents, x, z, nx, nz, dv);
     const ahead = (x - this.x) * Math.sin(this.yaw) + (z - this.z) * Math.cos(this.yaw);
     if (ahead > 1.3 && dv > 4) this.mesh.lamps.lampHead.value = 0; // headlights smashed
@@ -97,7 +103,7 @@ export class Car {
     this.steer += (input.steer * lock - this.steer) * damp(9, dt);
 
     // Engine and brakes
-    this.braking = false; const drown = this.wet > 0.4, pw = drown ? 0 : power, tug = Math.min(pull, 8.6 * mu), bite = 9.5 * mu; if (fly) input = { ...input, gas: 0, brake: 0, hand: 0 };
+    this.braking = false; const drown = this.wet > 0.4, pw = drown ? 0 : power, tug = Math.min(pull, 8.6 * mu), bite = 9.5 * mu * (this.drive.stop ?? 1); if (fly) input = { ...input, gas: 0, brake: 0, hand: 0 };
     const slow = (a) => { if (fly) return; f -= Math.sign(f) * Math.min(Math.abs(f), a * dt); };
     if (input.brake && f > 0.4) { slow(bite * input.brake); this.braking = true; }
     else if (input.brake && pw) f = Math.max(-TOP_REVERSE * (this.spec.two ? 0.3 : 1), f - 3.2 * input.brake * dt);
@@ -189,13 +195,14 @@ const moulds = {}; // body shapes are cut fine once and copied after that
 function buildVehicle(mats, kind, color, own) {
   const root = new THREE.Group(), body = new THREE.Group(), mat = mats.drivable(kind, own), d = DRIVE[kind], skinned = !!STYLES[kind]; root.add(body); root.rotation.order = 'YXZ';
   const add = (parent, g) => { const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
-  const mould = moulds[kind] ??= skinned ? dentable(bodyGeometry(kind, 2), 0.2) : dentable(VEHICLES[kind](), 0.34), shape = mould.clone(), c = shape.attributes.color, paint = new THREE.Color(color);
-  for (let i = 0; i < c.count; i++) if (skinned || Math.min(c.getX(i), c.getY(i), c.getZ(i)) > 0.999) c.setXYZ(i, paint.r * 0.998, paint.g * 0.998, paint.b * 0.998);
+  const mould = moulds[kind] ??= skinned ? dentable(bodyGeometry(kind, 2), 0.2) : dentable(VEHICLES[kind](), 0.34), shape = mould.clone(), c = shape.attributes.color, painted = [];
+  for (let i = 0; i < c.count; i++) if (skinned || Math.min(c.getX(i), c.getY(i), c.getZ(i)) > 0.999) painted.push(i); coat({ shell: [shape], painted }, color);
   add(body, shape); const wheel = skinned && wheelGeometry(kind);
   const wheels = skinned ? [0, 1, 2, 3].map((i) => {
     const hub = new THREE.Group(), spin = new THREE.Group(); add(spin, wheel); hub.add(spin);
     hub.position.set((i % 2 ? -1 : 1) * d.track / 2, d.wheel, i < 2 ? STYLES[kind].axle[0] : STYLES[kind].axle[1]); root.add(hub); return hub;
   }) : [];
 
-  return { root, body, wheels, lamps: mat.userData.lamps || { lampHead: {}, lampBrake: {} }, shell: [shape], dents: new Dents([shape]) };
+  return { root, body, wheels, lamps: mat.userData.lamps || { lampHead: {}, lampBrake: {} }, shell: [shape], painted, dents: new Dents([shape]) };
 }
+function coat(m, color) { const c = m.shell[0].attributes.color, k = new THREE.Color(color); for (const i of m.painted) c.setXYZ(i, k.r * 0.998, k.g * 0.998, k.b * 0.998); c.needsUpdate = true; }

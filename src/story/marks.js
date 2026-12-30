@@ -1,6 +1,6 @@
 // Light on the ground where something is to be done, and a floating pointer above it
 import * as THREE from 'three';
-const COL = { goal: '#ffc21a', gate: '#ffc21a', foe: '#ff3b22', story: '#ffc21a', job: '#25d0ac' }, MOST = 16;
+const COL = { goal: '#ffc21a', gate: '#ffc21a', foe: '#ff3b22', story: '#ffc21a', job: '#25d0ac', garage: '#9fc0d8', heist: '#e06ab8', home: '#6aa9f0' }, MOST = 16;
 export class Marks {
   constructor(scene, world) {
     this.world = world; this.time = 0; const ring = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true).translate(0, 0.5, 0), tip = new THREE.OctahedronGeometry(0.17).scale(0.8, 1.35, 0.8); this.list = [];

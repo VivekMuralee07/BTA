@@ -21,9 +21,9 @@ export class Heist {
   // --- What a spot offers right now. Null: nothing
   offer(s, v) {
     const k = s.kind; if (k === 'till') return this.clock - (this.tills.get(v) ?? -1e9) > 300 ? { label: 'Rob the till', time: 2.2 } : null;
-    if (k === 'rob') return this.stage === 'calm' ? { label: 'Rob the bank' } : null;
+    if (k === 'rob') return this.stage === 'calm' && !this.hush ? { label: 'Rob the bank' } : null;
     if (k === 'key') return this.stage !== 'calm' && !this.key && this.stage !== 'open' ? { label: 'Search desk', time: 3 } : null;
-    if (k === 'vault') return this.stage === 'alarm' ? { label: this.lock ? 'Now!' : this.key ? 'Open vault' : 'Needs key card' } : null;
+    if (k === 'vault') return this.stage === 'alarm' || (this.hush && this.stage === 'calm') ? { label: this.lock ? 'Now!' : this.key ? 'Open vault' : 'Needs key card' } : null;
     if (k === 'cash') return this.stage === 'open' && !this.taken.has(s) ? { label: 'Grab cash', time: 2 } : null; return undefined;
   }
   // The job is done (after its time has passed)
@@ -35,7 +35,7 @@ export class Heist {
   }
   use(s, v) {
     if (s.kind === 'rob') return this.#start(v); if (s.kind !== 'vault') return; if (!this.key) { this.sound.door(); this.say('Locked. A key card is in the manager’s cabin, and the vault guard carries one'); return; }
-    if (!this.lock) { this.lock = { n: 0, t: Math.random() * 6, s, bad: 0 }; $('darts').hidden = false; this.foot.doing = { clip: 'force', end: 1e9, yaw: s.yaw }; this.say('Tap when the needle is in the green'); return; }
+    if (!this.lock) { this.bank = v; this.since = 0; this.lock = { n: 0, t: Math.random() * 6, s, bad: 0 }; $('darts').hidden = false; this.foot.doing = { clip: 'force', end: 1e9, yaw: s.yaw }; this.say('Tap when the needle is in the green'); return; }
     this.#pin(v);
   }
   #start(v) {
@@ -47,8 +47,8 @@ export class Heist {
   // Three pins, each quicker than the last. A miss sets the pin back and wastes time
   #pin(v) {
     const l = this.lock, a = l.a, hit = Math.abs(Math.atan2(Math.sin(a - l.goal), Math.cos(a - l.goal))) < l.wide; if (l.pause > 0) return;
-    if (hit) { l.n++; l.pause = 0.45; this.sound.click(); if (l.n === PINS) { this.close(); this.foot.doing = null; this.stage = 'open'; this.wall && (this.wall.open = true); this.say('The vault is open', true); this.sound.crash(3); this.police.crime('vault', this.foot.x, this.foot.z); } else l.goal = undefined; }
-    else { l.bad++; l.pause = 1.1; l.n = Math.max(0, l.n - 1); l.goal = undefined; this.sound.guard(); this.say('Missed. The pin fell back'); }
+    if (hit) { l.n++; l.pause = 0.45; this.sound.click(); if (l.n === PINS) { this.close(); this.foot.doing = null; this.stage = 'open'; this.wall && (this.wall.open = true); this.say(this.hush ? 'The vault is open. Not a sound' : 'The vault is open', true); if (this.hush) { this.sound.latch(); this.hush = false; } else { this.sound.crash(3); this.police.crime('vault', this.foot.x, this.foot.z); } } else l.goal = undefined; }
+    else { l.bad++; l.pause = 1.1; l.n = Math.max(0, l.n - 1); l.goal = undefined; this.sound.guard(); this.say('Missed. The pin fell back'); if (this.hush) { this.hush = false; this.stage = 'alarm'; this.sound.alarm(24); this.say('Missed! The alarm is going', true); this.police.crime('bank', this.foot.x, this.foot.z); this.#scare(v, 0); } }
   }
   close() { this.lock = null; if (!this.other?.()) $('darts').hidden = true; }
 

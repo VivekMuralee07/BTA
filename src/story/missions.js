@@ -27,6 +27,19 @@ const villa = (...at) => ({ room: ['duplex2', 312, -63], ...(at.length ? { in: a
 const WALL = [452, -1340], PARK = [306, -76], YARD = [59, -437], BANK = [-6, -172], SAPOTA = [223, -1270], HILL = [850, -2236], BEACH = [196, 1270], MALL = [44, 633];
 const AUTO = (at) => ({ tag: 'auto', kind: 'auto', color: '#ffffff', at });
 
+// How the last drive home sounds, after everything that was decided
+const ENDING = (S) => {
+  const end = S.flag('end') || 'law', out = [];
+  if (end === 'law') out.push(['basha', 'Meera’s story is on every screen in town. She used my photograph. My good side.'], ['basha', 'He was in court by four o’clock. Forty-one lanes, guru. Nalini says it will take two years to give them all back. She says it with shining eyes.']);
+  else if (end === 'sign') out.push(['basha', 'Forty-one lanes, guru! Signed on a bonnet! Meera has the papers on every screen in town. Nobody has the man.'], ['you', 'He walked down the hill.'], ['basha', 'With no car and no phone. In those shoes. Some people would call that a sentence.']);
+  else out.push(['basha', 'Meera rang. She wanted to know how it ended. I said I came late and saw nothing. She was quiet for a long time.'], ['you', 'Our lane is safe.'], ['basha', 'Yes. Ours is. There are forty others, guru. But you know that. You are not a man who cannot count.']);
+  out.push(...(S.flag('kencha') === 'war' ? [['you', 'And Kencha?'], ['basha', 'He was sitting on the wall when I came up. He asked me if the job at the shop was ever real. I did not know what to say.']] : [['you', 'And Kencha?'], ['basha', 'He asked your uncle for a job. He carries four crates at a time. Shanta is teaching him to smile.']]));
+  if (S.flag('anita') === 'lane') out.push(['basha', 'And Anita has done the accounts for the whole lane. Did you know we were rich? We are not. But we thought we were poorer.']); else if (S.flag('anita') === 'bus') out.push(['basha', 'There was a postcard from Anita. No address. Only the sum of the stamps, added up correctly.']);
+  return out;
+};
+export const ENDS = { law: ['For as long as the tree stands', 'Bhoopal faces the court, and forty-one lanes wait their turn.'], sign: ['Forty-one lanes', 'Everybody has their paper back. The man who took it walked away.'], money: ['The price of a lane', 'Banyan Lane is safe. The other forty never found out why.'] };
+export const PICKS = { ledger: 'The ledger', anita: 'Anita', kencha: 'Kencha', vault: 'The vault', end: 'Bhoopal' };
+
 export const STORY = [
   // ---------------------------------------------------------------- Chapter 1
   { id: 'c1m1', ch: 1, level: 1, title: 'Filter coffee', giver: 'basha', at: [-13, 68], pay: 500, par: 170, bonus: { k: 'clean', text: 'Bring the car back without a scratch' },
@@ -119,28 +132,32 @@ export const STORY = [
       { do: 'call', lines: [['basha', 'Guru, two more just went in at the front! They look sober!']] },
       { do: 'fight', at: pub(0, -4), foes: [{ n: 2, hp: 95, power: 1.1 }], wake: 30, text: 'Get past the last two' },
       { do: 'go', to: [4, 68], by: 'foot', r: 5, text: 'Get back to Basha', gone: [] },
-      { do: 'talk', lines: [['basha', 'You have beer in your hair.'], ['you', 'And this. Names, dates, amounts. Ranga is on page four.'], ['basha', 'And here, look: “A. verified, original in locker”. Who is A?'], ['you', 'Somebody who has seen the real deed.']] },
+      { do: 'talk', lines: [['basha', 'You have beer in your hair.'], ['you', 'And this. Names, dates, amounts. Ranga is on page four.'], ['basha', 'And here, look: “A. verified, original in locker”. Who is A?'], ['you', 'Somebody who has seen the real deed.'], ['basha', 'So what do we do with the book? Meera would print page four tomorrow. And Ranga would pay not to be on it.']], choice: { key: 'ledger', options: [
+        { v: 'press', text: 'Give it to Meera. Print it', note: 'Ranga loses friends. Crown Nest gets angry', lines: [['you', 'Meera gets it tonight.'], ['basha', 'Then tomorrow half the police station will be busy looking innocent. I like it.']] },
+        { v: 'sell', text: 'Sell Ranga his page', note: '₹40,000 now. He will remember your face', gain: 40000, lines: [['you', 'Zoya copies it first. Then Ranga can buy his page.'], ['basha', 'Forty thousand, guru! He will pay. And then he will look for you twice as hard, because now you have cost him something.']] }] } },
     ] },
   // ---------------------------------------------------------------- Chapter 3
   { id: 'c3m1', ch: 3, level: 3, title: 'Above the fold', giver: 'meera', at: WALL, pay: 5000, par: 210, bonus: { k: 'clean', text: 'Lose the SUVs without damage' },
     brief: 'Meera’s source will only talk on the hilltop. Somebody else knows about it.',
-    steps: () => [
-      { do: 'talk', cast: [['meera', [452, -1342]]], lines: [['meera', 'Page four. A serving inspector. Do you know what this is?'], ['you', 'A front page?'], ['meera', 'It is a reason to look behind us when we drive. I have a source, a clerk who typed the false deed. He is at the tea stall on the hill until five. Will you drive?'], ['you', 'Seat belt.'], ['meera', 'You are the first person in this story to say that.']] },
+    steps: (S) => [
+      { do: 'talk', cast: [['meera', [452, -1342]]], lines: [...(S.flag('ledger') === 'sell' ? [['meera', 'You sold him page four. And then you gave me a copy of page four.'], ['you', 'He paid for the paper. Not for the ink.'], ['meera', 'I am going to pretend I did not enjoy that. A serving inspector.']] : [['meera', 'Page four. A serving inspector. Do you know what this is?'], ['you', 'A front page?']]), ['meera', 'It is a reason to look behind us when we drive. I have a source, a clerk who typed the false deed. He is at the tea stall on the hill until five. Will you drive?'], ['you', 'Seat belt.'], ['meera', 'You are the first person in this story to say that.']] },
       { do: 'board', who: 'meera', text: 'Get your car and pick up Meera' },
-      { do: 'call', lines: [['meera', 'Take the hill road. And Arjun, that black SUV was outside my flat this morning.']] },
-      { do: 'go', to: HILL, by: 'drive', hunters: 1, time: true, pace: 8, r: 16, text: 'Drive Meera to the hilltop', title: 'Gudda Chai, the hilltop', late: 'The clerk has gone home' },
+      { do: 'call', lines: [['meera', S.flag('ledger') === 'press' ? 'Take the hill road. And Arjun, there have been two black SUVs outside my flat since the story ran.' : 'Take the hill road. And Arjun, that black SUV was outside my flat this morning.']] },
+      { do: 'go', to: HILL, by: 'drive', hunters: S.flag('ledger') === 'press' ? 2 : 1, time: true, pace: 8, r: 16, text: 'Drive Meera to the hilltop', title: 'Gudda Chai, the hilltop', late: 'The clerk has gone home' },
       { do: 'talk', hunters: 0, cast: [['meera', HILL]], lines: [['meera', 'My hands are shaking. I am going to write everything down before they stop.'], ['meera', 'He talked. He typed it in 1994 clothes on a 2019 computer. The real deed was never destroyed, Bhoopal keeps it as insurance. An accountant put it in a bank locker.'], ['you', 'The accountant. A name with A?'], ['meera', 'Anita. She works at Crown Nest, by the bank. He says she has not slept in a year.']] },
     ] },
   { id: 'c3m2', ch: 3, level: 3, title: 'Food court', giver: 'zoya', at: [40, 610], pay: 5000, par: 200, bonus: { k: 'health', text: 'Never drop below half health' },
     brief: 'Anita will meet you at the mall, in a crowd, for five minutes.',
-    steps: () => [
+    steps: (S) => [
       { do: 'talk', cast: [['zoya', [40, 612]], ['anita', mall(9, -10)]], lines: [['zoya', 'She answered. One line: “Namma Bazaar, food court, come alone, look normal.”'], ['you', 'I always look normal.'], ['zoya', 'You have a bruise shaped like a beer mug.'], ['you', 'Keep watch at the door. If you see black SUVs, ring me.']] },
       { do: 'go', to: mall(9, -8), by: 'foot', r: 3, text: 'Meet Anita in the food court', title: 'Namma Bazaar' },
-      { do: 'talk', lines: [['anita', 'Do not sit. If I am sitting with somebody it is a meeting. If we stand, it is a queue.'], ['you', 'You wrote “original in locker”.'], ['anita', 'I write everything. That is what accountants are for. Locker 78, Namma Ooru Bank. I have the number. I do not have the key card. It is in a safe house, upstairs, with the copies.'], ['you', 'Why help us?'], ['anita', 'My mother sold flowers on a lane like yours. It is a parking garage now. A very nice one. I did the accounts.']] },
+      { do: 'talk', lines: [['anita', 'Do not sit. If I am sitting with somebody it is a meeting. If we stand, it is a queue.'], ['you', 'You wrote “original in locker”.'], ['anita', 'I write everything. That is what accountants are for. Locker 78, Namma Ooru Bank. I have the number. I do not have the key card. It is in a safe house, upstairs, with the copies.'], ['you', 'Why help us?'], ['anita', 'My mother sold flowers on a lane like yours. It is a parking garage now. A very nice one. I did the accounts.'], ['anita', 'They will know by tonight that it was me. I have a bag packed. I do not have a place to take it.']], choice: { key: 'anita', options: [
+        { v: 'lane', text: 'Come to Banyan Lane with me', note: 'A harder way out today. She stays, and she helps', lines: [['you', 'My uncle has a room over the shop. Nobody goes up there except the cat.'], ['anita', 'Does the cat keep receipts?'], ['you', 'Not yet.']] },
+        { v: 'bus', text: 'Take the bus. Get out of town', note: 'Safer for both today. She will be gone', lines: [['you', 'There is a bus from the front gate in four minutes. Do not come back until you read about it in the paper.'], ['anita', 'I will leave you my notes. They are very tidy.']] }] } },
       { do: 'call', lines: [['zoya', 'Arjun! Two SUVs! They are walking in, and they are not here for the noodles!']] },
-      { do: 'fight', at: mall(2, -12), gone: ['anita'], foes: [{ n: 2, hp: 70, at: mall(1, -14) }, { n: 1, hp: 80, at: mall(3, -7) }], wake: 40, text: 'Hold them off while Anita gets away', shout: [['anita', 'The files in the office! Take them before he burns them!']] },
+      { do: 'fight', at: mall(2, -12), gone: ['anita'], foes: [{ n: S.flag('anita') === 'lane' ? 3 : 2, hp: 70, at: mall(1, -14) }, { n: 1, hp: 80, at: mall(3, -7) }], wake: 40, text: 'Hold them off while Anita gets away', shout: [['anita', 'The files in the office! Take them before he burns them!']] },
       { do: 'go', to: MALL, by: 'foot', r: 6, text: 'Leave the mall', title: 'Outside' },
-      { do: 'call', lines: [['zoya', 'She is out. She got on a bus. Arjun, she was smiling.']] },
+      ...(S.flag('anita') === 'lane' ? [{ do: 'board', who: 'anita', cast: [['anita', [66, 622]]], text: 'Get a vehicle and pick up Anita' }, { do: 'go', to: cafe(), by: 'drive', off: true, r: 18, text: 'Take Anita to Banyan Coffee', title: 'Banyan Coffee' }, { do: 'call', lines: [['murthy', 'She has been here one minute and she has already found two hundred rupees in my till that I did not know about.']] }] : [{ do: 'call', lines: [['zoya', 'She is out. She got on a bus. Arjun, she was smiling.']] }]),
     ] },
   { id: 'c3m3', ch: 3, level: 3, title: 'After hours', giver: 'zoya', at: [-10, -196], pay: 7000, par: 180, bonus: { k: 'quiet', text: 'Get away without the police seeing you' },
     brief: 'Three files in the Crown Nest office. Then the lights come on.',
@@ -171,17 +188,19 @@ export const STORY = [
       { do: 'go', to: BEACH, by: 'drive', time: true, pace: 9.5, r: 16, text: 'Get to the beach before the tide', title: 'Ale & Alegalu, the beach', late: 'You were too late', cast: [['basha', sea(0, 15), { clip: 'idle' }]] },
       { do: 'fight', at: sea(0, 9), foes: [{ n: 2, hp: 85, at: sea(-5, 9) }, { n: 2, hp: 85, at: sea(5, 10) }, { n: 1, hp: 115, power: 1.2, at: sea(0, 11) }], wake: 13, text: 'Free Basha', title: 'The beach', shout: [['kencha', 'The book, waiter.'], ['basha', 'Do not give it to him, guru! The knots are terrible!']] },
       { do: 'go', to: sea(0, 13.4), by: 'foot', r: 4, text: 'Untie Basha' },
-      { do: 'talk', lines: [['basha', 'You came. I told them you would come. I said, he is late for everything except this.'], ['you', 'Are you hurt?'], ['basha', 'Only my feelings. They called Lakshmi a “three-wheeler”. But listen: I heard Kencha on the phone. He has not been paid since June. He is angry, guru. Not at us.'], ['you', 'That is worth more than the ledger.']] },
+      { do: 'talk', lines: [['basha', 'You came. I told them you would come. I said, he is late for everything except this.'], ['you', 'Are you hurt?'], ['basha', 'Only my feelings. They called Lakshmi a “three-wheeler”. But listen: I heard Kencha on the phone. He has not been paid since June. He is angry, guru. Not at us.'], ['you', 'That is worth more than the ledger.'], ['basha', 'What do we do about him? He tied the knots. But he also gave me his water.']], choice: { key: 'kencha', options: [
+        { v: 'deal', text: 'Send him word: Murthy pays on time', note: 'He may remember it when it matters', lines: [['you', 'Tell him there is work at the shop. Crates, not bones.'], ['basha', 'I will tell him. From a distance.']] },
+        { v: 'war', text: 'He chose his side. Leave him there', note: 'You will meet him again', lines: [['you', 'He put you on a chair on a beach, Basha.'], ['basha', 'True. It was a good chair. But true.']] }] } },
     ] },
   // ---------------------------------------------------------------- Chapter 4
   { id: 'c4m1', ch: 4, level: 4, title: 'Wrong parking', giver: 'kavya', at: [30, -398], pay: 9000, par: 220, bonus: { k: 'quiet', text: 'Finish before anyone rings the police' },
     brief: 'Crown Nest parks four black SUVs wherever it likes. Kavya has found you a bus.',
     steps: () => [
-      { do: 'talk', cast: [['kavya', [30, -390]]], rides: [{ tag: 'bus', kind: 'bus', color: '#c8102e', at: [-4, -380] }], lines: [['kavya', 'No cars, no men. No men, no bulldozer on Friday. So today we discuss their parking.'], ['you', 'With what?'], ['kavya', 'Turn around.'], ['you', 'That is a city bus.'], ['kavya', 'That is a retired city bus. She has waited thirty years for this. Fists work too, but they do not have a horn.']] },
-      { do: 'ride', tag: 'bus', text: 'Get in the bus' },
+      { do: 'talk', cast: [['kavya', [30, -390]]], rides: [{ tag: 'bus', kind: 'bus', color: '#c8102e', at: [-4, -380], x: -4, z: -380, yaw: 0.06 }], lines: [['kavya', 'No cars, no men. No men, no bulldozer on Friday. So today we discuss their parking.'], ['you', 'With what?'], ['kavya', 'Turn around.'], ['you', 'That is a city bus.'], ['kavya', 'That is a retired city bus. She has waited thirty years for this. Fists work too, but they do not have a horn.'], ['you', 'I have never driven a bus.'], ['kavya', 'And you are not going to start with this one. Hold my tools.']] },
+      { do: 'as', who: 'kavya', ride: 'bus', stay: [30, -396], note: 'At the wheel of a city bus' },
       { do: 'wreck', cars: [[-10, -470], [60, -440], [-8, -242], [12, -120]], time: 330, late: 'They have driven off', law: true, text: 'Wreck the four black SUVs' },
       { do: 'lose', level: 1, cry: 'Somebody has reported a bus', law: true, text: 'Leave before the questions start' },
-      { do: 'call', lines: [['kavya', 'I could hear that from here. Beautiful. Leave the bus anywhere, she knows the way home.']] },
+      { do: 'call', lines: [['you', 'I could hear that from here.'], ['kavya', 'Beautiful, was it not? I will leave the bus somewhere. She knows the way home.']] },
     ] },
   { id: 'c4m2', ch: 4, level: 4, title: 'The long bus', giver: 'murthy', at: [-13, 60], pay: 9000, par: 330, bonus: { k: 'clean', text: 'Nobody spills their tiffin' },
     brief: 'Take the shopkeepers to the lawyer to sign before the office shuts.',
@@ -198,9 +217,9 @@ export const STORY = [
     ] },
   { id: 'c4m3', ch: 4, level: 4, title: 'The runaway', giver: 'meera', at: [258, -15.5], pay: 11000, par: 170, bonus: { k: 'once', text: 'Stop him at the first attempt' },
     brief: 'A courier has Anita’s hard disk. He must not reach Bhoopal.',
-    steps: () => [
-      { do: 'talk', cast: [['meera', [258, -17.5]]], lines: [['meera', 'They broke into Anita’s flat. She is safe, she is with my mother. But they took her hard disk.'], ['you', 'Who has it?'], ['meera', 'A courier in a black car, on 12th Main, this minute. Every payment for ten years is on that disk.'], ['you', 'He will not stop if I ask.'], ['meera', 'Then do not ask.']] },
-      { do: 'chase', from: [196, -6], to: [[-4, -200], [-4, -600], [300, -76], [60, -6]], kind: 'sedan', speed: 13, dmg: 62, text: 'Ram the black car until it stops', title: 'The runaway' },
+    steps: (S) => [
+      { do: 'talk', cast: [['meera', [258, -17.5]]], lines: [...(S.flag('anita') === 'lane' ? [['meera', 'They broke into Anita’s flat. She was at your uncle’s, correcting his sums. But they took her hard disk.']] : [['meera', 'They broke into Anita’s flat. She is safe, she is with my mother. But they took her hard disk.']]), ['you', 'Who has it?'], ['meera', 'A courier in a black car, on 12th Main, this minute. Every payment for ten years is on that disk.'], ['you', 'He will not stop if I ask.'], ['meera', 'Then do not ask.'], ...(S.flag('anita') === 'lane' ? [['meera', 'Anita says that car has been in the garage three times for its radiator. Hit it at the front.']] : [])] },
+      { do: 'chase', from: [196, -6], to: [[-4, -200], [-4, -600], [300, -76], [60, -6]], kind: 'sedan', speed: 13, dmg: S.flag('anita') === 'lane' ? 44 : 62, text: 'Ram the black car until it stops', title: 'The runaway' },
       { do: 'fight', at: 'last', foes: [{ n: 1, hp: 95, power: 1.1 }], exact: true, wake: 30, text: 'Take the disk from the courier', shout: [['kencha', 'It is only a delivery! I get paid by the parcel!']] },
       { do: 'go', to: [258, -15.5], by: 'drive', r: 16, text: 'Take the disk back to Meera', title: 'Meera' },
       { do: 'talk', lines: [['meera', 'Is that a tyre mark on it?'], ['you', 'It was a busy road.'], ['meera', 'It spins. Oh, it spins. Arjun, it goes up to a minister.'], ['meera', 'I am going to need a longer front page.']] },
@@ -218,19 +237,21 @@ export const STORY = [
     ] },
   { id: 'c4m5', ch: 4, level: 5, title: 'Locker 78', giver: 'zoya', at: [6, -140], pay: 25000, par: 260, bonus: { k: 'once', text: 'In and out at the first attempt' },
     brief: 'The real deed is in the strong room of Namma Ooru Bank. You have the card.',
-    steps: () => [
-      { do: 'talk', cast: [['zoya', [6, -138]]], lines: [['zoya', 'Locker 78 is rented by a man who died in 1991. Your grandfather. Bhoopal has been paying the rent.'], ['you', 'So it is ours.'], ['zoya', 'Legally, it is ours in about nine years. The hearing is tomorrow.'], ['you', 'Then we borrow it. The front window, the card, the vault, the locker. How long before the police?'], ['zoya', 'Twenty seconds once the alarm goes. Seven more when the vault opens. And Arjun, there is a lot of other money in there. I did not say anything. I am only describing the room.']] },
+    steps: (S) => [
+      { do: 'talk', cast: [['zoya', [6, -138]]], lines: [['zoya', 'Locker 78 is rented by a man who died in 1991. Your grandfather. Bhoopal has been paying the rent.'], ['you', 'So it is ours.'], ['zoya', 'Legally, it is ours in about nine years. The hearing is tomorrow.'], ['you', 'Then we borrow it. The front window, the card, the vault, the locker. How long before the police?'], ['zoya', 'Twenty seconds once the alarm goes. Seven more when the vault opens. And Arjun, there is a lot of other money in there. I did not say anything. I am only describing the room.']], choice: { key: 'vault', options: [
+        { v: 'deed', text: 'Only the deed', note: 'Clean hands on Friday. Devaiah can help', lines: [['you', 'We are taking back one piece of paper.'], ['zoya', 'I was hoping you would say that. I also was not. Go.']] },
+        { v: 'all', text: 'The deed, and Bhoopal’s cash', note: '₹60,000 more. Every patrol looks for you', gain: 60000, lines: [['you', 'If he pays the rent on the locker, he can pay for the coffee too.'], ['zoya', 'Then run faster on the way out.']] }] } },
       { do: 'bank', card: true, label: 'Open locker 78', text: 'Open locker 78 and take the deed', law: true },
-      { do: 'lose', level: 2, cry: 'Every patrol in town is coming', law: true, text: 'Get away with the deed' },
+      () => ({ do: 'lose', level: S.flag('vault') === 'all' ? 3 : 2, cry: 'Every patrol in town is coming', law: true, text: 'Get away with the deed' }),
       { do: 'go', to: cafe(), by: 'any', r: 16, text: 'Take the deed home to Banyan Coffee', title: 'Banyan Coffee', cast: [['murthy', [-13, 62]]] },
       { do: 'talk', lines: [['murthy', 'Let me sit down first. No. Show me.'], ['you', 'Look. The stamp. The date. His hand.'], ['murthy', '“To the people of the lane, for as long as the tree stands.” He pressed so hard with that pen. He always broke the nibs.'], ['murthy', 'I had begun to think I had dreamed it, you know. When everybody tells you a thing never was.'], ['you', 'Sleep, mama. Tomorrow we go to court.']] },
     ] },
   // ---------------------------------------------------------------- Chapter 5
   { id: 'c5m1', ch: 5, level: 5, title: 'Every road closed', giver: 'murthy', at: [-13, 60], pay: 15000, par: 210, bonus: { k: 'clean', text: 'Arrive without damage' },
     brief: 'Friday. Two kilometres to the hearing. Everybody Bhoopal has left is on the road.',
-    steps: () => [
-      { do: 'talk', cast: [['murthy', [-13, 62]], ['nalini', court()]], lines: [['murthy', 'I ironed a shirt for you.'], ['you', 'Mama, there are six black cars at the junction.'], ['murthy', 'Then drive carefully. Your grandfather opened this shop on the day of a curfew. He said people would need coffee more.'], ['you', 'Nalini goes in at eleven.'], ['murthy', 'Then why are we talking? Go. And hold the paper flat.']] },
-      { do: 'go', to: court(), by: 'drive', hunters: 2, time: true, pace: 9.5, r: 20, text: 'Get the deed to the hearing', title: 'The land tribunal', late: 'The hearing went ahead without you' },
+    steps: (S) => [
+      { do: 'talk', cast: [['murthy', [-13, 62]], ['nalini', court()]], lines: [['murthy', 'I ironed a shirt for you.'], ['you', 'Mama, there are six black cars at the junction.'], ['murthy', 'Then drive carefully. Your grandfather opened this shop on the day of a curfew. He said people would need coffee more.'], ['you', 'Nalini goes in at eleven.'], ...(S.flag('vault') === 'all' ? [['murthy', 'There is a patrol at the corner asking about a bank. I said you were a waiter.']] : S.flag('vault') === 'deed' ? [['murthy', 'Devaiah rang. He says the lamps on 100 Feet Road may be kind to you today.']] : []), ['murthy', 'Then why are we talking? Go. And hold the paper flat.']] },
+      { do: 'go', to: court(), by: 'drive', hunters: 2, time: true, pace: S.flag('vault') === 'deed' ? 8.6 : 9.5, ...(S.flag('vault') === 'all' ? { law: true, hunt: 1, cry: 'That is the one from the bank!' } : {}), r: 20, text: 'Get the deed to the hearing', title: 'The land tribunal', late: 'The hearing went ahead without you' },
       { do: 'go', to: court(), by: 'foot', hunters: 0, hold: true, r: 5, text: 'Hand the deed to Nalini' },
       { do: 'talk', lines: [['nalini', 'You are bleeding on the evidence.'], ['you', 'It is authentic.'], ['nalini', 'It is more than authentic, it is perfect. Wait here. Do not hit anybody for twenty minutes.'], ['nalini', '...'], ['nalini', 'Banyan Lane belongs to Banyan Lane. The judge read the last line out twice. And there is a warrant for Dhruv Bhoopal.'], ['you', 'Where is he?'], ['nalini', 'He stopped listening at “warrant”. Black sedan. He is running for the hill road.']] },
     ] },
@@ -245,23 +266,28 @@ export const STORY = [
     ] },
   { id: 'c5m3', ch: 5, level: 5, title: 'The hilltop', giver: 'basha', at: HILL, pay: 30000, par: 230, bonus: { k: 'health', text: 'Never drop below half health' },
     brief: 'No road left. The last of Crown Nest, and then the man himself.',
-    steps: () => [
-      { do: 'talk', cast: [['kencha', [846, -2246]]], lines: [['kencha', 'End of the road, waiter.'], ['you', 'He has not paid you since June, Kencha.'], ['kencha', '...Who told you that?'], ['you', 'You did. To the man tied to the chair. It is in the ledger too. Next to your name he wrote “later”.'], ['kencha', 'Later. Eleven years I have broken noses for that man. Later.'], ['kencha', 'I cannot stop these boys, they are new. But I am going to sit on that wall and drink a tea. Behind the stall, he is behind the stall.']] },
-      { do: 'fight', gone: ['kencha'], at: hill(-6, 9), foes: [{ n: 2, hp: 76, at: hill(-9, 9) }, { n: 1, hp: 85, at: hill(-4, 11) }], wake: 14, text: 'Get through the last of his men' },
-      { do: 'fight', at: hill(4, 9), foes: [{ n: 2, hp: 100, power: 1.1 }], wake: 40, text: 'Two more', shout: [['kencha', 'Watch the left one, he kicks!']] },
+    steps: (S) => { const war = S.flag('kencha') === 'war'; return [
+      { do: 'talk', cast: [['kencha', [846, -2246]]], lines: war ? [['kencha', 'End of the road, waiter.'], ['you', 'He has not paid you since June, Kencha.'], ['kencha', 'I know. Your friend told me, on the beach. He said somebody would come and talk to me about it.'], ['kencha', 'Nobody came.'], ['you', 'I am here now.'], ['kencha', 'Now is late. Him I will settle with afterwards. You, I will settle with today.']]
+        : [['kencha', 'End of the road, waiter.'], ['you', 'He has not paid you since June, Kencha.'], ['kencha', '...Who told you that?'], ['you', 'You did. To the man tied to the chair. It is in the ledger too. Next to your name he wrote “later”.'], ['kencha', 'Later. Eleven years I have broken noses for that man. Later.'], ['kencha', 'I cannot stop these boys, they are new. But I am going to sit on that wall and drink a tea. Behind the stall, he is behind the stall.']] },
+      { do: 'fight', gone: ['kencha'], vanish: war, at: hill(-6, 9), foes: [{ n: 2, hp: 76, at: hill(-9, 9) }, { n: 1, hp: 85, at: hill(-4, 11) }], wake: 14, text: 'Get through the last of his men' },
+      war ? { do: 'fight', at: hill(4, 9), foes: [{ id: 'kencha', hp: 165, power: 1.15, skill: 0.6, size: 1.02 }], exact: true, wake: 40, text: 'Kencha', shout: [['kencha', 'Eleven years. You are number four hundred and something.']] }
+        : { do: 'fight', at: hill(4, 9), foes: [{ n: 2, hp: 100, power: 1.1 }], wake: 40, text: 'Two more', shout: [['kencha', 'Watch the left one, he kicks!']] },
       { do: 'fight', at: hill(0, 6), foes: [{ id: 'bhoopal', hp: 210, power: 1.25, skill: 0.75, size: 1 }], exact: true, wake: 40, text: 'Stop Bhoopal', shout: [['bhoopal', 'Do you know what forty floors looks like? It looks like the future!'], ['you', 'It looks like my uncle’s kitchen.']] },
-      { do: 'talk', cast: [['bhoopal', hill(-1, 7)], ['devaiah', hill(1.5, 7.5)]], lines: [['bhoopal', 'I would have given you a flat. A good one. With a view.'], ['you', 'We have a view. We have a tree.'], ['devaiah', 'Dhruv Bhoopal. Forgery, bribery, kidnapping, and I also notice you are parked on a gradient without a handbrake.'], ['bhoopal', 'You are traffic police!'], ['devaiah', 'Yes. And you, sir, are blocking it.']] },
-    ] },
+      { do: 'talk', cast: [['bhoopal', hill(-1, 7)], ['devaiah', hill(1.5, 7.5)]], lines: [['bhoopal', 'I would have given you a flat. A good one. With a view.'], ['you', 'We have a view. We have a tree.'], ['bhoopal', 'Listen to me. There are forty other lanes. I have the papers for every one of them in that car, and I have money. You could be a very comfortable man.'], ['devaiah', 'I am going to look at the valley for one minute. It is a very fine valley. Decide, Arjun.']], choice: { key: 'end', options: [
+        { v: 'law', text: 'Take him in, Devaiah', note: 'Court, cameras, and a long wait for the others', lines: [['you', 'No deal. He is yours.'], ['devaiah', 'Dhruv Bhoopal. Forgery, bribery, kidnapping, and I also notice you are parked on a gradient without a handbrake.'], ['bhoopal', 'You are traffic police!'], ['devaiah', 'Yes. And you, sir, are blocking it.']] },
+        { v: 'sign', text: 'Sign back all forty-one lanes. Then go', note: 'Everybody gets home. He walks free', lines: [['you', 'Every paper. Every lane. You sign them back here, on this bonnet, and then you walk down that hill and keep walking.'], ['bhoopal', 'That is eleven years of work.'], ['you', 'It was a hundred years of theirs. Sign.'], ['devaiah', 'I have run out of valley to look at. Oh, is he leaving? What a pity. I never saw his face.']] },
+        { v: 'money', text: 'Two lakh, in cash. And never come back', note: '₹2,00,000. Banyan Lane is safe. The rest are not', gain: 200000, lines: [['you', 'Two lakh. And you forget the name of our lane.'], ['bhoopal', 'There it is. I knew you were a sensible man. I was one too, at your age.'], ['devaiah', 'I am still looking at the valley, Arjun. I find I do not want to turn round.']] }] } },
+    ]; } },
   { id: 'c5m4', ch: 5, level: 1, title: 'For as long as the tree stands', giver: 'basha', at: HILL, pay: 50000, bonus: { k: 'clean', text: 'Bring Lakshmi home without a scratch' }, end: true,
     brief: 'It is over. Drive Basha home. No hurry at all.',
-    steps: () => [
+    steps: (S) => [
       { do: 'talk', cast: [['basha', [846, -2238]]], rides: [AUTO([850, -2226])], lines: [['basha', 'I drove an auto up a mountain. For a fight. And the fight was finished.'], ['you', 'You are late for everything except lunch.'], ['basha', 'Murthy mama has shut the shop for the day. He has never shut the shop. Come. You drive, I want to look at the view.']] },
       { do: 'ride', tag: 'auto', text: 'Get in the auto' },
       { do: 'board', who: 'basha', mine: 'auto', text: 'Let Basha get in' },
-      { do: 'call', lines: [['basha', 'Meera’s story is on every screen in town. She used my photograph. My good side.'], ['basha', 'Forty-one lanes, guru. They all get their papers back. Nalini has not gone home since Friday, she says she is on holiday.'], ['you', 'And Kencha?'], ['basha', 'He asked your uncle for a job. He carries four crates at a time. Shanta is teaching him to smile.'], ['basha', 'So. You are going back to the big city now?'], ['you', 'Somebody has to roast the coffee.'], ['basha', 'Good. Because I already told everybody you are staying.']] },
+      { do: 'call', lines: [...ENDING(S), ['basha', 'So. You are going back to the big city now?'], ['you', 'Somebody has to roast the coffee.'], ['basha', 'Good. Because I already told everybody you are staying.']] },
       { do: 'go', to: cafe(), mine: 'auto', off: true, r: 18, text: 'Drive home to Banyan Coffee', title: 'Banyan Coffee', broke: 'Oh, Lakshmi', cast: [['murthy', cafe(0.2, -4.4)], ['zoya', cafe(-0.9, -3.2), { clip: 'clap' }], ['meera', cafe(1.2, -3.4), { clip: 'clap' }], ['kavya', [-12, 66], { clip: 'cheer' }], ['nalini', [-13, 57], { clip: 'clap' }]] },
       { do: 'go', to: cafe(0.2, -3), by: 'foot', text: 'Go inside', title: 'Banyan Coffee' },
-      { do: 'talk', lines: [['murthy', 'You are late. It is almost cold.'], ['you', 'Three minutes, you said.'], ['murthy', 'For customers. For family it stays hot.'], ['zoya', 'He has been reheating it since ten.'], ['murthy', 'I framed the deed. It is on the wall, next to him. Look at his face. He looks pleased.'], ['you', 'He looks like he is about to ask who left the gate open.'], ['murthy', 'Yes. That is his pleased face. Sit, Arjun. Welcome home.']] },
+      { do: 'talk', lines: [['murthy', 'You are late. It is almost cold.'], ['you', 'Three minutes, you said.'], ['murthy', 'For customers. For family it stays hot.'], ['zoya', 'He has been reheating it since ten.'], ...(S.flag('end') === 'money' ? [['murthy', 'There was a bag behind the counter this morning. I did not open it. I moved it under the stairs, where your grandfather kept things he had not decided about.'], ['you', 'I have not decided either.']] : S.flag('end') === 'sign' ? [['murthy', 'Forty-one people rang me today. I have run out of cups.']] : []), ['murthy', 'I framed the deed. It is on the wall, next to him. Look at his face. He looks pleased.'], ['you', 'He looks like he is about to ask who left the gate open.'], ['murthy', 'Yes. That is his pleased face. Sit, Arjun. Welcome home.']] },
     ] },
 ];
 // Voices that belong to nobody you meet twice
