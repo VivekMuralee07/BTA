@@ -22,6 +22,9 @@ made by `tools/build_map.py`, not map facts.
 | `trees`, `trees_n`, `trees.json`, `trunk`, `trunk_n` | [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree), [Island Tree 02](https://polyhaven.com/a/island_tree_02), simplified and rendered by `tools/blender/tree.py` |
 | `blades` | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01), rendered by `tools/blender/clumps.py` |
 | `plaster` | [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall) |
+| Android app: `walls`, `walls_n` | [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall), [Grey Plaster 02](https://polyhaven.com/a/grey_plaster_02) |
+| Android app: `tiles`, `tiles_n` | [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02) |
+| Android app: `yard`, `yard_n` | [Asphalt 04](https://polyhaven.com/a/asphalt_04) |
 | `sky`, `env` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) |
 | `sky_evening`, `env_evening` | [Belfast Sunset (Pure Sky)](https://polyhaven.com/a/belfast_sunset_puresky) |
 | `sky_night`, `env_night` | [Qwantani Moonrise (Pure Sky)](https://polyhaven.com/a/qwantani_moonrise_puresky) |

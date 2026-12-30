@@ -6,6 +6,6 @@ vec3 weathered(vec3 paint, vec3 P, vec3 N0, float D, out vec3 N, out float R) {
 	vec3 wall = paint * mix(1., wp * wp, .4) * mix(1., ws * ws * ws, .4) * mix(1., near.r * 2., .85) * mix(vec3(.6, .54, .48), vec3(1.), smoothstep(-.2, 1.5, P.y));
 	float fy = (P.y - .13) / 3.2, ff = fract(fy), run = T(plaster, vec2(wu * .83 + 3.1, .37 + floor(fy) * .23)).g / .36; // soot and rain marks under every ledge
 	wall *= 1. - (up < .5 ? .34 * smoothstep(.55, 1., ff) * smoothstep(.75, 1.25, run) + .2 * smoothstep(.93, 1., ff) : 0.); wall = mix(wall, vec3(dot(wall, vec3(.33))) * vec3(.8, .86, .72), .3 * smoothstep(1.02, 1.35, run) * smoothstep(1.6, 0., P.y));
-	float worn = noise(q * vec2(.9, .55) + 11.) * .6 + noise(q * 3.7) * .25 + bare * .3, k = up < .5 ? smoothstep(.0, .035, worn - mix(.93, .74, old) + .16 * smoothstep(1.4, 0., P.y)) : 0.; // where the paint has come away
+	float worn = noise(q * vec2(.9, .55) + 11.) * .6 + noise(q * 3.7) * .25 + bare * .3, k = up < .5 ? smoothstep(.0, .035, worn - mix(.93, .74, old) + .16 * smoothstep(1.4, 0., P.y) - .13 * smoothstep(1.6, 3.2, P.y)) : 0.; // where the paint has come away
 	wall = mix(wall, vec3(.36, .33, .285) * bare * 2., k * .85); R = clamp(mix(.62 + near.b * .5, .95, k), .5, 1.); N = N0; if (D < 60.) N = relief(N0, T(walls_n, q / 2.3).xyz, .9 * smoothstep(60., 20., D) * (1. + k)); return wall;
 }
