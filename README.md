@@ -69,4 +69,6 @@ cd godot && dotnet build && godot --headless --import && godot --headless -- --b
 ../tools/godot/apk.sh namma.apk                   # signed app for arm64 phones
 ```
 
-In the app so far: town, countryside, day, night and rain, driving, walking, traffic, signals, people. Not moved over yet: fights, police, interiors, bank, missions, sound, full map with navigation, dents.
+In the app so far: town, countryside, day, night and rain, driving, walking, traffic, signals, people, fights, taking vehicles, police, dents and smoke, sound (all made by code in `godot/src/Audio.cs`). Not moved over yet: interiors, bank, missions, full map with navigation.
+
+Checks without a screen (`godot --headless -- --bare 1 …`): `--sim 240` traffic, `--trouble 75` a fight and a chase, `--steal 1` taking every kind of vehicle, `--wavs dir` writes the sounds.

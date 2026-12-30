@@ -1,7 +1,7 @@
 config_version=5
 [application]
 config/name="Namma Indiranagar"
-config/version="2.0.0"
+config/version="2.1.0"
 config/description="Drive and walk through Indiranagar, Bengaluru. Map data (c) OpenStreetMap contributors"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")

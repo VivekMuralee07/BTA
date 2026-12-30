@@ -1,4 +1,4 @@
-using Godot; using System; using System.Linq;
+using Godot; using System; using System.Collections.Generic; using System.Linq;
 namespace Namma;
 
 // Checks made while building: a fight that plays itself, and a chase.
@@ -8,6 +8,27 @@ public partial class Main
     {
         if (!foot.active) { Door(); return; } brawlT += dt; if (brawlT < dt * 1.5f) { for (int i = 0; i < 2; i++) { var v = traffic.moving.FirstOrDefault() ?? car.v; var w = walkers.Eject(v, foot.x + MathF.Sin(foot.yaw) * (2 + i), foot.z + MathF.Cos(foot.yaw) * (2 + i), null, true, i == 0 ? 0 : Crowd.WOMEN[1], hp: 100); w.x = w.sx = foot.x + MathF.Sin(foot.yaw + i) * 2; w.z = w.sz = foot.z + MathF.Cos(foot.yaw + i) * 2; w.y = foot.y; w.tough = true; } }
         if (brawlT > 1.2f && foot.act == null && foot.rag == null) { Around(); foot.Attack(walkers.list, null, U.Rnd() < 0.3f, close); }
+    }
+    // Every kind of vehicle, parked and with somebody in it: walk up, take it, drive off, get out again
+    void Steal()
+    {
+        ready = false; const float dt = 1 / 60f; var parked = new List<Veh>(); for (int q = -12; q <= 12; q++) for (int p = -12; p <= 12; p++) traffic.Around(car.v.x + q * 34, car.v.z + p * 34, b => { if (!parked.Contains(b)) parked.Add(b); }); police.say = (_, _) => { }; police.onBusted = () => police.Reset(); Door(); for (int i = 0; i < 60; i++) Sim(default, default, dt);
+        foreach (bool driven in new[] { false, true }) foreach (var g in traffic.moving.Select(v => v.k.name).Concat(parked.Select(v => v.k.name)).Distinct().ToList())
+        {
+            int took = 0, tries = 0; string last = ""; foreach (var b in (driven ? traffic.moving.Where(v => v.mode == Mode.Drive && v.traffic) : parked.Where(v => v.mode == Mode.Parked)).Where(v => v.k.name == g).Take(5).ToList())
+            {
+                if (!foot.active) { car.v.vx = car.v.vz = 0; car.Use(car.v); Door(); } police.Reset(); foot.hp = 100; foot.rag = null; foot.act = null; foot.busy = null; tries++; b.vx = b.vz = 0; float s = MathF.Sin(b.yaw), c = MathF.Cos(b.yaw), w = b.k.hw + 0.6f; foot.x = b.x - c * w; foot.z = b.z + s * w; foot.y = land.Height(foot.x, foot.z); if (land.walls.Blocked(foot.x, foot.z, 0.2f)) { foot.x = b.x + c * w; foot.z = b.z - s * w; }
+                if (driven) { b.grab = 1; for (int i = 0; i < 6; i++) { b.vx = b.vz = 0; Sim(default, default, dt); } } if (traffic.Nearest(foot.x, foot.z, 1.9f) != b) { last = "another vehicle nearer"; tries--; continue; } int n0 = walkers.list.Count; hud.said = ""; Door(); for (int i = 0; i < 150 && foot.active; i++) Sim(default, default, dt); if (car.v == b && !foot.active) { took++; last = $"{walkers.list.Count - n0:+0;-0;0} people, wanted {police.level}"; float x0 = b.x, z0 = b.z; for (int i = 0; i < 120; i++) Sim(new Wheel { gas = 1 }, default, dt); if (U.Hyp(b.x - x0, b.z - z0) < 1) last += ", did not move"; car.v.vx = car.v.vz = 0; car.Use(car.v); if (foot.active) last += " fell off"; } else last = hud.said + $" busy {foot.busy != null} rag {foot.rag != null}";
+            }
+            if (tries > 0) GD.Print($"steal {(driven ? "driven" : "parked")} {g}: {took} of {tries} ({last})");
+        }
+        GetTree().Quit();
+    }
+    static void Wavs(string dir) { var y = new Synth(); y.Make(); foreach (var (k, (d, loop)) in y.made) { var b = new byte[d.Length * 4]; Buffer.BlockCopy(d, 0, b, 0, b.Length); System.IO.File.WriteAllBytes($"{dir}/{k}{(loop ? ".loop" : "")}.f32", b); } }
+    int sceneN; void Scene(string what, float dt)
+    {
+        if (sceneN++ > 0) { if (what == "chase" && police.level == 0) police.Crime("patrol", car.v.x, car.v.z); return; } var v = car.v; float s = MathF.Sin(v.yaw), c = MathF.Cos(v.yaw); void Bash(Veh b, float l, float f, float nx, float nz, float dv) { float bs = MathF.Sin(b.yaw), bc = MathF.Cos(b.yaw); b.Dent(b.x + bc * l + bs * f, b.z - bs * l + bc * f, nx * bc + nz * bs, -nx * bs + nz * bc, dv); }
+        if (what == "dents") { int i = 0; foreach (var k in new[] { "sedan", "suv", "police" }) { var b = new Veh { k = fleet.kinds[k], paint = Fleet.Lin(Fleet.PAINTS[k][0]), mode = Mode.Rest, rested = 1e9f, x = v.x + s * (6 + i * 5) - c * (i % 2 * 3 - 1), z = v.z + c * (6 + i * 5) + s * (i % 2 * 3 - 1), yaw = v.yaw + 2.4f + i }; Bash(b, 0.4f, b.k.hl, 0, -1, 4 + i * 4); Bash(b, b.k.hw, 0.3f, -1, 0, 7); b.dmg = 60 + i * 18; traffic.Store(b); i++; } Bash(v, -0.5f, -v.k.hl, 0, 1, 9); Bash(v, v.k.hw, -1.2f, -1, 0, 5); v.dentN++; car.Use(v); }
     }
     // Rules only: fight, get a wanted level, run away by car
     void Trouble(float seconds)

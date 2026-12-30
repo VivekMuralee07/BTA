@@ -16,15 +16,16 @@ public sealed class Glow
     }
     public void Update(Vector3 eye, Vector3 ahead, Weather w, List<Veh> moving, Veh mine, bool inside, float dt)
     {
-        rain.Visible = w.Rain > 0.02f; halo.Count = 0; float on = w.Lamp; if (on < 0.03f) { foreach (var l in lamps) l.Visible = false; foreach (var b in beams) b.Visible = false; halo.Send(); return; }
+        this.eye = eye; rain.Visible = w.Rain > 0.02f; halo.Count = 0; float on = w.Lamp; if (on < 0.03f) { foreach (var l in lamps) l.Visible = false; foreach (var b in beams) b.Visible = false; halo.Send(); return; }
         if ((next -= dt) < 0) { next = 0.25f; near.Clear(); var c = eye + ahead * 14; foreach (var p in land.lamps) { float d = U.Hyp(p.X - c.X, p.Z - c.Z); if (d < 240) near.Add((d, p)); } near.Sort((a, b) => a.d.CompareTo(b.d)); for (int i = 0; i < lamps.Count; i++) { bool ok = i < most && i < near.Count && near[i].d < 70; lamps[i].Visible = ok; if (!ok) continue; lamps[i].Position = near[i].p - new Vector3(0, 0.35f, 0); } }
         for (int i = 0; i < lamps.Count; i++) if (lamps[i].Visible) lamps[i].LightEnergy = 1.7f * on * Mathf.Clamp((70 - near[i].d) / 20, 0, 1);
         foreach (var (d, p) in near) { float k = on * 2.2f; halo.Add(new(Basis.Identity.Scaled(Vector3.One * (1.7f + d * 0.008f)), p), new(1 * k, 0.8f * k, 0.52f * k, 0)); }
-        int n = 0; foreach (var v in moving.Where(q => q.far < 200 && q.mode == Mode.Drive).OrderBy(q => q.far).Take(60)) { Lights(v, on); if (n < beams.Count && v.far < 60) { var b = beams[n++]; b.Visible = true; b.LightEnergy = 5 * on; b.LookAtFromPosition(new(v.rx + MathF.Sin(v.ryaw) * v.k.hl, v.y + 0.75f, v.rz + MathF.Cos(v.ryaw) * v.k.hl), new(v.rx + MathF.Sin(v.ryaw) * 16, v.y, v.rz + MathF.Cos(v.ryaw) * 16), Vector3.Up); } } for (; n < beams.Count; n++) beams[n].Visible = false; if (inside) Lights(mine, on); halo.Send();
+        int n = 0; foreach (var v in moving.Where(q => q.far < 200 && q.mode is Mode.Drive or Mode.Hunt).OrderBy(q => q.far).Take(60)) { Lights(v, on); if (n < beams.Count && v.far < 60) { var b = beams[n++]; b.Visible = true; b.LightEnergy = 5 * on; b.LookAtFromPosition(new(v.rx + MathF.Sin(v.ryaw) * v.k.hl, v.y + 0.75f, v.rz + MathF.Cos(v.ryaw) * v.k.hl), new(v.rx + MathF.Sin(v.ryaw) * 16, v.y, v.rz + MathF.Cos(v.ryaw) * 16), Vector3.Up); } } for (; n < beams.Count; n++) beams[n].Visible = false; if (inside) Lights(mine, on); halo.Send();
     }
+    Vector3 eye;
     void Lights(Veh v, float on)
     {
-        float s = MathF.Sin(v.ryaw), c = MathF.Cos(v.ryaw); void Put(float side, float fwd, float up, float size, float r, float g, float b) => halo.Add(new(Basis.Identity.Scaled(Vector3.One * size), new(v.rx + c * side + s * fwd, v.y + up, v.rz - s * side + c * fwd)), new(r, g, b, 0)); float w = v.k.two ? 0 : v.k.hw * 0.68f, f = v.k.hl + 0.08f, k = on * 2.4f, t = on * (v.brake ? 2.2f : 0.7f), up = v.k.name == "bus" ? 0.85f : 0.68f;
+        float s = MathF.Sin(v.ryaw), c = MathF.Cos(v.ryaw); void Put(float side, float fwd, float up, float size, float r, float g, float b) => halo.Add(new(Basis.Identity.Scaled(Vector3.One * size), new(v.rx + c * side + s * fwd, v.y + up, v.rz - s * side + c * fwd)), new(r, g, b, 0)); float w = v.k.two ? 0 : v.k.hw * 0.68f, f = v.k.hl + 0.08f, k = on * 2.4f, t = on * (v.brake ? 2.2f : 0.7f), up = v.k.name == "bus" ? 0.85f : 0.68f; float ex = eye.X - v.rx, ez = eye.Z - v.rz, el = U.Hyp(ex, ez) + 0.01f, face = (ex * s + ez * c) / el; k *= U.Clamp(face * 1.6f + 0.1f, 0, 1) * U.Clamp(el / 7, 0.35f, 1); t *= U.Clamp(-face * 1.6f + 0.2f, 0, 1); /* a lamp dazzles only from in front */
         Put(w, f, up, 1.05f, k, k * 0.95f, k * 0.86f); if (w > 0) Put(-w, f, up, 1.05f, k, k * 0.95f, k * 0.86f); Put(w, -f, up + 0.08f, 0.75f, t, t * 0.07f, t * 0.03f); if (w > 0) Put(-w, -f, up + 0.08f, 0.75f, t, t * 0.07f, t * 0.03f);
     }
 }
