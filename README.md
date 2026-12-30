@@ -48,6 +48,7 @@ Units are metres: x points east, z points south, y up.
 | `src/world/bodywork.js` | Shapes and drawn skins of cars and buses |
 | `src/world/people.js` | Loads and draws the animated crowd |
 | `tools/people/` | Converts the character library into `public/people*` |
+| `tools/people/app.mjs`, `tools/godot/people.mjs` | The finer people of the Android app, into `assets/godot_people/` and `godot/data/people.bin.gz` |
 | `tools/extract_overture.py` | One-time map download to `data/` |
 | `tools/build_map.py` | Turns `data/` into `public/map/indiranagar.json` |
 | `tools/interiors.py` | Decides which buildings have which rooms; run after `build_map.py` |
@@ -63,7 +64,8 @@ map with pins and directions, open country and places to enter, story and side j
 
 ```
 npm run build && npx vite preview --port 4173 &   # the browser game, which the exporter opens
-node tools/godot/export.mjs out                   # writes the town, vehicles, people and ground
+node tools/godot/export.mjs out                   # writes the town, vehicles and ground
+node tools/godot/people.mjs                       # works out how the people move
 python3 tools/godot/prepare.py out                # copies them and the pictures into godot/
 node tools/godot/story.mjs                        # missions, side jobs and heists into godot/data/story.json
 cd godot && dotnet build && godot --headless --import && godot --headless -- --bake

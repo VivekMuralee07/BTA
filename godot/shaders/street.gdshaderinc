@@ -1,6 +1,7 @@
 // The light every surface shares: the baked town light, rain, haze. Texture v runs upwards, as in the exported data.
 global uniform sampler2D g_grid : filter_linear, repeat_disable;
 global uniform vec3 g_sun; global uniform float g_sunamt; global uniform vec3 g_haze; global uniform vec4 g_hazesun; global uniform vec2 g_fog;
+global uniform float g_rich; // how far off the fine details reach: 0 on Low, 1 on Ultra
 global uniform float g_night; global uniform float g_wet; global uniform float g_rain; global uniform float g_clock;
 global uniform vec3 g_lamp; global uniform vec3 g_shop; global uniform vec3 g_bounce; global uniform vec4 g_indoor;
 #define T(s, u) texture(s, vec2((u).x, -(u).y))
@@ -17,7 +18,7 @@ void wetten(vec3 p, vec3 flat_, float dist, float metal, inout vec3 n, inout vec
 	if (g_wet < .001) return;
 	float up = smoothstep(.55, .92, n.y) * step(p.y, 40.), pd = 0.;
 	if (up > 0. && dist < 160.) pd = puddle(p.xz) * smoothstep(.35, .9, g_wet) * smoothstep(.96, .99, flat_.y);
-	float w = g_wet * (.35 + .65 * up); albedo *= mix(1., mix(.6, .42, pd), w * (1. - metal)); rough = mix(rough, mix(max(.24, rough * .42), .05, pd), g_wet * up);
+	float w = g_wet * (.35 + .65 * up); albedo *= mix(1., mix(.6, .42, pd), w * (1. - metal)); rough = mix(rough, mix(max(.18, rough * .36), .05, pd), g_wet * up);
 	if (pd > 0.) { vec3 f = flat_;
 		if (g_rain > .01 && dist < 30.) for (int k = 0; k < 2; k++) { vec2 rp = p.xz * (k == 0 ? 2.6 : 3.7), ri = floor(rp); float rh = hash(ri + float(k) * 17.), rt = fract(g_clock * 1.3 + rh * 7.); vec2 rc = fract(rp) - .5 - (vec2(rh, fract(rh * 13.7)) - .5) * .5; float rd = length(rc), rw = sin(clamp((rd - rt * .45) * 40., -3.14, 3.14)) * (1. - rt) * smoothstep(.5, .3, rd); f += vec3(rc.x / (rd + .01), 0., rc.y / (rd + .01)) * rw * .28 * g_rain * smoothstep(30., 12., dist); }
 		n = normalize(mix(n, f, pd * g_wet)); }

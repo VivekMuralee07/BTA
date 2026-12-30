@@ -26,11 +26,12 @@ public sealed class Police
     public void Call(int lv, string text) { if (level >= lv) { hidden = 0; return; } level = lv; pending = null; hidden = late = 0; met = false; call = 0.5f; reason = "chase"; last = new(px, pz); plan = 0; if (text != null) say?.Invoke(text, true); }
     void Raise(string kind, string text) { int next = kind == "officer" || level > 0 ? level + 1 : 1; level = Math.Clamp(next, 1, Math.Max(level, cap)); pending = null; told = false; hidden = 0; if (next == 1) { met = false; late = 0; } call = 1.2f; owner = 0; reason = kind; say?.Invoke($"{text}: {TEXT[kind]}", true); last = new(px, pz); plan = 0; }
     bool Away(Lane l) => seen || hidden < 3 || l.line.All(q => U.Hyp(q.X - px, q.Y - pz) > 70); // never out of thin air beside somebody who is hiding
-    public void Reset() { level = 0; armed = false; hot = 0; longT = 0; pending = null; told = false; owner = arrest = hidden = 0; W.Calm(); foreach (var b in units.ToList()) { b.hunt.officer = null; if (T.moving.Contains(b)) T.StandDown(b); } units.Clear(); }
+    public void Reset() { level = 0; armed = false; hot = 0; longT = 0; pending = null; told = false; owner = arrest = hidden = 0; W.Calm(); foreach (var b in units.ToList()) { if (b.hunt != null) b.hunt.officer = null; if (T.moving.Contains(b)) T.StandDown(b); } units.Clear(); }
 
     public void Step(float dt, float view)
     {
         clock += dt; cool -= dt; hot -= dt; this.view = view; if (owner > 0 && (owner -= dt) <= 0) { owner = 0; if (pending != null) Raise("theft", "The owner has reported it"); } if (pending != null && owner == 0 && !W.list.Any(w => w.caller)) { quiet += dt; if (quiet > 6) { pending = null; told = false; quiet = 0; } } else quiet = 0; if (level == 0) return; if (wait > 0) { wait -= dt; call = MathF.Max(call, 0.6f); }
+        units.RemoveAll(b => b.hunt == null); // one that the player has just taken
         foreach (var b in units.ToList()) { if (b.mode == Mode.Hunt && T.moving.Contains(b) && b.dmg < 95) { b.hunt.gone = 0; continue; } if (b.mode == Mode.Hunt) { T.StandDown(b); units.Remove(b); } else if ((b.hunt.gone += dt) > 1) units.Remove(b); } foreach (var v in T.moving.ToList()) if (v.mode == Mode.Hunt && !units.Contains(v)) T.StandDown(v); // wrecked or spun out: out of the chase
         if (seen && level < Math.Min(3, cap)) { longT += dt; if (longT > (level == 1 ? 40 : 60)) { longT = 0; Raise("chase", "More units are joining"); } } // a long chase brings more of them
         if ((plan -= dt) <= 0) { plan = 1.4f; float s = met && hidden > 7 ? 30 + hidden : 0, on = MathF.Min(6, hidden); if (s == 0 || clock > search) { if (s > 0) search = clock + 7; Field(last.X + lastV.X * on + (U.Rnd() - 0.5f) * s * 2, last.Y + lastV.Y * on + (U.Rnd() - 0.5f) * s * 2); } }

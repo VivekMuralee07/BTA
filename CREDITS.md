@@ -42,7 +42,7 @@ Objects: [gaming_console](https://polyhaven.com/a/gaming_console), [BarberShopCh
 Android app, guns and crates: [service_pistol](https://polyhaven.com/a/service_pistol), [bolt_action_rifle_7_62](https://polyhaven.com/a/bolt_action_rifle_7_62), [ammo_box](https://polyhaven.com/a/ammo_box); the other two guns are made by code.
 
 ## People and animals: Microsoft Rocketbox, MIT
-`public/people.bin` and `public/people/*` are adapted from the
+`public/people.bin`, `public/people/*` and `assets/godot_people/*` are adapted from the
 [Microsoft Rocketbox avatar library](https://github.com/microsoft/microsoft-rocketbox): models simplified,
 animations sampled (walking, sitting, dancing, drinking and more), riding and fighting poses added, textures shrunk and retinted by `tools/people/`.
 
