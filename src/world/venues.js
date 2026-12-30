@@ -7,7 +7,7 @@ import { patch, std } from './materials.js';
 const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 // at: middle of the front. gain: how bright the stored light is shown. room: light on people inside
 export const PLACES = [
-  { name: 'pub', title: 'The Tipsy Banyan', kind: 'Pub', at: [23.63, 37.14], out: [-1, 0.02], y: 0.17, gain: 4.6, room: [0.7, 0.56, 0.47], colour: '#c77dff', go: [9.5, 37.5] },
+  { name: 'pub', title: 'The Tipsy Banyan', kind: 'Pub', at: [23.63, 37.14], out: [-1, 0.02], y: 0.17, gain: 6.8, room: [1.15, 0.94, 0.78], colour: '#c77dff', go: [9.5, 37.5] },
   { name: 'mall', title: 'Namma Bazaar', kind: 'Mall', at: [100, 628], out: [-1, 0], y: 0.15, gain: 1.12, room: [0.95, 0.93, 0.9], colour: '#ffd23f', go: [80, 628] },
   { name: 'shack', title: 'Ale & Alegalu', kind: 'Beach', at: [146, 1322], out: [0, 1], y: 0.13, gain: 1, colour: '#4cc9f0', go: [196, 1278] },
   { name: 'stall', title: 'Gudda Chai', kind: 'Viewpoint', at: [869, -2250], out: [0, 1], gain: 1, colour: '#80ed99', go: [850, -2240] },

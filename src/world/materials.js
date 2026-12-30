@@ -97,7 +97,7 @@ export function makeMaterials(t) {
 #endif`]], { time: m.time });
   // In flower: the green of the same leaves becomes petals, the wood stays wood
   const petals = [['#include <map_fragment>', `#include <map_fragment>
-  { float g = dot(diffuseColor.rgb, vec3(.25, .65, .1)); float k = smoothstep(.0, .03, sampledDiffuseColor.g - sampledDiffuseColor.r); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .34, .62) * (.1 + g * 4.2), k); }`]], leafy = [['#include <map_fragment>', '#include <map_fragment>\n  { float k = smoothstep(.0, .03, sampledDiffuseColor.g - sampledDiffuseColor.r); diffuseColor.rgb *= mix(vec3(1.), vec3(.86, 1.3, .46), k); }']];
+  { float g = dot(diffuseColor.rgb, vec3(.25, .65, .1)); float k = smoothstep(.25, .5, 1. - sampledDiffuseColor.b / max(sampledDiffuseColor.g, .002)) * smoothstep(.8, .95, sampledDiffuseColor.g / max(sampledDiffuseColor.r, .002)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .34, .62) * (.1 + g * 4.2), k); }`]], leafy = [['#include <map_fragment>', '#include <map_fragment>\n  { float k = smoothstep(.25, .5, 1. - sampledDiffuseColor.b / max(sampledDiffuseColor.g, .002)) * smoothstep(.8, .95, sampledDiffuseColor.g / max(sampledDiffuseColor.r, .002)); diffuseColor.rgb *= mix(vec3(1.), vec3(.86, 1.3, .46), k); }']];
   // Bodies with drawn skins; the simpler vehicles use plain painted parts
   const skins = Object.fromEntries(Object.keys(STYLES).map((k) => [k, bodySkin(k)]));
   m.vehicle = { auto: m.painted, bike: m.painted, moto: m.painted, ...Object.fromEntries(Object.entries(skins).map(([k, s]) => [k, bodyMaterial(s, false)])) };
@@ -105,7 +105,7 @@ export function makeMaterials(t) {
   const mine = bodySkin('car', 'KA 03 NAMMA');
   m.drivable = (kind, own) => (skins[kind] ? bodyMaterial(own ? mine : skins[kind], true) : m.painted);
   m.scar = std({ map: scarTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 0.95 });
-  m.leaves = foliage(t.trees, leafy, t.trees_n); m.blossom = foliage(t.trees, petals, t.trees_n); const lift = ['#include <alphatest_fragment>', 'diffuseColor.rgb *= 1.7;\n#include <alphatest_fragment>']; m.leaves_far = foliage(t.trees, [...leafy, lift], null, SIDE); m.blossom_far = foliage(t.trees, [...petals, lift], null, SIDE); m.foliage = foliage; m.blades = foliage(t.blades, [['#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= vec3(1.5, 1.45, .7) * mix(.35, 1.15, vMapUv.y);']]);
+  m.leaves = foliage(t.trees, leafy, t.trees_n); m.blossom = foliage(t.trees, petals, t.trees_n); const lift = ['#include <alphatest_fragment>', 'diffuseColor.rgb *= vec3(1.35, 1.5, 1.2);\n#include <alphatest_fragment>']; m.leaves_far = foliage(t.trees, [...leafy, lift], null, SIDE); m.blossom_far = foliage(t.trees, [...petals, lift], null, SIDE); m.foliage = foliage; m.blades = foliage(t.blades, [['#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= vec3(.92, 1.2, .42) * mix(.4, 1.2, vMapUv.y);']]);
   return m;
 }
 

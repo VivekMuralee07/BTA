@@ -25,6 +25,6 @@ for suf, a, b in (('', f'{jt}/jacaranda_tree_trunk_diff_2k.jpg', f'{it}/island_t
 json.dump(data, open(f'{out}/trees.json', 'w'), separators=(',', ':'))
 # A strip of grass from single clumps
 g = Image.new('RGBA', (512, 256)); r = np.random.default_rng(4)
-for i in range(15):
-    c = Image.open(f'{src}/grass{[5, 6, 7, 6][i % 4]}.png').convert('RGBA'); z = r.uniform(.55, 1.0); w = int(256 * z); c = c.resize((w, int(w * r.uniform(1.3, 2.1))), Image.LANCZOS); c = c if r.random() < .5 else c.transpose(Image.FLIP_LEFT_RIGHT); c = c.crop(c.getbbox()); c = c.crop((0, 0, c.width, min(c.height, 250))); c = ImageEnhance.Brightness(c).enhance(.7 + i / 30); x = int(r.uniform(-20, 512 - c.width + 20)); L = Image.new('RGBA', g.size); L.paste(c, (x, 256 - c.height)); g = Image.alpha_composite(g, L)
+for i in range(46):
+    c = Image.open(f'{src}/grass{[5, 6, 7, 6][i % 4]}.png').convert('RGBA'); z = r.uniform(.28, .5); w = int(256 * z); c = c.resize((w, int(w * r.uniform(1.5, 3.2))), Image.LANCZOS); c = c if r.random() < .5 else c.transpose(Image.FLIP_LEFT_RIGHT); c = c.crop(c.getbbox()); c = c.crop((0, 0, c.width, min(c.height, 250))); c = ImageEnhance.Brightness(c).enhance(.7 + i / 90); x = int(r.uniform(-10, 512 - c.width + 10)); L = Image.new('RGBA', g.size); L.paste(c, (x, 256 - c.height)); g = Image.alpha_composite(g, L)
 bleed(g).save(f'{out}/blades.webp', quality=80, alpha_quality=90, method=6); print({k: len(v['trunk']) for k, v in data.items()})
