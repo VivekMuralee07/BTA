@@ -65,10 +65,11 @@ map with pins and directions, open country and places to enter, story and side j
 npm run build && npx vite preview --port 4173 &   # the browser game, which the exporter opens
 node tools/godot/export.mjs out                   # writes the town, vehicles, people and ground
 python3 tools/godot/prepare.py out                # copies them and the pictures into godot/
+node tools/godot/story.mjs                        # missions, side jobs and heists into godot/data/story.json
 cd godot && dotnet build && godot --headless --import && godot --headless -- --bake
 ../tools/godot/apk.sh namma.apk                   # signed app for arm64 phones
 ```
 
-In the app so far: town, countryside, day, night and rain, driving, walking, traffic, signals, people, fights, taking vehicles, police, dents and smoke, sound (all made by code in `godot/src/Audio.cs`). Not moved over yet: interiors, bank, missions, full map with navigation.
+In the app so far: town, countryside, day, night and rain, driving, walking, traffic, signals, people, fights, taking vehicles, police, dents and smoke, sound (all made by code in `godot/src/Audio.cs`), rooms to enter, the bank, guns, looting, heists, the story with side jobs, and the big map with a pin and directions.
 
-Checks without a screen (`godot --headless -- --bare 1 …`): `--sim 240` traffic, `--trouble 75` a fight and a chase, `--steal 1` taking every kind of vehicle, `--wavs dir` writes the sounds.
+Checks without a screen (`godot --headless -- --bare 1 …`): `--sim 240` traffic, `--trouble 75` a fight and a chase, `--steal 1` taking every kind of vehicle, `--wavs dir` writes the sounds, `--tale c1` plays missions whose id starts with c1 to the end (`--diff Hard`), `--duel c4g1` fights the gunfights with a plain player and says what they cost, `--reach 1` walks somebody to every spot in every kind of room.

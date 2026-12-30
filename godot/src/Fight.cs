@@ -80,7 +80,7 @@ public sealed class Body
     void Hold(Pose p, Fighter w, float dt)
     {
         raise += ((w.aiming ? 1 : 0) - raise) * U.Damp(12, dt); float k = raise * raise * (3 - 2 * raise), up = w.aimUp * k; bool two = w.arm == 2; Vector3 M(Vector3 a, Vector3 b) => a.Lerp(b, k); gunPitch = (1 - k) * (two ? 0.62f : 0.95f) - up - w.recoil * 0.16f; gunYaw = (1 - k) * (two ? 0.62f : 0.18f); float hipY = p.hip.Y - r.at[r.root].Y;
-        r.Turn(p.rot, r.id["Spine2"], new Quaternion(Vector3.Up, two ? -0.32f * k : 0)); r.Turn(p.rot, r.id["Neck"], new Quaternion(Vector3.Up, two ? 0.3f * k : 0)); var lift = new Vector3(0, hipY + up * 0.45f, -w.recoil * 0.05f); var R = two ? M(new(-0.17f, 1.06f, 0.2f), new(-0.11f, 1.39f, 0.2f)) : M(new(-0.2f, 0.98f, 0.24f), new(-0.02f, 1.43f, 0.5f)); var L = two ? M(new(0.1f, 1.02f, 0.4f), new(-0.05f, 1.36f, 0.55f)) : M(new(0.12f, 1, 0.27f), new(0.035f, 1.4f, 0.47f)); Reach(p, "R", R + lift, new(-0.5f, -1, -0.1f)); Reach(p, "L", L + lift, new(0.35f, -1, 0));
+        r.Turn(p.rot, r.id["Spine2"], new Quaternion(Vector3.Up, two ? -0.32f * k : 0)); r.Turn(p.rot, r.id["Neck"], new Quaternion(Vector3.Up, two ? 0.3f * k : 0)); var lift = new Vector3(0, hipY + up * 0.45f, -w.recoil * 0.05f); var R = two ? M(new(-0.17f, 1.06f, 0.2f), new(-0.11f, 1.39f, 0.2f)) : M(new(-0.2f, 0.98f, 0.24f), new(-0.02f, 1.43f, 0.5f)); var L = two ? M(new(0.1f, 1.02f, 0.4f), new(-0.06f, 1.42f, 0.55f)) : M(new(0.12f, 1, 0.27f), new(0.035f, 1.4f, 0.47f)); Reach(p, "R", R + lift, new(-0.5f, -1, -0.1f)); Reach(p, "L", L + lift, new(0.35f, -1, 0));
     }
     void Reach(Pose p, string s, Vector3 to, Vector3 bend)
     {
