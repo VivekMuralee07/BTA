@@ -24,6 +24,8 @@ public partial class Main
         }
         GetTree().Quit();
     }
+    // Is getting away possible? Break the line of sight, then stay hidden
+    void Escape() { ready = false; const float dt = 1 / 60f; bool free = false; police.onEscape = () => free = true; int busts = 0; police.onBusted = () => { busts++; police.Reset(); }; foreach (string kind in new[] { "fight", "theft", "patrol" }) { police.Reset(); free = false; police.Crime(kind, car.v.x, car.v.z); police.level = Math.Max(1, police.level); for (int i = 0; i < 300; i++) Sim(default, default, dt); int lv = police.level; var l = traffic.lanes.Where(q => q.line[0].DistanceTo(new(car.v.x, car.v.z)) is > 260 and < 420).OrderBy(q => q.line[0].DistanceTo(new(car.v.x, car.v.z)) + U.Rnd() * 90).First(); car.v.x = l.line[0].X; car.v.z = l.line[0].Y; car.Use(car.v); int t = 0, seen = 0; for (; t < 120 * 60 && !free && police.level > 0; t++) { Sim(default, default, dt); if (police.seen) seen++; } GD.Print($"escape from {kind}, level {lv}: {(free ? $"free after {t / 60} s" : "not free")}, busted {busts}, seen {seen / 60} s, now level {police.level}"); } GetTree().Quit(); }
     static void Wavs(string dir) { var y = new Synth(); y.Make(); foreach (var (k, (d, loop)) in y.made) { var b = new byte[d.Length * 4]; Buffer.BlockCopy(d, 0, b, 0, b.Length); System.IO.File.WriteAllBytes($"{dir}/{k}{(loop ? ".loop" : "")}.f32", b); } }
     int sceneN; void Scene(string what, float dt)
     {
