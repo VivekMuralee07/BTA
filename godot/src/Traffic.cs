@@ -47,7 +47,7 @@ public sealed class Signals
 // Every vehicle apart from the player's own: parked, following a lane, knocked loose, or stopped after a knock.
 public sealed class Traffic
 {
-    static readonly float[] LIMIT = { 0, 6.5f, 9.5f, 12.5f }; readonly Land land; readonly Fleet fleet; public readonly Signals signals; public int target = 60; public float range = 260, clock; int tick; public readonly List<Veh> moving = new(); readonly Dictionary<(int, int), List<Veh>> grid = new(); public readonly List<Lane> lanes = new(); readonly Dictionary<int, List<Lane>> from = new(); readonly Dictionary<int, Dictionary<Veh, Gate>> junctions = new(); readonly List<Lane> good;
+    static readonly float[] LIMIT = { 0, 6.5f, 9.5f, 12.5f }; readonly Land land; readonly Fleet fleet; public readonly Signals signals; public int target = 90; public float range = 260, clock; public int lostSeen, lostStuck, lostEnd; int tick; public readonly List<Veh> moving = new(); readonly Dictionary<(int, int), List<Veh>> grid = new(); public readonly List<Lane> lanes = new(); readonly Dictionary<int, List<Lane>> from = new(); readonly Dictionary<int, Dictionary<Veh, Gate>> junctions = new(); readonly List<Lane> good;
     public List<(float x, float z)> walkers = new(); public (float x, float z)? foot; public Action<Veh> onSpill; public Action<float, float, float> onCrash; const int CELL = 10;
     public Traffic(Land land, Fleet fleet, Node3D into)
     {
@@ -71,7 +71,10 @@ public sealed class Traffic
     }
     static List<Vector2> Trim(List<Vector2> line, float d) { List<Vector2> Cut(List<Vector2> l) { float left = d; l = new(l); while (l.Count > 1) { float L = l[0].DistanceTo(l[1]); if (L > left) { l[0] += (l[1] - l[0]) * left / L; return l; } if (l.Count == 2) return l; left -= L; l.RemoveAt(0); } return l; } var a = Cut(line); a.Reverse(); a = Cut(a); a.Reverse(); return a; }
 
-    Lane Next(Veh v, Lane lane) { if (!from.TryGetValue(lane.end, out var all)) return null; Lane best = null; float total = 0; foreach (var l in all) { float turn = MathF.Abs(U.Wrap(l.y0 - lane.y1)), w = l.cls * (turn < 0.5f ? 3 : 1); if (turn > 2.5f) w = 0.002f; if (v.k.name == "bus" && l.cls < 2) w *= 0.001f; total += w; if (U.Rnd() * total < w) best = l; } return best; }
+    readonly Dictionary<Lane, List<Lane>> turns = new();
+    // Where the road simply ends (often at the edge of the map) turn round into the lanes that start beside it
+    List<Lane> Turn(Lane lane) { if (turns.TryGetValue(lane, out var t)) return t; var e = lane.line[^1]; t = lanes.Where(l => l != lane && l.line[0].DistanceTo(e) < 45 && !(l.isShort && !from.ContainsKey(l.end))).OrderBy(l => l.line[0].DistanceTo(e)).Take(2).ToList(); return turns[lane] = t; }
+    Lane Next(Veh v, Lane lane) { if (!from.TryGetValue(lane.end, out var all)) { all = Turn(lane); if (all.Count == 0) return null; } Lane best = null; float total = 0; foreach (var l in all) { float turn = MathF.Abs(U.Wrap(l.y0 - lane.y1)), w = l.cls * (turn < 0.5f ? 3 : 1); if (turn > 2.5f) w = 0.002f; if (v.k.name == "bus" && l.cls < 2) w *= 0.001f; total += w; if (U.Rnd() * total < w) best = l; } return best; }
     static void Push(Veh v, Vector2 q) { float d = q.DistanceTo(v.path[^1]); if (d < 0.02f) return; v.path.Add(q); v.cum.Add(v.cum[^1] + d); }
     void Extend(Veh v)
     {
@@ -83,12 +86,12 @@ public sealed class Traffic
         int cut = 0; while (v.cum.Count - cut > 3 && v.cum[cut + 2] < v.s - 8) cut++; if (cut > 6) { v.cum.RemoveRange(0, cut); v.path.RemoveRange(0, cut); }
     }
     static Vector2 At(Veh v, float s) { var c = v.cum; int i = 1; while (i < c.Count - 1 && c[i] < s) i++; float d = c[i] - c[i - 1], t = U.Clamp((s - c[i - 1]) / (d == 0 ? 1 : d), 0, 1); return v.path[i - 1].Lerp(v.path[i], t); }
-    void Route(Veh v, Lane lane, int i, Vector2 at) { v.lane = lane; v.path.Clear(); v.path.Add(at); v.cum.Clear(); v.cum.Add(0); v.s = 0; v.gates.Clear(); v.leaves.Clear(); v.holds.Clear(); v.ends = false; for (int q = i + 1; q < lane.line.Length; q++) Push(v, lane.line[q]); if (v.path.Count < 2) Push(v, at + new Vector2(MathF.Sin(lane.y1), MathF.Cos(lane.y1))); Extend(v); v.yaw = U.YawOf(at, At(v, 1)); v.Snap(); }
+    void Route(Veh v, Lane lane, int i, Vector2 at) { v.lane = lane; v.path.Clear(); v.path.Add(at); v.cum.Clear(); v.cum.Add(0); v.s = 0; v.green = -99; v.idle = 0; v.gates.Clear(); v.leaves.Clear(); v.holds.Clear(); v.ends = false; v.side = v.aim = 0; v.past = -1; for (int q = i + 1; q < lane.line.Length; q++) Push(v, lane.line[q]); if (v.path.Count < 2) Push(v, at + new Vector2(MathF.Sin(lane.y1), MathF.Cos(lane.y1))); Extend(v); v.yaw = U.YawOf(at, At(v, 1)); v.Snap(); }
 
     List<(Lane l, int i0, int i1)> near; float nx, nz, nr, room;
     List<(Lane l, int i0, int i1)> Near(float x, float z)
     {
-        if (near != null && U.Hyp(nx - x, nz - z) < 30 && nr == range) return near; near = new(); float r = range, len = 0; foreach (var l in good) { if (x < l.x0 - r || x > l.x1 + r || z < l.z0 - r || z > l.z1 + r) continue; int i0 = 0, i1 = l.line.Length - 1; float L = l.L; if (L > 200) { bool Ok(Vector2 p) => U.Hyp(p.X - x, p.Y - z) < r + 20; i0 = Array.FindIndex(l.line, Ok); if (i0 < 0) continue; i1 = Math.Max(i0 + 1, Array.FindLastIndex(l.line, Ok)); if (i1 >= l.line.Length) { i1 = l.line.Length - 1; i0 = i1 - 1; } L *= (i1 - i0) / (float)(l.line.Length - 1); } len += L; for (float k = 0; k < L; k += 110) near.Add((l, i0, i1)); } nx = x; nz = z; nr = r; room = len / 60; return near;
+        if (near != null && U.Hyp(nx - x, nz - z) < 30 && nr == range) return near; near = new(); float r = range, len = 0; foreach (var l in good) { if (x < l.x0 - r || x > l.x1 + r || z < l.z0 - r || z > l.z1 + r) continue; int i0 = 0, i1 = l.line.Length - 1; float L = l.L; if (L > 200) { bool Ok(Vector2 p) => U.Hyp(p.X - x, p.Y - z) < r + 20; i0 = Array.FindIndex(l.line, Ok); if (i0 < 0) continue; i1 = Math.Max(i0 + 1, Array.FindLastIndex(l.line, Ok)); if (i1 >= l.line.Length) { i1 = l.line.Length - 1; i0 = i1 - 1; } L *= (i1 - i0) / (float)(l.line.Length - 1); } len += L; for (float k = 0; k < L; k += 110) near.Add((l, i0, i1)); } nx = x; nz = z; nr = r; room = len / 34; return near;
     }
     float Most => MathF.Min(target, near == null ? target : room);
     static readonly string[] MIX = { "car", "sedan", "suv", "auto", "bike", "moto", "bus" };
@@ -96,30 +99,42 @@ public sealed class Traffic
     {
         var near = Near(ex, ez); if (near.Count == 0) return; var (lane, i0, i1) = U.Pick(near); int i = i0 + U.R.Next(Math.Max(1, i1 - i0)); var p = lane.line[i].Lerp(lane.line[i + 1], U.Rnd()); if (U.Rnd() > lane.cls / 3f + 0.15f) return; float dx = p.X - ex, dz = p.Y - ez, d = U.Hyp(dx, dz); if (d > range || d < (first ? 16 : 60)) return; if (!first && d < range * 0.72f && (dx * MathF.Sin(eyaw) + dz * MathF.Cos(eyaw)) / d > 0.3f) return; // never appear in plain view
         string kind; if (lane.cls > 1 && U.Rnd() < 0.05f && moving.Count(o => o.k.name == "police") < 3) kind = "police"; else { float[] w = lane.cls > 1 ? new[] { 3.4f, 2.2f, 2.2f, 3, 2.6f, 4, lane.cls > 2 ? 0.9f : 0.35f } : new[] { 3.4f, 2, 2, 2.4f, 2.6f, 3.4f, 0 }; float r = U.Rnd() * w.Sum(); int q = 0; while (q < 6 && (r -= w[q]) >= 0) q++; kind = MIX[q]; }
-        var k = fleet.kinds[kind]; foreach (var o in moving) if (U.Hyp(o.x - p.X, o.z - p.Y) < (k.two || o.k.two ? 2 : 3.6f) + k.hl + o.k.hl) return;
+        var k = fleet.kinds[kind]; int crowd = 0; foreach (var o in moving) { float q = U.Hyp(o.x - p.X, o.z - p.Y); if (q < (k.two || o.k.two ? 2 : 3.6f) + k.hl + o.k.hl || (q < 55 && ++crowd > 9)) return; }
         var v = new Veh { k = k, mode = Mode.Drive, paint = Fleet.Lin(U.Pick(Fleet.PAINTS[kind])), x = p.X, z = p.Y, temper = 0.85f + U.Rnd() * 0.3f, v = LIMIT[lane.cls] * 0.6f, traffic = true }; Route(v, lane, i, p); moving.Add(v);
     }
     public void Populate(float x, float z, float yaw) { for (int i = 0; i < 4000 && moving.Count < Most; i++) Spawn(x, z, yaw, true); }
 
     void DriveOn(Veh v, float dt, Veh me)
     {
-        var K = v.k; Extend(v); float limit = LIMIT[v.lane.cls] * v.temper; if (K.name == "bus") limit *= 0.75f; if (K.name == "auto") limit *= 0.85f; Vector2 A = At(v, v.s + 3), B = At(v, v.s + 8); float bend = MathF.Abs(U.Wrap(U.YawOf(new(v.x, v.z), B) - v.yaw)) + MathF.Abs(U.Wrap(U.YawOf(A, B) - v.yaw)) * 0.5f, want = MathF.Min(limit, 2.6f + 1.6f / MathF.Max(0.09f, bend) * 0.75f); bool red = false, queue = false;
+        var K = v.k; Extend(v); float limit = LIMIT[v.lane.cls] * v.temper; if (K.name == "bus") limit *= 0.75f; if (K.name == "auto") limit *= 0.85f; Vector2 A = At(v, v.s + 3), B = At(v, v.s + 8); float bend = MathF.Abs(U.Wrap(U.YawOf(new(v.x, v.z), B) - v.yaw)) + MathF.Abs(U.Wrap(U.YawOf(A, B) - v.yaw)) * 0.5f, want = MathF.Min(limit, 2.6f + 1.6f / MathF.Max(0.09f, bend) * 0.75f); bool red = false; Veh queue = null, block = null; float blockL = 0, blockF = 0;
         if (v.gates.Count > 0)
         {
             var g = v.gates[0]; float gap = g.s - v.s - K.hl; var users = junctions[g.j];
-            if (gap < 4 + v.v * v.v / 5) { bool clear = true; var (lamp, _) = signals.At(g.j, g.yaw); red = lamp == 'r' || (lamp == 'a' && gap > v.v * v.v / 8); foreach (var (o, q) in users) { float d = MathF.Abs(U.Wrap(q.yaw - g.yaw)); if (o != v && !(d < 0.6f || (d > 2.5f && q.straight && g.straight))) clear = false; } if (!red && v.wait < 22 && v.leaves.Count > 0) { var E = At(v, v.leaves[0] + 1.5f); foreach (var o in moving) if (o != v && o.v < 1.2f && MathF.Abs(o.x - E.X) < 6 && MathF.Abs(o.z - E.Y) < 6 && U.Hyp(o.x - E.X, o.z - E.Y) < 2.2f + o.k.hl) { clear = false; break; } } if (!red && (clear || v.wait > 22)) { users[v] = g; v.holds.Add(g.j); v.gates.RemoveAt(0); } else want = MathF.Min(want, MathF.Sqrt(MathF.Max(0, 5 * (gap - 0.5f)))); }
+            if (gap < 4 + v.v * v.v / 5) { bool clear = true; var (lamp, _) = signals.At(g.j, g.yaw); bool same = g.s - v.green < 45; red = !same && (lamp == 'r' || (lamp == 'a' && gap > v.v * v.v / 8)); // a second signal just after the first belongs to the same crossing
+                foreach (var (o, q) in users) { float d = MathF.Abs(U.Wrap(q.yaw - g.yaw)); if (o != v && !(d < 0.6f || (d > 2.5f && q.straight && g.straight))) clear = false; } if (!red && v.wait < 22 && v.leaves.Count > 0) { var E = At(v, v.leaves[0] + 1.5f); float ey = U.YawOf(At(v, v.leaves[0]), At(v, v.leaves[0] + 3)), es = MathF.Sin(ey), ec = MathF.Cos(ey); foreach (var o in moving) if (o != v && o.v < 1.2f && MathF.Abs(o.x - E.X) < 6 && MathF.Abs(o.z - E.Y) < 6 && MathF.Abs(U.Wrap(o.yaw - ey)) < 1 && MathF.Abs((o.x - E.X) * ec - (o.z - E.Y) * es) < 1.5f && MathF.Abs((o.x - E.X) * es + (o.z - E.Y) * ec) < 2.2f + o.k.hl) { clear = false; break; } } if (!red && (clear || v.wait > 22 || v.idle > 75)) { v.green = g.s; users[v] = g; v.holds.Add(g.j); v.gates.RemoveAt(0); } else want = MathF.Min(want, MathF.Sqrt(MathF.Max(0, 5 * (gap - 0.5f)))); }
         }
         while (v.leaves.Count > 0 && v.s > v.leaves[0]) { v.leaves.RemoveAt(0); if (v.holds.Count > 0) { if (junctions.TryGetValue(v.holds[0], out var u)) u.Remove(v); v.holds.RemoveAt(0); } }
-        float sin = MathF.Sin(v.yaw), cos = MathF.Cos(v.yaw); bool bold = v.wait > 16, nearMe = U.Hyp(me.x - v.x, me.z - v.z) <= 14;
+        float sin = MathF.Sin(v.yaw), cos = MathF.Cos(v.yaw); bool bold = v.wait > 16 || v.idle > 80, inside = v.holds.Count > 0, nearMe = U.Hyp(me.x - v.x, me.z - v.z) <= 14;
         void Look(Veh o, bool player)
         {
-            if (o == v || (bold && !player && (!nearMe || v.wait > 28))) return; float dx = o.x - v.x, dz = o.z - v.z, f = dx * sin + dz * cos; if (f < 0 || f > 34) return; float l = dx * cos - dz * sin, turn = U.Wrap(o.yaw - v.yaw), cs = MathF.Abs(MathF.Cos(turn)), sn = MathF.Abs(MathF.Sin(turn)); if (MathF.Abs(turn) > 2.3f && MathF.Abs(l) > 1 && !player) return; if (MathF.Abs(l) > K.hw + cs * o.k.hw + sn * o.k.hl + 0.25f) return;
-            float gap = f - K.hl - cs * o.k.hl - sn * o.k.hw - (K.two ? 0.9f : 1.5f), th = MathF.Max(0, o.vx * sin + o.vz * cos), w = gap < 0 ? 0 : MathF.Sqrt(th * th + 6 * gap); if (w < want) { want = w; queue = o.held; }
+            if (o == v || (bold && !player && (!nearMe || v.wait > 28))) return; float dx = o.x - v.x, dz = o.z - v.z, f = dx * sin + dz * cos; if (f < 0 || f > 34) return; float l = dx * cos - dz * sin - (v.aim - v.side), turn = U.Wrap(o.yaw - v.yaw), cs = MathF.Abs(MathF.Cos(turn)), sn = MathF.Abs(MathF.Sin(turn)); if (MathF.Abs(turn) > 2.3f && MathF.Abs(l) > 1 && !player) return; if (inside && v.wait > 1.5f && !player && o.mode == Mode.Drive && MathF.Abs(turn) > 0.6f && (o.holds.Count == 0 || o.wait > v.wait || v.wait > 5)) return; if (MathF.Abs(l) > K.hw + cs * o.k.hw + sn * o.k.hl + 0.25f) return;
+            float gap = f - K.hl - cs * o.k.hl - sn * o.k.hw - (K.two ? 0.9f : 1.5f), th = MathF.Max(0, o.vx * sin + o.vz * cos), w = gap < 0 ? 0 : MathF.Sqrt(th * th + 6 * gap); if (w < want) { want = w; queue = o; if (o.mode != Mode.Drive && th < 0.3f) { block = o; blockL = dx * cos - dz * sin; blockF = f; } else block = null; }
         }
         foreach (var o in moving) Look(o, false); if (me.mode == Mode.Mine) Look(me, true); Around(v.x, v.z, o => { if (o.mode == Mode.Rest) Look(o, false); });
-        void Person(float x, float z) { float dx = x - v.x, dz = z - v.z, f = dx * sin + dz * cos; if (f < 0 || f > 22 || MathF.Abs(dx * cos - dz * sin) > K.hw + 0.75f) return; float gap = f - K.hl - 1.4f, w = gap < 0 ? 0 : MathF.Sqrt(5 * gap); if (w < want) { want = w; queue = false; } } foreach (var (x, z) in walkers) Person(x, z); if (foot is var (fx, fz)) Person(fx, fz);
-        if (v.grab > 0) { v.grab -= dt; want = 0; v.wait = 0; } v.held = red || queue; v.v += U.Clamp(want - v.v, (v.grab > 0 ? -14 : -7.5f) * dt, 2.3f * dt); if (v.v < 0.05f && want < 0.3f) v.v = 0; v.wait = v.held ? MathF.Min(v.wait, 2) : v.v < 0.4f ? v.wait + dt : 0; v.roll = (v.roll + v.v * dt / (K.name == "bus" ? 0.48f : 0.305f) / MathF.Tau) % 1; v.brake = want < v.v - 0.25f || (v.v < 0.3f && want < 0.5f); v.s += v.v * dt;
-        var m = At(v, v.s); float axle = K.hl * 0.62f, old = v.yaw; Vector2 ahead = At(v, v.s + axle), behind = At(v, MathF.Max(v.cum[0], v.s - axle)); v.x = m.X; v.z = m.Y; v.yaw += U.Wrap(U.YawOf(behind, ahead) - v.yaw) * MathF.Min(1, dt * 12); v.w = U.Wrap(v.yaw - old) / dt; v.vx = MathF.Sin(v.yaw) * v.v; v.vz = MathF.Cos(v.yaw) * v.v; if (v.ends && v.s > v.cum[^1] - 1) v.gone = true;
+        void Person(float x, float z) { float dx = x - v.x, dz = z - v.z, f = dx * sin + dz * cos; if (f < 0 || f > 22 || MathF.Abs(dx * cos - dz * sin) > K.hw + 0.75f) return; float gap = f - K.hl - 1.4f, w = gap < 0 ? 0 : MathF.Sqrt(5 * gap); if (w < want) { want = w; queue = null; block = null; } } foreach (var (x, z) in walkers) Person(x, z); if (foot is var (fx, fz)) Person(fx, fz);
+        if (v.grab > 0) { v.grab -= dt; want = 0; v.wait = 0; } // Held by a signal: each vehicle in the queue passes the word back, a little weaker every time, so a ring of vehicles can never hold itself up
+        v.lag = red ? 0 : queue != null ? MathF.Min(99, queue.lag + 0.25f) : 99; v.held = v.lag < 9;
+        v.why = v.v > 0.5f ? "" : red ? "red" : v.held ? "queue" : queue != null ? $"behind {queue.k.name} {queue.mode} wait {queue.wait:0}" : v.gates.Count > 0 && v.gates[0].s - v.s < 8 ? $"junction exit {(v.leaves.Count > 0 ? At(v, v.leaves[0] + 1.5f) : default)} users {string.Join(";", junctions[v.gates[0].j].Where(u => u.Key != v).Select(u => $"{u.Key.k.name}@{u.Key.x:0},{u.Key.z:0} v{u.Key.v:0} [{u.Key.why.Split(" users")[0]}] leaves {(u.Key.leaves.Count > 0 ? u.Key.leaves[0] - u.Key.s : -1):0} holds {u.Key.holds.Count}/{u.Key.leaves.Count}"))}" : "other"; if (block != null && !v.held && v.wait > 1.5f && v.aim == 0) Around(v, block, blockL, blockF, sin, cos); if (v.past >= 0 && v.s > v.past) { v.aim = 0; v.past = -1; } if (v.aim != v.side) { want = MathF.Min(want, 4.5f); v.side += U.Clamp(v.aim - v.side, -v.v * 0.45f * dt, v.v * 0.45f * dt); }
+         v.v += U.Clamp(want - v.v, (v.grab > 0 ? -14 : -7.5f) * dt, 2.3f * dt); if (v.v < 0.05f && want < 0.3f) v.v = 0; v.idle = v.v < 0.4f ? v.idle + dt : MathF.Max(0, v.idle - dt * 8); v.wait = v.held ? MathF.Min(v.wait, 2) : v.v < 0.4f ? v.wait + dt : 0; v.roll = (v.roll + v.v * dt / (K.name == "bus" ? 0.48f : 0.305f) / MathF.Tau) % 1; v.brake = want < v.v - 0.25f || (v.v < 0.3f && want < 0.5f); v.s += v.v * dt;
+        var m = At(v, v.s); float axle = K.hl * 0.62f, old = v.yaw; Vector2 ahead = At(v, v.s + axle), behind = At(v, MathF.Max(v.cum[0], v.s - axle)); { float ty = U.YawOf(behind, ahead); v.x = m.X + MathF.Cos(ty) * v.side; v.z = m.Y - MathF.Sin(ty) * v.side; } v.yaw += U.Wrap(U.YawOf(behind, ahead) - v.yaw) * MathF.Min(1, dt * 12); v.w = U.Wrap(v.yaw - old) / dt; v.vx = MathF.Sin(v.yaw) * v.v; v.vz = MathF.Cos(v.yaw) * v.v; if (v.ends && v.s > v.cum[^1] - 1) { v.s = v.cum[^1] - 1; v.v = 0; v.idle += dt * 4; }
+    }
+
+    // Something stands in the way and will not move: go round it on whichever side there is road
+    void Around(Veh v, Veh o, float l, float f, float sin, float cos)
+    {
+        float turn = U.Wrap(o.yaw - v.yaw), wide = v.k.hw + MathF.Abs(MathF.Cos(turn)) * o.k.hw + MathF.Abs(MathF.Sin(turn)) * o.k.hl + 0.45f, best = 0;
+        foreach (float d in new[] { l - wide, l + wide }) { if (MathF.Abs(v.side + d) > 6.5f || (best != 0 && MathF.Abs(d) > MathF.Abs(best))) continue; bool ok = true; for (float q = MathF.Max(2, f - 3); q < f + 5 && ok; q += 2) foreach (float e in new[] { -v.k.hw, 0, v.k.hw }) if (land.Height(v.x + sin * q + cos * (d + e), v.z + cos * q - sin * (d + e)) - land.Base(v.x + sin * q + cos * (d + e), v.z + cos * q - sin * (d + e)) > 0.1f || land.walls.Blocked(v.x + sin * q + cos * (d + e), v.z + cos * q - sin * (d + e), 0.2f, 0.4f)) { ok = false; break; } if (ok) best = d; }
+        if (best == 0) return; v.aim = v.side + best; v.past = v.s + f + o.k.reach + v.k.hl + 2;
     }
 
     void Walls(Veh b) { foreach (float o in b.k.offs) foreach (var (nx, nz, d) in land.walls.Circle(b.x + MathF.Sin(b.yaw) * o, b.z + MathF.Cos(b.yaw) * o, b.k.hw * 0.98f)) { b.x += nx * d; b.z += nz * d; float px = MathF.Sin(b.yaw) * o - nx * b.k.hw, pz = MathF.Cos(b.yaw) * o - nz * b.k.hw, vn = (b.vx + b.w * pz) * nx + (b.vz - b.w * px) * nz; if (vn >= 0) continue; float arm = pz * nx - px * nz, J = -1.2f * vn / (1 / b.k.m + arm * arm / b.k.spin); Impulse(b, px, pz, nx * J, nz * J); Damage(b, b.x + px, b.z + pz, nx, nz, J / b.k.m); } }
@@ -154,10 +169,17 @@ public sealed class Traffic
     public void Step(Veh me, bool inside, float ex, float ez, float eyaw, float dt)
     {
         clock += dt; signals.Update(dt); foreach (var b in moving) if (b.mode == Mode.Free) b.Snap();
-        if (tick++ % 2 == 0) for (int i = moving.Count - 1; i >= 0; i--) { var v = moving[i]; if (v.mode != Mode.Drive) continue; v.Snap(); DriveOn(v, dt * 2, me); if (v.gone) Remove(v); }
+        if (tick++ % 2 == 0) for (int i = moving.Count - 1; i >= 0; i--) { var v = moving[i]; if (v.mode != Mode.Drive) continue; v.Snap(); DriveOn(v, dt * 2, me); if (v.gone) { if (U.Hyp(v.x - ex, v.z - ez) < 170) lostEnd++; Remove(v); } }
         for (int i = moving.Count - 1; i >= 0; i--) if (moving[i].mode == Mode.Free) Slide(moving[i], dt); var hot = moving.Where(b => b.mode == Mode.Free).ToList(); if (inside) hot.Insert(0, me);
         foreach (var a in hot) { for (int i = moving.Count - 1; i >= 0; i--) { var b = moving[i]; if (a != b && !(b.mode == Mode.Free && a != me && hot.IndexOf(b) < hot.IndexOf(a))) Touch(a, b); } Around(a.x, a.z, b => Touch(a, b)); }
-        if (tick % 30 != 0) return; for (int i = moving.Count - 1; i >= 0; i--) { var v = moving[i]; float d = U.Hyp(v.x - ex, v.z - ez); if (v.mode == Mode.Drive && (d > range + 25 || (v.wait > 40 && d > 60))) Remove(v); }
+        if (tick % 30 != 0) return; int close = 0; Veh spare = null; float far = 0;
+        for (int i = moving.Count - 1; i >= 0; i--)
+        {
+            var v = moving[i]; if (v.mode != Mode.Drive) continue; float dx = v.x - ex, dz = v.z - ez, d = U.Hyp(dx, dz); bool seen = d < 45 || (d < 230 && (dx * MathF.Sin(eyaw) + dz * MathF.Cos(eyaw)) / d > 0.25f);
+            if (d > range + 25 || ((v.wait > 30 || v.idle > 50) && !seen)) { if (d <= range + 25) lostStuck++; Remove(v); continue; } // only ever taken away out of sight
+            if (d < 130) close++; else if (!seen && d + v.wait * 4 > far) { far = d + v.wait * 4; spare = v; }
+        }
+        if (moving.Count >= Most && close < Most * 0.3f && spare != null) Remove(spare); // the streets here are empty: move one over from where nobody looks
         Around(ex, ez, b => Resume(b, me)); Near(ex, ez); for (int i = 0; i < 24 && moving.Count < Most; i++) Spawn(ex, ez, eyaw, false);
     }
     void Resume(Veh b, Veh me) // shaken but drivable: rejoin the nearest lane going roughly the same way

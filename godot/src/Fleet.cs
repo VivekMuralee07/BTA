@@ -10,7 +10,7 @@ public sealed class Veh
 {
     public Kind k; public Mode mode; public Color paint; public float x, z, y, yaw, vx, vz, w, dmg, tilt, fall, far, px, pz, pyaw, rx, rz, ryaw, roll, still, rested, lastHit = -9, lastDv; public bool traffic, brake, gone, open, driven, stolen; public (int, int) cell; public int[] rider; public Color shirt; public Action<float, float, float, float, float> onHit;
     // following a lane
-    public Lane lane; public List<Vector2> path = new(); public List<float> cum = new(); public List<Gate> gates = new(); public List<float> leaves = new(); public List<int> holds = new(); public float s, v, wait, temper = 1, pull, grab; public bool ends, held;
+    public Lane lane; public List<Vector2> path = new(); public List<float> cum = new(); public List<Gate> gates = new(); public List<float> leaves = new(); public List<int> holds = new(); public float s, v, wait, temper = 1, pull, grab, lag, side, aim, past = -1, idle, green = -99; public Veh block; public string why = ""; public bool ends, held;
     public void Snap() { px = x; pz = z; pyaw = yaw; }
 }
 public sealed class Lane { public Vector2[] line; public int cls, start, end, ej; public bool isShort; public float L, y0, y1, x0, x1, z0, z1; }
@@ -26,7 +26,7 @@ public sealed class Fleet
         foreach (var e in p.Head.GetProperty("kinds").EnumerateObject())
         {
             var q = e.Value; var s = q.GetProperty("spec"); var d = q.GetProperty("drive"); float N(JsonElement a, string n) => a.GetProperty(n).GetSingle(); var k = new Kind { name = e.Name, mat = q.GetProperty("mat").GetString(), two = s.GetProperty("two").GetBoolean(), hw = N(s, "hw"), hl = N(s, "hl"), m = N(s, "m"), reach = N(s, "reach"), spin = N(s, "spin"), offs = Land.Nums(s.GetProperty("offs")), drive = new Drive { top = N(d, "top"), pull = N(d, "pull"), grip = N(d, "grip"), @base = N(d, "base"), track = N(d, "track"), wheel = N(d, "wheel"), @lock = N(d, "lock") }, body = G(q, "body"), wheel = G(q, "wheel"), whole = G(q, "near"), wheels = q.GetProperty("wheels").EnumerateArray().Select(w => new Vector3(w[0].GetSingle(), w[1].GetSingle(), w[2].GetSingle())).ToArray() };
-            var mat = k.mat == "painted" ? Mats.Get("painted") : Mats.Body(k.name, true); k.near = new Many(into, k.whole, mat, 60, false); k.far = new Many(into, G(q, "far") ?? k.whole, mat, 260, false); all.Add(k.near); all.Add(k.far); kinds[k.name] = k;
+            var mat = k.mat == "painted" ? Mats.Get("painted") : Mats.Body(k.name, true); k.near = new Many(into, k.whole, mat, 70, false); k.far = new Many(into, G(q, "far") ?? k.whole, mat, 420, false); all.Add(k.near); all.Add(k.far); kinds[k.name] = k;
         }
     }
     public static Color Lin(string hex) => new Color(hex).SrgbToLinear();
