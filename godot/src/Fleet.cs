@@ -2,7 +2,7 @@ using Godot; using System; using System.Collections.Generic; using System.Linq; 
 namespace Namma;
 
 public sealed class Drive { public float top, pull, grip, @base, track, wheel, @lock, stop = 1, take = 1; }
-public sealed class Kind { public string name, mat; public bool two; public float hw, hl, m, reach, spin; public float[] offs; public Drive drive; public Many near, far; public ArrayMesh body, wheel, whole; public Vector3[] wheels; public int cap; }
+public sealed class Kind { public string name, mat; public bool two; public float hw, hl, m, reach, spin; public float[] offs; public Drive drive; public Many close, near, far, shade; public ArrayMesh body, wheel, whole; public Vector3[] wheels; public int cap; }
 public enum Mode { Parked, Drive, Free, Rest, Hunt, Mine }
 
 // One vehicle, wherever it is and whoever drives it.
@@ -28,7 +28,7 @@ public sealed class Fleet
         foreach (var e in p.Head.GetProperty("kinds").EnumerateObject())
         {
             var q = e.Value; var s = q.GetProperty("spec"); var d = q.GetProperty("drive"); float N(JsonElement a, string n) => a.GetProperty(n).GetSingle(); var k = new Kind { name = e.Name, mat = q.GetProperty("mat").GetString(), two = s.GetProperty("two").GetBoolean(), hw = N(s, "hw"), hl = N(s, "hl"), m = N(s, "m"), reach = N(s, "reach"), spin = N(s, "spin"), offs = Land.Nums(s.GetProperty("offs")), drive = new Drive { top = N(d, "top"), pull = N(d, "pull"), grip = N(d, "grip"), @base = N(d, "base"), track = N(d, "track"), wheel = N(d, "wheel"), @lock = N(d, "lock") }, body = G(q, "body"), wheel = G(q, "wheel"), whole = G(q, "near"), wheels = q.GetProperty("wheels").EnumerateArray().Select(w => new Vector3(w[0].GetSingle(), w[1].GetSingle(), w[2].GetSingle())).ToArray() };
-            var mat = k.mat == "painted" ? Mats.Get("painted") : Mats.Body(k.name, true); k.near = new Many(into, k.whole, mat, 70, false); k.far = new Many(into, G(q, "far") ?? k.whole, mat, 420, false); all.Add(k.near); all.Add(k.far); kinds[k.name] = k;
+            var mat = k.mat == "painted" ? Mats.Get("painted") : Mats.Body(k.name, true); var low = G(q, "far") ?? k.whole; k.close = new Many(into, k.whole, mat, 24, false); k.near = new Many(into, k.whole, mat, 70, false, false); k.far = new Many(into, low, mat, 420, false, false); k.shade = new Many(into, low, mat, 160, false); k.shade.ShadowOnly(); all.Add(k.close); all.Add(k.near); all.Add(k.far); all.Add(k.shade); kinds[k.name] = k;
         }
     }
     public static Color Lin(string hex) => new Color(hex).SrgbToLinear();
@@ -42,7 +42,7 @@ public sealed class Fleet
         var h = hurt.Find(q => q.v == b) ?? hurt.Find(q => !q.used && (q.v == null || q.v.far > 80 || q.v.mode == Mode.Mine)); if (h == null) { if (hurt.Count >= 12) return false; hurt.Add(h = new Hurt { node = new MeshInstance3D() }); into.AddChild(h.node); }
         if (h.v != b) { if (h.v?.k != b.k) { h.mat = Mats.Body(b.k.name, false); h.node.Mesh = Fine(b.k.name + "+", b.k.whole); h.node.MaterialOverride = h.mat; } h.v = b; h.n = -1; h.node.SetInstanceShaderParameter("paint", b.paint.LinearToSrgb()); } if (h.n != b.dentN) { h.n = b.dentN; Dents(h.mat, b); } h.used = true; h.node.Visible = true; h.node.Transform = t; h.node.SetInstanceShaderParameter("lamps", new Vector4(0.35f, b.brake ? 1 : 0, 0.001f + b.roll % 1f * 0.998f, 0)); return true;
     }
-    public void Draw(Veh b, in Transform3D t, float d) { if (b.dents != null && d < 70 && One(b, t)) return; var m = d > 42 || b.k.near.Count >= b.k.near.Cap ? b.k.far : b.k.near; float a = b.k.mat == "painted" ? 1 : b.roll % 1f * 0.999f + (b.brake ? 2 : 0); m.Add(t, new(b.paint.R, b.paint.G, b.paint.B, a)); }
+    public void Draw(Veh b, in Transform3D t, float d) { if (b.dents != null && d < 70 && One(b, t)) return; float a = b.k.mat == "painted" ? 1 : b.roll % 1f * 0.999f + (b.brake ? 2 : 0); var c = new Color(b.paint.R, b.paint.G, b.paint.B, a); if (d < View.Full && b.k.close.Count < b.k.close.Cap) { b.k.close.Add(t, c); return; } if (d < View.Shadow) b.k.shade.Add(t, c); if (View.Sees(t.Origin.X, t.Origin.Y + 1, t.Origin.Z, b.k.hl + 2)) (d > 42 || b.k.near.Count >= b.k.near.Cap ? b.k.far : b.k.near).Add(t, c); }
     public void End() { foreach (var m in all) m.Send(); foreach (var h in hurt) if (!h.used) h.node.Visible = false; }
 }
 
