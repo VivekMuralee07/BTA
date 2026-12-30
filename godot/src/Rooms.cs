@@ -1,7 +1,7 @@
 using Godot; using System; using System.Collections.Generic; using System.Linq; using System.Text.Json; using System.Threading.Tasks;
 namespace Namma;
 
-public sealed class Spot { public string kind; public float x, y, z, yaw; public int lv; public Room room; public double used = -1e9; }
+public sealed class Spot { public string kind; public float x, y, z, yaw; public int lv; public float tx, ty, tz; public Room room; public double used = -1e9; }
 
 // One place that can be entered: a room behind a door in town, or the pub, the mall, the beach shack, the tea stall.
 public sealed class Room
@@ -100,7 +100,7 @@ public sealed class Rooms
         {
             r.was = true; foreach (var s in h.GetProperty("solid").EnumerateArray()) if (s[0].GetString() == "c") { var p = r.World(s[1].GetSingle(), s[2].GetSingle()); land.walls.Add(p.X, p.Y, p.X, p.Y, s[3].GetSingle(), s.GetArrayLength() > 4 ? s[4].GetSingle() : 2, s.GetArrayLength() > 5 ? s[5].GetInt32() : -1); } else { var pts = s[1].EnumerateArray().Select(q => r.World(q[0].GetSingle(), q[1].GetSingle())).ToArray(); for (int i = 0; i < pts.Length; i++) { var a = pts[i]; var b = pts[(i + 1) % pts.Length]; land.walls.Add(a.X, a.Y, b.X, b.Y, 0, s[2].GetSingle(), s.GetArrayLength() > 3 ? s[3].GetInt32() : -1); } }
             if (I.TryGetProperty("vault", out var va)) { var q = Land.Nums(va); Vector2 a = r.World(q[0] - q[2], -(q[1] + 0.2f)), b = r.World(q[0] + q[2], -(q[1] + 0.2f)); r.vaultWall = land.walls.Add(a.X, a.Y, b.X, b.Y, 0.12f, 3); }
-            foreach (var s in h.GetProperty("spots").EnumerateArray()) { float N(string k) => s.TryGetProperty(k, out var e) && e.ValueKind == JsonValueKind.Number ? e.GetSingle() : 0; var p = r.World(N("x"), N("z")); r.spots.Add(new Spot { kind = s.GetProperty("kind").GetString(), x = p.X, z = p.Y, lv = (int)N("lv"), y = r.open ? land.Height(p.X, p.Y) : r.y + (N("lv") > 0 ? r.up : 0), yaw = r.yaw + N("yaw"), room = r }); }
+            foreach (var s in h.GetProperty("spots").EnumerateArray()) { float N(string k) => s.TryGetProperty(k, out var e) && e.ValueKind == JsonValueKind.Number ? e.GetSingle() : 0; var p = r.World(N("x"), N("z")); r.spots.Add(new Spot { kind = s.GetProperty("kind").GetString(), x = p.X, z = p.Y, lv = (int)N("lv"), y = r.open ? land.Height(p.X, p.Y) : r.y + (N("lv") > 0 ? r.up : 0), yaw = r.yaw + N("yaw"), room = r, tx = r.World(N("tx"), N("tz")).X, tz = r.World(N("tx"), N("tz")).Y, ty = N("ty") }); }
         }
         r.ready = true; if (r.site && !r.home) { Cover(r, false); if (r.shut != null) r.shut.open = true; } onEnter?.Invoke(r);
     }

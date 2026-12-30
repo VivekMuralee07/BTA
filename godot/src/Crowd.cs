@@ -30,7 +30,7 @@ public sealed class Crowd
             if (OS.GetCmdlineUserArgs().Contains("--bare")) GD.Print($"body {name}: {ni / 3} triangles, light {light.SurfaceGetArrayIndexLen(0) / 3}");
             var rows = Image.CreateFromData(w, h, false, Image.Format.Rgbah, p.Get<byte>(O("bones"), w * h * 8).ToArray()); var bones = ImageTexture.CreateFromImage(rows); Texture2D Pic(string s) => ResourceLoader.Exists($"res://people/{name}{s}.webp") ? GD.Load<Texture2D>($"res://people/{name}{s}.webp") : null; var hd = Pic("_hd"); var nm = Pic("_n");
             var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/people.gdshader") }; m.SetShaderParameter("map", hd ?? Pic("")); if (nm != null) { m.SetShaderParameter("nor", nm); m.SetShaderParameter("fine", 1f); } else m.SetShaderParameter("beast", 1f); m.SetShaderParameter("bones", bones); m.SetShaderParameter("live", live);
-            return new Model { name = name, animal = i is COW or DOG, skel = i is COW or DOG ? null : new Skel(q.GetProperty("rig"), rows), many = new Many(into, mesh, m, i == 0 ? 2 : 40, true), plain = i == 0 ? null : new Many(into, mesh, m, 40, true, false), low = i == 0 ? null : new Many(into, light, m, 60, true, false), shade = i == 0 ? null : Dark(new Many(into, light, m, 40, true)), clips = q.GetProperty("clips").EnumerateObject().ToDictionary(c => c.Name, c => new Clip { at = c.Value.GetProperty("at").GetInt32(), n = c.Value.GetProperty("n").GetInt32(), speed = c.Value.GetProperty("speed").GetSingle(), once = c.Value.TryGetProperty("once", out var o) && o.ValueKind == JsonValueKind.True }) };
+            return new Model { name = name, animal = i is COW or DOG, skel = i is COW or DOG ? null : new Skel(q.GetProperty("rig"), rows), many = new Many(into, mesh, m, i == 0 ? 3 : 40, true), plain = i == 0 ? null : new Many(into, mesh, m, 40, true, false), low = i == 0 ? null : new Many(into, light, m, 60, true, false), shade = i == 0 ? null : Dark(new Many(into, light, m, 40, true)), clips = q.GetProperty("clips").EnumerateObject().ToDictionary(c => c.Name, c => new Clip { at = c.Value.GetProperty("at").GetInt32(), n = c.Value.GetProperty("n").GetInt32(), speed = c.Value.GetProperty("speed").GetSingle(), once = c.Value.TryGetProperty("once", out var o) && o.ValueKind == JsonValueKind.True }) };
         }).ToArray();
     }
     public Vector3 Eye; public float Shade = 28; public void Begin(float dt, Vector3 eye) { this.dt = dt; Eye = eye; foreach (var m in models) foreach (var q in m.All) q.Count = 0; } public void End() { if (fresh) { fresh = false; Buffer.BlockCopy(poses, 0, raw, 0, raw.Length); live.Update(Image.CreateFromData(WIDE, SLOTS, false, Image.Format.Rgbaf, raw)); } foreach (var m in models) foreach (var q in m.All) q.Send(); }
@@ -49,13 +49,13 @@ public sealed class Crowd
 // steps round things in the way, and at the end crosses to another footpath nearby or turns back.
 public sealed class Walkers
 {
-    public sealed class Path { public Vector2[] p; public float[] cum; public float L, x0, x1, z0, z1; public int busy; } public enum M { Walk, Stand, Kerb, Cross, Dodge, Down, Flee, Fight, Yield, Stare, Call, Cop }
+    public sealed class Path { public Vector2[] p; public float[] cum; public float L, x0, x1, z0, z1; public int busy; } public enum M { Walk, Stand, Kerb, Cross, Dodge, Down, Flee, Fight, Yield, Stare, Call, Cop, Act }
     public sealed class Person : Fighter
     {
-        public int dir; internal Path path, next; internal bool nextEnd; public float s, off, size, wait, natural, pace, tilt, vx, vz, stuck, bend, sx, sz, temper, cool, think, side = 1, gap = 1.5f, reel, angry, head, jam, way; public int turn = 1; public Color tint; internal M mode; public bool animal, brave, tough, beaten, victim, caller, cop, over; public Veh unit; public int lv; public float gate; public bool actor; internal Vector2 to, at; internal List<string> combo = new(); internal Person pal; internal Crowd.Look look = new();
+        public int dir; internal Path path, next; internal bool nextEnd; public float s, off, size, wait, natural, pace, tilt, vx, vz, stuck, bend, sx, sz, temper, cool, think, side = 1, gap = 1.5f, reel, angry, head, jam, way; public int turn = 1; public Color tint; public M mode; public bool animal, brave, tough, beaten, victim, caller, cop, over; public Veh unit; public int lv; public float gate; public bool actor, foe, ally, sees, dead, searched; public float rise; public string gun; public float full = 80, aimed, power = 1, skill, lost, steer; public int shots; public string tag; public (float x, float z)? face; internal Vector2 to, at; internal List<string> combo = new(); internal Person pal; internal Crowd.Look look = new();
         public bool Fighting => mode == M.Fight || angry > 0; public Person() { clip = "walk"; }
     }
-    readonly Land land; public readonly Crowd crowd; readonly Signals signals; readonly List<Path> paths = new(); readonly Dictionary<(int, int), List<(Path p, bool end, Vector2 q)>> cells = new(); public readonly List<Person> list = new(); public int target = 60; public float range = 110; int tick; List<(Path p, float sum)> close; float cx, cz, cr, sum, room; public Action<Person, Veh, float> onKnock; public Action onReport; public Action<Person, float> onCop; Foot foot;
+    readonly Land land; public readonly Crowd crowd; readonly Signals signals; readonly List<Path> paths = new(); readonly Dictionary<(int, int), List<(Path p, bool end, Vector2 q)>> cells = new(); public readonly List<Person> list = new(); public int target = 60; public float range = 110; int tick; List<(Path p, float sum)> close; float cx, cz, cr, sum, room; public Action<Person, Veh, float> onKnock; public Action onReport; public Action<Person, float> onCop, onArmed; public float power = 9; public Func<Person, float, float, int, Vector2?> way; public Action<float, float, Action<Veh>> parked; readonly List<Veh> solid = new(); List<Veh> cars = new(); Foot foot;
     public readonly List<(float x, float z)> onRoad = new(); public Func<float, float, float, int> level = (_, _, _) => 0;
     public Walkers(Land land, Crowd crowd, Signals signals)
     {
@@ -86,19 +86,19 @@ public sealed class Walkers
 
     public void Step(float dt, float ex, float ez, float eyaw, List<Veh> threats, Foot f)
     {
-        foot = f; (float x, float z)? at = f.active ? (f.x, f.z) : null;
-        onRoad.Clear(); if (++tick % 20 == 0) { list.RemoveAll(w => { bool go = w.over || (!w.cop && U.Hyp(w.x - ex, w.z - ez) > range + 15); if (go) { w.rag?.End(); w.rag = null; w.DropBody(); } return go; }); Pick(ex, ez); for (int i = 0; i < 10 && list.Count < Most; i++) Spawn(ex, ez, eyaw, false); }
+        foot = f; cars = threats; (float x, float z)? at = f.active ? (f.x, f.z) : null;
+        onRoad.Clear(); if (++tick % 20 == 0) { list.RemoveAll(w => { bool go = w.over || (!w.cop && !w.actor && !(w.foe && w.hp > 0) && U.Hyp(w.x - ex, w.z - ez) > range + 15); if (go) { w.rag?.End(); w.rag = null; w.DropBody(); } return go; }); Pick(ex, ez); for (int i = 0; i < 10 && list.Count < Most; i++) Spawn(ex, ez, eyaw, false); }
         for (int n = 0; n < list.Count; n++)
         {
             var w = list[n]; land.walls.Floor = w.lv; w.gate -= dt; if (w.act != null) { w.act.t += dt * w.act.rate; if (w.act.t > w.act.end) w.act = null; } w.st = MathF.Min(100, w.st + (w.act != null ? 2 : 15) * dt); w.poise = MathF.Max(0, w.poise - 9 * dt); if (w.kx != 0 || w.kz != 0) { w.x += w.kx * dt; w.z += w.kz * dt; float k = MathF.Exp(-7 * dt); w.kx *= k; w.kz *= k; if (MathF.Abs(w.kx) + MathF.Abs(w.kz) < 0.05f) w.kx = w.kz = 0; Solid(w); }
             if (w.rag != null)
             {
-                w.rag.Step(dt, threats); w.x = w.sx = w.rag.X; w.z = w.sz = w.rag.Z; if (w.rag.rise < 0) { if (w.rag.still > 0.5f) w.wait -= dt; if (w.wait < 0) w.rag.GetUp(); }
+                w.rag.Step(dt, threats); w.x = w.sx = w.rag.X; w.z = w.sz = w.rag.Z; if (w.rag.rise < 0) { if (w.rag.still > 0.5f) w.wait -= dt; if (w.dead) w.wait = 9; if (w.wait < 0) w.rag.GetUp(); }
                 else if (w.rag.Standing) { w.yaw = w.rag.yaw; w.rag.End(); w.rag = null; w.y = land.Foot(w.x, w.z); w.hp = MathF.Max(w.hp, 35); After(w); } if (land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z)); continue;
             }
             w.t += dt * (w.mode is M.Walk or M.Cross ? w.pace / w.natural : 1);
             if (w.mode == M.Down) { w.wait -= dt; bool up = w.wait < 0.7f; w.tilt += ((up ? 0 : -1.45f) - w.tilt) * U.Damp(up ? 5 : 9, dt); w.x += w.vx * dt; w.z += w.vz * dt; w.vx *= 1 - U.Damp(4, dt); w.vz *= 1 - U.Damp(4, dt); Solid(w); Keep(w); if (w.wait < 0) { w.tilt = 0; w.mode = M.Flee; w.wait = 5; } w.y += (land.Foot(w.x, w.z) - w.y) * U.Damp(14, dt); if (land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z)); continue; }
-            if (w.mode != M.Cop) Watch(w, threats); if (w.rag != null) continue;
+            if (w.mode is not (M.Cop or M.Act)) Watch(w, threats); if (w.rag != null) continue;
             switch (w.mode)
             {
                 case M.Down: break; case M.Dodge: w.wait -= dt; w.x += MathF.Sin(w.yaw) * 3.4f * dt; w.z += MathF.Cos(w.yaw) * 3.4f * dt; Solid(w); if (w.wait < 0) Home(w); break; case M.Stand: w.wait -= dt; if (w.wait < 0) { w.mode = M.Walk; w.clip = "walk"; } break;
@@ -106,14 +106,35 @@ public sealed class Walkers
                 case M.Stare: w.wait -= dt; if (at is var (ax, az)) w.at = new(ax, az); w.yaw += U.Wrap(MathF.Atan2(w.at.X - w.x, w.at.Y - w.z) - w.yaw) * U.Damp(5, dt); if (w.wait < 0) Home(w); break;
                 case M.Call: w.wait -= dt; w.clip = "phone"; if (w.wait < 0) { w.caller = false; onReport?.Invoke(); w.mode = M.Stare; w.at = new(ex, ez); w.wait = 5; w.clip = "idle"; } break;
                 case M.Yield: w.wait -= dt; w.clip = "hands"; w.yaw += U.Wrap(MathF.Atan2(f.x - w.x, f.z - w.z) - w.yaw) * U.Damp(7, dt); w.x -= MathF.Sin(w.yaw) * 0.7f * dt; w.z -= MathF.Cos(w.yaw) * 0.7f * dt; Solid(w); if (w.wait < 0) Flee(w, 9); break;
-                case M.Fight: { w.temper -= dt; float d = U.Hyp(f.x - w.x, f.z - w.z); if (!f.active || d > 20 || w.temper < 0) { w.act = null; Home(w); } else if (!w.tough && w.hp < 26 && w.act == null) { w.mode = M.Yield; w.wait = 2.6f; w.guard = 0; } else Square(w, dt, f, 9); break; }
+                case M.Act: if (w.face is var (cx, cz)) w.yaw += U.Wrap(MathF.Atan2(cx - w.x, cz - w.z) - w.yaw) * U.Damp(4, dt); break;
+                case M.Fight: { w.temper -= dt; if (w.gun != null) { onArmed?.Invoke(w, dt); break; } float d = U.Hyp(f.x - w.x, f.z - w.z); if (w.foe && (!f.active || d > 6 || MathF.Abs(f.y - w.y) > 1.2f || d > 2.5f && land.walls.Clear(w.x, w.z, f.x, f.z, 0.5f) < 1)) { w.act = null; w.guard = 0; Seek(w, ex, ez, f.active ? f.lv : 0, d > (f.active ? 1 : 3.4f) ? 4.7f : 0, dt); break; } if (w.foe) w.temper = 20; if (!f.active || d > 20 || w.temper < 0) { w.act = null; Home(w); } else if (!w.foe && !w.tough && w.hp < 26 && w.act == null) { w.mode = M.Yield; w.wait = 2.6f; w.guard = 0; } else Square(w, dt, f, power * w.power); break; }
                 case M.Cop: onCop?.Invoke(w, dt); break;
                 case M.Kerb: { w.wait -= dt; var go = signals.Walk(w.x, w.z); bool clear = true; foreach (var v in threats) { float s = U.Hyp(v.vx, v.vz); if (s < 1.5f) continue; float mx = (w.x + w.to.X) / 2 - v.x, mz = (w.z + w.to.Y) / 2 - v.z, fw = (mx * v.vx + mz * v.vz) / s; if (fw > -3 && fw < s * 3.2f && MathF.Abs(mx * v.vz - mz * v.vx) / s < 5) { clear = false; break; } } if ((clear && go != false) || w.wait < -25) { w.mode = M.Cross; w.clip = "walk"; } break; }
                 default: Stride(w, dt); break;
             }
-            Keep(w); Pose(w, dt); w.y += (land.Foot(w.x, w.z) - w.y) * U.Damp(14, dt); w.lv = level(w.x, w.z, w.y); if (land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z));
+            Keep(w); Pose(w, dt); w.y += (land.Foot(w.x, w.z) + w.rise - w.y) * U.Damp(14, dt); w.lv = level(w.x, w.z, w.y); if (land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z));
         } land.walls.Floor = 0;
     }
+    // Walk as told: metres a second ahead and to the left
+    public void Go(Person w, float vf, float vl, float dt) { w.vf = vf; w.vl = vl; w.x += (MathF.Sin(w.yaw) * vf + MathF.Cos(w.yaw) * vl) * dt; w.z += (MathF.Cos(w.yaw) * vf - MathF.Sin(w.yaw) * vl) * dt; Solid(w); solid.Clear(); parked?.Invoke(w.x, w.z, solid.Add); Block(w, solid); Block(w, cars); }
+    // Make for a place at a run, through doors, up stairs and round whatever is in the way
+    public void Seek(Person w, float tx, float tz, int lv, float v, float dt)
+    {
+        if (way?.Invoke(w, tx, tz, lv) is Vector2 m) { tx = m.X; tz = m.Y; } float D = U.Hyp(tx - w.x, tz - w.z), run = crowd.models[w.who].clips["run"].speed; v = MathF.Min(v, 0.8f + D * 2); if (D < 0.15f) v = 0; solid.Clear(); parked?.Invoke(w.x, w.z, solid.Add); foreach (var b in cars) if (U.Hyp(b.x - w.x, b.z - w.z) < 9) solid.Add(b); if ((w.steer -= dt) <= 0) { w.steer = 0.13f; w.head = Turn(w, tx, tz); }
+        w.yaw += U.Wrap((v > 0 ? w.head : MathF.Atan2(tx - w.x, tz - w.z)) - w.yaw) * U.Damp(11, dt); w.clip = v > 2.4f ? "run" : v > 0.1f ? "walk" : "guard"; if (v > 2.4f) w.t += dt * (v / run - 1); float ox = w.x, oz = w.z; w.vf = v; w.x += MathF.Sin(w.yaw) * v * dt; w.z += MathF.Cos(w.yaw) * v * dt; Solid(w); Block(w, solid); if (v > 0.5f && U.Hyp(w.x - ox, w.z - oz) < v * dt * 0.3f) { if ((w.jam += dt) > 0.7f) { w.jam = 0; w.turn = -w.turn; } } else w.jam = MathF.Max(0, w.jam - dt * 0.3f);
+    }
+    float Turn(Person w, float tx, float tz)
+    {
+        float t = MathF.Atan2(tx - w.x, tz - w.z), D = U.Hyp(tx - w.x, tz - w.z); int turn = w.turn; bool Ok(float a) { float dx = MathF.Sin(a), dz = MathF.Cos(a), L = MathF.Min(2.6f, D); if (land.walls.Clear(w.x, w.z, w.x + dx * L, w.z + dz * L, 0.4f) < 0.98f) return false; foreach (var b in solid) foreach (float o in b.k.offs) { float ex = b.x + MathF.Sin(b.yaw) * o - w.x, ez = b.z + MathF.Cos(b.yaw) * o - w.z, f = ex * dx + ez * dz; if (f > 0 && f < L && MathF.Abs(ex * dz - ez * dx) < b.k.hw + 0.24f) return false; } return true; }
+        if (Ok(t)) return t; for (float o = 0.35f; o < 2.8f; o += 0.35f) { if (Ok(t + o * turn)) return t + o * turn; if (o < 1.1f && Ok(t - o * turn)) { w.turn = -turn; return t - o * turn; } } return t + 1.5f * turn;
+    }
+    // Hit by a bullet
+    public void Shot(Person w, float dmg, float dx, float dz, float push)
+    {
+        w.hp -= dmg; w.caller = false; if (w.cop) w.angry = 9; if (w.mode == M.Stand && w.foe) Fight(w); if (w.rag != null) { w.rag.Push(new(dx * push * 0.5f, 0.3f, dz * push * 0.5f)); if (w.hp <= 0) { w.dead |= w.foe; w.beaten = true; w.wait = MathF.Max(w.wait, 25); } return; } if (w.hp <= 0) { w.beaten = true; w.dead = w.foe; w.poise = 0; Hurl(w, new(dx * push, 0.3f, dz * push), 1.7f, 24 + U.Rnd() * 9); if (w.rag == null && w.foe) w.over = true; return; }
+        w.body ??= Body.Start(crowd, w); w.reel = 0.8f; w.Jolt(dx, dz, MathF.Min(1.3f, 0.4f + dmg / 40), 1.4f); w.kx += dx * push * 0.5f; w.kz += dz * push * 0.5f; w.stun = MathF.Max(w.stun, dmg > 20 ? 0.45f : 0.15f); w.aimed = MathF.Min(w.aimed, 0.4f); w.act = null; w.victim = true; if (!w.cop && !w.foe && w.mode != M.Act) Flee(w, 12);
+    }
+    public Person Add(int who, float x, float z, float yaw, Color tint, M mode) { float n = crowd.models[who].clips["walk"].speed; var w = new Person { who = who, path = paths[0], dir = 1, x = x, z = z, sx = x, sz = z, y = land.Foot(x, z), size = 0.98f, natural = n, pace = n, tint = tint, yaw = yaw, clip = "idle", mode = mode, wait = 1e9f, t = U.Rnd() * 5 }; list.Add(w); return w; }
     void Stride(Person w, float dt)
     {
         float tx, tz, pace = w.pace * (w.mode == M.Cross ? 1.15f : 1); if (w.mode == M.Cross) { tx = w.to.X; tz = w.to.Y; if (U.Hyp(tx - w.x, tz - w.z) < 0.8f) { w.path = w.next; w.dir = w.nextEnd ? -1 : 1; w.s = w.nextEnd ? w.path.L : 0; w.mode = M.Walk; } }
@@ -143,17 +164,19 @@ public sealed class Walkers
     // A blow lands. (dx, dz): which way it pushes
     public string Hurt(Person w, float dmg, float dx, float dz, float push, string move)
     {
-        if (w.rag != null || w.animal) return "miss"; var m = Fighter.MOVES[move]; bool block = w.Guarded(dx, dz) && move != "lowkick"; w.caller = false; if (w.cop) w.angry = 9; if (block) { w.st -= dmg * 2.2f; dmg *= 0.2f; push *= 0.5f; if (w.st <= 0) { w.st = 25; w.guard = 0; w.stun = 0.9f; } } else if (w.stun > 0) dmg *= 1.35f;
+        if (w.rag != null || w.animal || w.ally) return "miss"; var m = Fighter.MOVES[move]; if (w.foe && w.mode == M.Stand) Fight(w); bool block = w.Guarded(dx, dz) && move != "lowkick"; w.caller = false; if (w.cop) w.angry = 9; if (block) { w.st -= dmg * 2.2f; dmg *= 0.2f; push *= 0.5f; if (w.st <= 0) { w.st = 25; w.guard = 0; w.stun = 0.9f; } } else if (w.stun > 0) dmg *= 1.35f;
         w.hp -= dmg; w.poise += block ? 0 : dmg * (m.high > 1.3f ? 1.35f : 1); bool @out = w.hp <= 0, fall = @out || (!block && (w.poise > 46 || (m.heavy && w.poise > 30))); if (w.act != null && !block && (dmg > 8 || U.Rnd() < 0.6f)) { w.act = null; w.combo.Clear(); } if (w.body == null && !fall) { w.body = Body.Start(crowd, w); w.reel = 0.7f; } w.Jolt(dx, dz, (block ? 0.25f : 1) * MathF.Min(1.5f, dmg / 11), m.high);
-        if (fall) { w.poise = 0; w.beaten |= @out; Hurl(w, new Vector3(dx * push * 1.1f, 0.35f + (m.heavy ? 0.45f : 0), dz * push * 1.1f), m.high > 1.3f ? 2.2f : m.high < 0.8f ? -0.6f : 1, @out ? 12 + U.Rnd() * 8 : 1.6f + U.Rnd()); } else { w.kx = dx * push; w.kz = dz * push; if (!block && m.heavy) w.stun = 0.7f; }
-        w.victim = true; if (!w.cop && w.mode is not (M.Fight or M.Flee or M.Yield)) { if (w.brave && w.hp > 0) Fight(w); else Flee(w, 8 + U.Rnd() * 5); var pal = w.pal; if (pal != null && pal.rag == null && pal.mode != M.Fight && list.Contains(pal)) { if (pal.brave) Fight(pal); else Flee(pal, 7); } } else if (!w.cop && !w.tough && w.hp < 30 && U.Rnd() < 0.3f) Flee(w, 10); return block ? "block" : fall ? "fall" : "hit";
+        if (fall) { w.poise = 0; w.beaten |= @out; w.dead |= @out && w.foe; Hurl(w, new Vector3(dx * push * 1.1f, 0.35f + (m.heavy ? 0.45f : 0), dz * push * 1.1f), m.high > 1.3f ? 2.2f : m.high < 0.8f ? -0.6f : 1, @out ? 12 + U.Rnd() * 8 : 1.6f + U.Rnd()); } else { w.kx = dx * push; w.kz = dz * push; if (!block && m.heavy) w.stun = 0.7f; }
+        w.victim = true; if (!w.cop && w.mode is not (M.Fight or M.Flee or M.Yield)) { if (w.brave && w.hp > 0) Fight(w); else Flee(w, 8 + U.Rnd() * 5); var pal = w.pal; if (pal != null && pal.rag == null && pal.mode != M.Fight && list.Contains(pal)) { if (pal.brave) Fight(pal); else Flee(pal, 7); } } else if (!w.cop && !w.foe && !w.tough && w.hp < 30 && U.Rnd() < 0.3f) Flee(w, 10); return block ? "block" : fall ? "fall" : "hit";
     }
     public void Fight(Person w) { w.mode = M.Fight; w.temper = 26; w.cool = 0.35f + U.Rnd() * 0.6f; } public void Flee(Person w, float s) { w.mode = M.Flee; w.wait = s; w.bend = 0; w.guard = 0; }
-    void After(Person w) { float d = foot.active ? U.Hyp(foot.x - w.x, foot.z - w.z) : 99; if (w.cop) { w.mode = M.Cop; return; } if (w.beaten) { w.brave = false; w.pace = w.natural * 0.62f; Home(w); return; } if (w.brave && w.hp > 40 && d < 9) Fight(w); else if (d < 14) Flee(w, 9); else Home(w); }
+    // An actor whose part is over walks off like anybody else
+    public void Release(Person w) { w.actor = w.ally = false; w.face = null; w.rise = 0; Home(w); }
+    void After(Person w) { if (w.foe && !w.beaten) { Fight(w); return; } if (w.actor) { w.mode = M.Act; w.clip = "idle"; return; } float d = foot.active ? U.Hyp(foot.x - w.x, foot.z - w.z) : 99; if (w.cop) { w.mode = M.Cop; return; } if (w.beaten) { w.brave = false; w.pace = w.natural * 0.62f; Home(w); return; } if (w.brave && w.hp > 40 && d < 9) Fight(w); else if (d < 14) Flee(w, 9); else Home(w); }
     // Trouble at (x, z): some run, some stare, and somebody rings the police
     public bool Alarm(float x, float z)
     {
-        bool caller = list.Any(w => w.caller), any = false; foreach (var (w, d) in list.Where(w => !w.animal && !w.cop && w.rag == null && w.mode is not (M.Fight or M.Flee or M.Yield)).Select(w => (w, d: U.Hyp(w.x - x, w.z - z))).Where(q => q.d < 26).OrderBy(q => q.d).ToList())
+        bool caller = list.Any(w => w.caller), any = false; foreach (var (w, d) in list.Where(w => !w.animal && !w.cop && !w.foe && !w.actor && w.rag == null && w.mode is not (M.Fight or M.Flee or M.Yield)).Select(w => (w, d: U.Hyp(w.x - x, w.z - z))).Where(q => q.d < 26).OrderBy(q => q.d).ToList())
         {
             any = true; if (!caller && d > 4 && land.walls.Clear(w.x, w.z, x, z, 1.5f) > 0.97f) { caller = true; w.caller = true; w.mode = M.Call; w.wait = 5.5f; w.clip = "phone"; w.yaw = MathF.Atan2(x - w.x, z - w.z); continue; } if (w.mode is M.Call or M.Cross) continue;
             if (d < 11 && U.Rnd() < 0.5f) Flee(w, 5 + U.Rnd() * 4); else if (d < 17 && w.mode != M.Stare) { w.mode = M.Stare; w.wait = 6 + U.Rnd() * 8; w.clip = "idle"; w.at = new(x, z); }
@@ -163,7 +186,7 @@ public sealed class Walkers
     // A street fight. Each picks a moment, keeps a distance, covers up, tires, and may give in
     public void Square(Person w, float dt, Foot f, float power)
     {
-        float d = U.Hyp(f.x - w.x, f.z - w.z), skill = w.cop ? 0.75f : w.tough ? 0.6f : 0.35f, run = crowd.models[w.who].clips["run"].speed; w.yaw += U.Wrap(MathF.Atan2(f.x - w.x, f.z - w.z) - w.yaw) * U.Damp(w.act != null ? 5 : 9, dt); w.cool -= dt; w.guard = MathF.Max(0, w.guard - dt); float vf = 0, vl = 0; w.clip = w.guard > 0 ? "block" : "guard";
+        float d = U.Hyp(f.x - w.x, f.z - w.z), skill = w.skill > 0 ? w.skill : w.cop ? 0.75f : w.tough ? 0.6f : 0.35f, run = crowd.models[w.who].clips["run"].speed; w.yaw += U.Wrap(MathF.Atan2(f.x - w.x, f.z - w.z) - w.yaw) * U.Damp(w.act != null ? 5 : 9, dt); w.cool -= dt; w.guard = MathF.Max(0, w.guard - dt); float vf = 0, vl = 0; w.clip = w.guard > 0 ? "block" : "guard";
         if (w.stun > 0) { w.stun -= dt; w.act = null; w.guard = 0; w.clip = "dizzy"; vf = -0.35f; vl = MathF.Sin(w.t * 5) * 0.4f; }
         else if (w.act != null) { var m = Fighter.MOVES[w.act.name]; vf = w.act.t < m.hit && d > 1 ? MathF.Min(3.2f, (d - 0.95f) * 7) : 0; if (!w.act.done && w.act.t > m.hit) { w.act.done = true; string n = w.act.name; if (f.rag == null && land.walls.Clear(w.x, w.z, f.x, f.z, 0.5f) == 1) w.Strike(f, n, power, (g, dx, dz, push) => f.Hurt(g, dx, dz, push, w, n)); } }
         else
@@ -175,9 +198,9 @@ public sealed class Walkers
         if (w.clip == "run") w.t += dt * (vf / run - 1); w.vf = vf; w.vl = vl; w.x += (MathF.Sin(w.yaw) * vf + MathF.Cos(w.yaw) * vl) * dt; w.z += (MathF.Cos(w.yaw) * vf - MathF.Sin(w.yaw) * vl) * dt; Solid(w);
     }
     // Live pose for anyone in a fight nearby; everybody else uses the ready-made ones
-    void Pose(Person w, float dt) { w.reel = MathF.Max(0, w.reel - dt); bool on = w.rag == null && !w.animal && (w.mode == M.Fight || (w.cop && w.angry > 0) || w.reel > 0) && U.Hyp(foot.x - w.x, foot.z - w.z) < 22; if (on) w.body ??= Body.Start(crowd, w); else w.DropBody(); w.body?.Update(dt, w, w.size, foot.active && foot.rag == null ? foot : null); w.vf = w.vl = 0; }
+    void Pose(Person w, float dt) { w.reel = MathF.Max(0, w.reel - dt); bool on = w.rag == null && !w.animal && (w.mode == M.Fight || (w.cop && w.angry > 0) || w.reel > 0 || w.gun != null) && U.Hyp(crowd.Eye.X - w.x, crowd.Eye.Z - w.z) < (w.gun != null ? 45 : 22); if (w.gun == null) w.arm = 0; else if (w.arm == 0) { w.arm = w.gun == "pistol" ? 1 : 2; w.gunName = w.gun; } if (on) w.body ??= Body.Start(crowd, w); else w.DropBody(); w.body?.Update(dt, w, w.size, foot.active && foot.rag == null ? foot : null); w.vf = w.vl = 0; }
     public void Block(Person w, IEnumerable<Veh> vehicles) { foreach (var b in vehicles) { if (U.Hyp(b.x - w.x, b.z - w.z) > 5) continue; float s = MathF.Sin(b.yaw), c = MathF.Cos(b.yaw); foreach (float o in b.k.offs) { float dx = w.x - b.x - s * o, dz = w.z - b.z - c * o, d = MathF.Max(1e-4f, U.Hyp(dx, dz)), q = b.k.hw + 0.27f; if (d < q) { w.x += dx / d * (q - d); w.z += dz / d * (q - d); } } } } public void Firm(Person w) => Solid(w); public Person Officer(Veh b, float x, float z) { var w = new Person { who = 5, cop = true, unit = b, path = paths[0], x = x, z = z, sx = x, sz = z, y = land.Height(x, z), yaw = b.yaw, head = b.yaw, t = U.Rnd() * 3, size = 1, mode = M.Cop, clip = "run", natural = crowd.models[5].clips["walk"].speed, pace = 1.5f, hp = 130, brave = true, cool = 0.5f, dir = 1, tint = Colors.White }; list.Add(w); return w; }
-    public void Calm() { foreach (var w in list) { w.caller = false; if (w.cop) w.over = true; } } public void Clear(float x, float z, float r) => list.RemoveAll(w => { bool go = w.Fighting || w.mode == M.Flee || (w.rag != null && U.Hyp(w.x - x, w.z - z) < r); if (go) { w.rag?.End(); w.DropBody(); } return go; });
+    public void Calm() { foreach (var w in list) { w.caller = false; if (w.cop) w.over = true; } } public void Clear(float x, float z, float r) => list.RemoveAll(w => { bool go = !w.actor && !w.foe && (w.Fighting || w.mode == M.Flee || (w.rag != null && U.Hyp(w.x - x, w.z - z) < r)); if (go) { w.rag?.End(); w.DropBody(); } return go; });
     static readonly Color KHAKI = Fleet.Lin("#d8c08a");
     // Everyone on foot, then riders sitting on the vehicles near the camera
     public void Render(Vector3 eye, List<Veh> vehicles)
