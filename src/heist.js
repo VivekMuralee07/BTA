@@ -60,6 +60,7 @@ export class Heist {
     for (const p of this.piles) p.visible = ![...this.taken].some((t) => t.tx === p.userData.s.tx && t.tz === p.userData.s.tz); for (const s of v.spots) if ([...this.taken].some((t) => t.kind === s.kind && t.tx === s.tx && t.tz === s.tz)) this.taken.add(s); this.here = v;
   }
   leave(v) { if (v === this.here) { this.here = null; this.door = null; this.piles = []; } }
+  reset() { this.#reset(); }
   #reset() { this.stage = 'calm'; this.key = false; this.taken.clear(); this.swing = 0; if (this.wall) this.wall.open = false; for (const p of this.piles || []) p.visible = true; }
 
   update(dt, playing) {

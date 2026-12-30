@@ -10,7 +10,7 @@ const TEXT = { fight: 'a street fight', theft: 'a stolen vehicle', run: 'a hit a
 export class Police {
   constructor(traffic, walkers, world, car, foot) {
     Object.assign(this, { traffic, walkers, world, car, foot, level: 0, hidden: 0, seen: false, last: { x: 0, z: 0 }, pending: null, owner: 0, units: [], arrest: 0, cool: 0, clock: 0, plan: 0, call: 0 });
-    this.to = new Map(); for (const l of traffic.lanes) { if (!this.to.has(l.end)) this.to.set(l.end, []); this.to.get(l.end).push(l); }
+    this.patience = 1; this.to = new Map(); for (const l of traffic.lanes) { if (!this.to.has(l.end)) this.to.set(l.end, []); this.to.get(l.end).push(l); }
     traffic.onHunt = (b, dt) => this.#steer(b, dt); walkers.onCop = (w, dt) => this.#officer(w, dt); walkers.onReport = () => this.#raise(this.pending || 'fight', 'A witness has called the police');
     this.beacon = this.#beacons();
   }
@@ -19,6 +19,7 @@ export class Police {
 
   // The player did something. It counts once it has been reported.
   crime(kind, x, z) {
+    if (this.deaf && kind !== 'officer' && kind !== 'patrol') return; // a story keeps them out of it
     if (kind === 'officer') { if (this.cool <= 0) { this.cool = 7; this.#raise(kind, 'You hit an officer. More units are coming'); } return; }
     if (kind === 'patrol') { this.last = { x, z }; this.level = Math.max(1, this.level); this.#raise(kind, 'All units'); return; }
     if (kind === 'bank' || kind === 'vault') { this.last = { x, z }; this.level = kind === 'vault' ? 2 : Math.max(1, this.level); this.met = false; this.#raise(kind, kind === 'vault' ? 'Every unit is on its way' : 'The alarm went off'); this.call = kind === 'vault' ? 7 : 20; return; } // time enough for someone quick
@@ -28,6 +29,8 @@ export class Police {
     if (this.walkers.alarm(x, z)) { if (!this.told) { this.told = true; if (this.walkers.list.some((w) => w.caller)) this.say?.('Someone is calling the police'); } }
     if (kind === 'theft') this.owner = this.owner || 9; // the owner notices before long
   }
+  // They are after the player from the start
+  hunt(level, text = 'The police are after you') { const p = this.who; this.level = level; this.last = { x: p.x, z: p.z, vx: 0, vz: 0 }; this.met = false; this.hidden = 0; this.long = 0; this.late = 5; this.call = 0.6; this.plan = 0; this.pending = null; this.say?.(text, true); }
   #raise(kind, text) {
     const next = kind === 'officer' || this.level > 0 ? this.level + 1 : 1; this.level = Math.min(3, Math.max(next, 1)); this.pending = null; this.told = false; this.hidden = 0; if (next === 1) { this.met = false; this.late = 0; } this.call = 1.2; this.owner = 0; this.reason = kind; this.say?.(`${text}: ${TEXT[kind]}`, true);
     const p = this.who; this.last = { x: p.x, z: p.z }; this.plan = 0;
@@ -41,11 +44,11 @@ export class Police {
     this.clock += dt; this.cool -= dt; const p = this.who, t = this.traffic; this.view = view;
     if (this.owner > 0 && (this.owner -= dt) <= 0) { this.owner = 0; if (this.pending) this.#raise('theft', 'The owner has reported it'); }
     if (this.pending && !this.owner && !this.walkers.list.some((w) => w.caller)) { this.quiet = (this.quiet || 0) + dt; if (this.quiet > 6) { this.pending = null; this.told = false; this.quiet = 0; } } else this.quiet = 0;
-    if (!this.level) return;
+    if (!this.level) return; if (this.cap && this.level > this.cap) this.level = this.cap;
     this.units = this.units.filter((b) => t.moving.includes(b) && !(b.dmg >= 95) || b.mode === 'rest'); for (const v of [...t.moving]) if (v.mode === 'hunt' && !this.units.includes(v)) t.standDown(v); // wrecked: out of the chase
     for (const b of this.units) if (b.mode === 'rest') { /* spun out: not coming back */ b.out = (b.out || 0) + dt; } this.units = this.units.filter((b) => b.mode !== 'rest' || b.out < 1);
     // A long chase brings more of them
-    if (this.seen && this.level < 3) { this.long = (this.long || 0) + dt; if (this.long > (this.level === 1 ? 40 : 60)) { this.long = 0; this.#raise('chase', 'More units are joining'); } }
+    if (this.seen && this.level < (this.cap ?? 3)) { this.long = (this.long || 0) + dt; if (this.long > (this.level === 1 ? 40 : 60)) { this.long = 0; this.#raise('chase', 'More units are joining'); } }
     if ((this.plan -= dt) <= 0) { this.plan = 1.4; const s = this.met && this.hidden > 7 ? 30 + this.hidden : 0, on = Math.min(6, this.hidden); if (!s || this.clock > (this.search || 0)) { if (s) this.search = this.clock + 7; this.#field(this.last.x + (this.last.vx || 0) * on + (Math.random() - 0.5) * s * 2, this.last.z + (this.last.vz || 0) * on + (Math.random() - 0.5) * s * 2); } }
     // Send patrols: any passing by first, then others from around the corner
     if ((this.call -= dt) <= 0 && this.units.length < UNITS[this.level]) {
@@ -59,7 +62,7 @@ export class Police {
       this.look = 0.25; const eyes = [...this.units, ...this.walkers.list.filter((w) => w.cop && !w.rag)]; this.seen = eyes.some((e) => { const d = Math.hypot(e.x - p.x, e.z - p.z); return d < 10 || (d < 80 && this.#clear(e, p)); });
       if (this.seen) this.last = { x: p.x, z: p.z, vx: p.vx || 0, vz: p.vz || 0 };
     }
-    this.hidden = this.seen ? 0 : this.hidden + dt * (this.met ? 1 : 0.3); if (this.seen && this.units.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 40)) this.met = true; if (this.hidden > ESCAPE[this.level]) { this.clear(); this.say?.('You lost the police'); this.onEscape?.(); return; }
+    this.hidden = this.seen ? 0 : this.hidden + dt * (this.met ? 1 : 0.3); if (this.seen && this.units.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 40)) this.met = true; if (this.hidden > ESCAPE[this.level] * this.patience) { this.clear(); this.say?.('You lost the police'); this.onEscape?.(); return; }
     for (const b of [...this.units]) { // too far behind: let another car take over
       const d = Math.hypot(b.x - p.x, b.z - p.z); if (b.mode === 'hunt' && !b.officer && (d > 240 || (b.stuck > 7 && d > 45))) { this.units.splice(this.units.indexOf(b), 1); if (d > 90) t.drop(b); else t.standDown(b); continue; }
       const den = this.foot.active ? this.rooms?.within(p.x, p.z) : null; if (den && b.mode === 'hunt' && !b.officer && this.hidden < 18 && (b.rested2 ?? 0) < this.clock) { const door = den.toWorld(den.door ?? 0.6, 2.4), e = Math.hypot(b.x - door[0], b.z - door[1]); if (e < (b.stuck > 1.5 || Math.hypot(b.vx, b.vz) < 1.5 ? 85 : 22) && Math.hypot(b.vx, b.vz) < 3.5) this.#stepOut(b); } // follow the player indoors

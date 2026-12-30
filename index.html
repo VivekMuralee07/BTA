@@ -18,6 +18,7 @@
   <div id="hud" hidden>
     <button id="mapopen" type="button" aria-label="Open the map"><canvas id="map" width="290" height="290"></canvas><span>Map</span></button>
     <div id="top">
+    <div id="goal" hidden><b id="goaltext"></b><span id="goalcount"></span><em id="goaltime"></em><u id="goalbar"><i></i></u></div>
     <div id="guide" hidden><svg id="garrow" viewBox="0 0 24 24"><path fill="#fff" fill-rule="evenodd" d=""/></svg><div><b id="gdist"></b><span id="gtext"></span></div><small id="gleft"></small></div>
     <div id="alert" hidden><span id="pips"><i></i><i></i><i></i></span><b id="alerttext"></b><em id="hold"><i></i></em></div>
     <p id="say"></p>
@@ -29,6 +30,7 @@
       <p id="money"><b id="cash"></b> <em id="loot"></em></p>
       <small><b id="fps">--</b> fps <span id="draws"></span></small>
     </div>
+    <div id="sub" hidden><img id="subpic" alt=""><p><b id="subname"></b><span id="subtext"></span></p></div>
     <canvas id="darts" width="320" height="320" hidden></canvas>
     <p id="wreck" hidden>This vehicle is wrecked. Get out and find another.</p>
     <button id="menu" type="button" aria-label="Menu">☰</button>
@@ -45,7 +47,10 @@
   <div id="panel" hidden>
     <h2>Paused</h2>
     <button id="resume" type="button">Resume</button>
+    <button id="tales" type="button">Story and side jobs</button>
     <button id="chart" type="button">Map</button>
+    <button id="giveup" type="button" hidden>Leave mission</button>
+    <button id="again" type="button" hidden>Back to checkpoint</button>
     <button id="quality" type="button">High</button>
     <button id="sound" type="button">Sound on</button>
     <button id="full" type="button">Full screen</button>
@@ -59,12 +64,19 @@
       <div id="mapcard" hidden><div><b id="mapname"></b><span id="mapway"></span></div><button id="mapdrop" type="button">Remove</button><button id="mapgo" type="button">Start</button></div>
     </main>
   </div>
-  <div id="fade"><p></p></div>
+  <div id="film" hidden><div id="filmbox"><img id="filmpic" alt=""><p><b id="filmname"></b><span id="filmtext"></span></p><i>Tap</i></div><button id="skip" type="button">Skip scene</button></div>
+  <div id="storyscreen" hidden>
+    <aside><header><button id="tabstory" type="button">Story</button><button id="tabjobs" type="button">Side jobs</button></header><small id="tally"></small><div id="missions"></div></aside>
+    <main><div id="detail"></div><footer><div id="diff" class="seg"></div><small id="diffnote"></small></footer></main>
+    <button id="storyshut" type="button" aria-label="Close">✕</button>
+  </div>
+  <div id="card" hidden><div id="cardbox"></div></div>
+  <div id="fade"><p></p><small></small></div>
 
   <div id="start">
     <h1>Namma Indiranagar</h1>
-    <p id="msg">The real streets around 100 Feet Road and 12th Main, with hills, a beach, a mall and a pub. Walk up to most doors and they open. Take any vehicle you like, driver or not. The bank on 100 Feet Road has a vault. Tap the round map to drop a pin, then follow the blue line.</p>
-    <button id="play" type="button" disabled>Loading</button>
+    <p id="msg">The real streets around 100 Feet Road and 12th Main, with hills, a beach, a mall and a pub. Walk up to most doors and they open. Take any vehicle you like, driver or not. The bank on 100 Feet Road has a vault. Play the story, take side jobs, or just roam.</p>
+    <div class="btns"><button id="tostory" type="button" hidden>Story mode</button><button id="play" type="button" disabled>Loading</button></div>
     <small id="build"></small>
   </div>
   <div id="osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>

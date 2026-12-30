@@ -75,6 +75,11 @@ export class CollisionWorld {
   }
 
   // Fraction (0..1) of the way from a to b before a wall taller than minHeight.
+  // How many tree trunks and posts stand within `pad` of the line from a to b
+  trunks(ax, az, bx, bz, pad) {
+    let n = 0; const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1e-6;
+    this.#near(Math.min(ax, bx) - 1, Math.min(az, bz) - 1, Math.max(ax, bx) + 1, Math.max(az, bz) + 1, (s) => { if (!s.r || s.height < 1.5) return; const x = s.ax ?? s.x, z = s.az ?? s.z, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < s.r + pad) n++; }); return n;
+  }
   // Thin things such as trees are ignored so the camera does not jitter.
   clearFraction(ax, az, bx, bz, minHeight) {
     let best = 1;

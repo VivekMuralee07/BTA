@@ -40,18 +40,19 @@ export class Car {
   }
 
   // Take the wheel of another vehicle. `mesh` when the player has driven it before.
-  use({ kind, color, mesh, dents }) {
+  use({ kind, color, mesh, dents, tag }) {
+    this.tag = tag;
     if (mesh === this.mesh) return; if (!mesh) { mesh = buildVehicle(this.mats, kind, color, false); for (const h of dents?.log || []) mesh.dents.hit(...h); }
     mesh.dents ??= this.dents; this.scene?.add(mesh.root); Object.assign(this, { kind, color, mesh, spec: SPEC[kind], drive: DRIVE[kind], dents: mesh.dents });
   }
   takeOver(b) {
-    const h = this.world.heightAt(b.x, b.z) - this.world.baseAt(b.x, b.z); this.use({ kind: b.kind, color: b.color, mesh: b.mine, dents: b.dents });
+    const h = this.world.heightAt(b.x, b.z) - this.world.baseAt(b.x, b.z); this.use({ kind: b.kind, color: b.color, mesh: b.mine, dents: b.dents, tag: b.tag });
     Object.assign(this, { x: b.x, z: b.z, yaw: b.yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, speed: 0, heave: h, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, accel: 0, lateral: 0, bump: 0, lastHit: 0, health: b.health !== undefined ? Math.min(b.health, 100 - b.dmg * 0.9) : Math.max(20, 100 - b.dmg * 0.7), stolen: b.stolen ?? true }); this.wheelY.fill(h); this.settle(); this.savePrev(); this.mesh.lamps.lampHead.value = 0.35;
   }
   // What stays behind on the road when the player takes something else
   leave() {
     const m = this.mesh; m.body.position.set(0, 0, 0); m.body.rotation.set(0, 0, 0); m.lamps.lampBrake.value = 0; for (const w of m.wheels) { w.position.y = this.drive.wheel; w.rotation.y = 0; }
-    return { kind: this.kind, color: this.color, x: this.x, z: this.z, yaw: this.yaw, mine: this.mesh, dents: this.dents, health: this.health, stolen: this.stolen, mode: 'rest', dmg: 100 - this.health, driven: true };
+    return { kind: this.kind, color: this.color, tag: this.tag, x: this.x, z: this.z, yaw: this.yaw, mine: this.mesh, dents: this.dents, health: this.health, stolen: this.stolen, mode: 'rest', dmg: 100 - this.health, driven: true };
   }
 
   savePrev() { const p = this.prev; p.x = this.x; p.z = this.z; p.yaw = this.yaw; p.y = this.y; p.tilt = this.tilt; p.bank = this.bank; }

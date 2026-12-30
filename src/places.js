@@ -20,7 +20,7 @@ export class Places {
 
   // The people of a place come and go with the player
   #folk(v, here) {
-    const L = this.walkers.list; if (here === !!v.filled) return; v.filled = here;
+    const L = this.walkers.list; if (this.claims?.has(v)) here = false; if (here === !!v.filled) return; v.filled = here;
     if (!here) { for (const w of L) if (w.post?.v === v) w.over = true; return; }
     v.folk.forEach((s, i) => {
       if ((this.low && !s.staff && i % 2) || R() > (s.chance ?? 1)) return; const men = s.who === 'men', who = s.guard ? CAST.cop : pick(men ? CAST.men : CAST.women), clips = this.walkers.crowd.models[who].clips, clip = s.clip === 'dance' && R() < 0.5 ? 'dance2' : s.clip === 'sit2' && !s.up && R() < 0.35 ? 'sit' : s.clip, y = s.drop ? this.world.footAt(s.x, s.z) : v.y + (s.lv ? v.head.info.up : 0);
@@ -29,13 +29,15 @@ export class Places {
   }
 
   // What the player could do right here
-  option() {
+  option() { const a = this.#mine(), b = this.extra?.(); return b && this.foot.active && !this.foot.rag && !this.foot.busy && !this.foot.doing && !this.darts && !this.heist?.lock && (!a || b.d < a.d) ? b : a; }
+  #mine() {
     const f = this.foot; if (!f.active || f.rag || f.busy || f.swim || f.fighting && !f.doing) return null; if (this.darts) return { label: 'Throw', kind: 'throw' }; if (this.heist?.lock) return { label: 'Now!', kind: 'vault', s: this.heist.lock.s, v: this.heist.here, offer: {} }; if (f.doing) return { label: 'Stop', kind: 'stop' };
     let best = null, bd = 1.25; const b = this.ball; if (b.live && Math.hypot(b.x - f.x, b.z - f.z) < 1.5 && Math.abs(b.y - f.y) < 1.6) { best = { label: 'Kick', kind: 'ball', d: 0 }; bd = 0.4; }
     for (const v of this.venues.near(f.x, f.z, 75)) for (const s of v.spots || []) { if (Math.abs(s.y - f.y) > 1.3) continue; const offer = this.heist?.offer(s, v); if (offer === null) continue; const d = Math.hypot(s.x - f.x, s.z - f.z) - (s.kind === 'sit' || s.kind === 'lie' ? 0 : 0.35); if (d < bd && !this.walkers.list.some((w) => !w.rag && Math.hypot(w.x - s.x, w.z - s.z) < 0.35)) { bd = d; best = { label: offer?.label || LABEL[s.kind], kind: s.kind, s, v, d, offer }; } } return best;
   }
 
   use(o, aim) {
+    if (o.run) { o.run(); return; }
     const f = this.foot, s = o.s, go = (clip, end, more = {}) => { f.vx = f.vz = f.v = 0; f.act = null; f.doing = { clip, end, yaw: s.yaw, ...more }; };
     if (o.offer) { if (!o.offer.time) { this.heist.use(s, o.v); return; } go(o.kind === 'key' ? 'force' : 'force', o.offer.time * (1 + f.drunk * 0.1), { job: 1, after: () => this.heist.done(s, o.v) }); return; }
     const price = o.v?.site && HOME.includes(o.v.name) ? 0 : PRICE[o.kind]; if (price && !this.heist.pay(price)) return;

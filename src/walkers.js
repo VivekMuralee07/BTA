@@ -28,7 +28,7 @@ export class Walkers {
     const c = this.close, x = R() * c.sum; return c.list.find((p) => p[1] > x)?.[0];
   }
   get most() { return Math.min(this.target, this.close ? this.close.room : this.target); }
-  get count() { let n = 0; for (const w of this.list) if (!w.post) n++; else n += 0.8; return n; }
+  get count() { let n = 0; for (const w of this.list) if (w.actor) continue; else if (!w.post) n++; else n += 0.8; return n; }
   #spawn(eye, first) {
     const w = this.#path(eye); if (!w) return; const s = R() * w.L, [px, pz] = along(w, s), dx = px - eye.x, dz = pz - eye.z, d = Math.hypot(dx, dz);
     if (d > this.range || (!first && d < 45) || (!first && d < this.range * 0.75 && (dx * Math.sin(eye.yaw) + dz * Math.cos(eye.yaw)) / d > 0.35)) return;
@@ -55,10 +55,17 @@ export class Walkers {
     const w = { who, path, s: 0, dir: 1, x, z, y: this.world.footAt(x, z), off: 0, t: 0, size: 0.97, tint, mode: 'walk', clip: 'idle', wait: 0, yaw: b.yaw, natural: speed, pace: speed, hp: 85, brave, victim: true, tough: R() < 0.3 }; this.list.push(w); if (shove) this.hurl(w, shove, 1, 0.5 + R()); else if (brave) this.#fight(w); else this.#flee(w, 8); return w;
   }
 
+  // Somebody who belongs to a story: stands at (x, z) until told otherwise
+  guest({ who, x, z, y, yaw = 0, clip = 'idle', lv = 0, mode = 'post', ...more }) {
+    const clips = this.crowd.models[who].clips, w = { who, path: this.paths[0], s: 0, dir: 1, off: 0, x, z, y: y ?? this.world.footAt(x, z), yaw, t: R() * 4, size: 0.97, tint: TINTS[0], mode, clip, wait: 0, natural: clips.walk.speed, pace: clips.walk.speed, hp: 100, brave: true, tough: true, lv, up: 0, actor: true, ...more };
+    if (mode === 'post') { w.fixed = true; w.post = { x, z, y: w.y, yaw, clip, up: 0 }; } this.list.push(w); return w;
+  }
+  release(w) { w.actor = false; w.post = null; w.foe = false; w.fixed = false; if (!w.rag) { w.lv ? (w.over = true) : this.#home(w); } } // goes about their day
+
   step(dt, eye, threats) { this.#step(dt, eye, threats); this.world.collision.floor = 0; }
   #step(dt, eye, threats) {
     this.tick++; this.onRoad.length = 0;
-    if (this.tick % 20 === 0) { this.list = this.list.filter((w) => { const keep = !w.over && (w.cop || Math.hypot(w.x - eye.x, w.z - eye.z) < this.range + 15); if (!keep) { w.rag?.end(); w.body?.end(); w.rag = w.body = null; } return keep; }); this.#path(eye); for (let i = 0; i < 10 && this.count < this.most; i++) this.#spawn(eye, false); }
+    if (this.tick % 20 === 0) { this.list = this.list.filter((w) => { const keep = !w.over && (w.cop || w.actor || Math.hypot(w.x - eye.x, w.z - eye.z) < this.range + 15); if (!keep) { w.rag?.end(); w.body?.end(); w.rag = w.body = null; } return keep; }); this.#path(eye); for (let i = 0; i < 10 && this.count < this.most; i++) this.#spawn(eye, false); }
     for (const w of this.list) {
       this.world.collision.floor = w.lv = this.rooms ? this.rooms.level(w.x, w.z, w.y) : 0; if (w.gate > 0) w.gate = Math.max(0, w.gate - dt);
       w.t += dt * (w.mode === 'walk' || w.mode === 'cross' ? w.pace / w.natural : 1);
@@ -69,7 +76,7 @@ export class Walkers {
         else if (w.rag.standing) { w.yaw = w.rag.yaw; w.rag.end(); w.rag = null; w.y = this.world.footAt(w.x, w.z); w.hp = Math.max(w.hp, 35); this.#after(w); }
         if (this.world.onRoad(w.x, w.z)) this.onRoad.push(w); continue;
       }
-      if (w.mode === 'post' || w.mode === 'back') { this.#post(w, dt); continue; }
+      if (w.mode === 'post' || w.mode === 'back') { if (w.post) { this.#post(w, dt); continue; } if (w.lv) { w.over = true; continue; } this.#home(w); }
       if (w.mode === 'down') { w.wait -= dt; const up = w.wait < 0.7; w.tilt += ((up ? 0 : -1.45) - w.tilt) * damp(up ? 5 : 9, dt); w.x += w.vx * dt; w.z += w.vz * dt; w.vx *= 1 - damp(4, dt); w.vz *= 1 - damp(4, dt); this.#solid(w); this.#keep(w); if (w.wait < 0) { w.tilt = 0; this.#home(w); } continue; }
       if (!w.cop || w.mode !== 'cop') this.#watch(w, threats, dt); if (w.rag) continue;
       if (this.#moods(w, dt)) { this.#keep(w); this.#body(w, dt); const h = this.world.footAt(w.x, w.z); w.y += (h - w.y) * damp(14, dt); if (this.world.onRoad(w.x, w.z)) this.onRoad.push(w); continue; }
@@ -159,7 +166,7 @@ export class Walkers {
   // Trouble at (x, z): some run, some stare, and somebody rings the police
   alarm(x, z, wide = 26) {
     let caller = this.list.some((w) => w.caller), seen = 0;
-    const near = this.list.filter((w) => !w.animal && !w.cop && !w.rag && w.mode !== 'fight' && w.mode !== 'flee').map((w) => [w, GONE(w, x, z)]).filter(([, d]) => d < wide).sort((a, b) => a[1] - b[1]);
+    const near = this.list.filter((w) => !w.animal && !w.cop && !w.actor && !w.rag && w.mode !== 'fight' && w.mode !== 'flee').map((w) => [w, GONE(w, x, z)]).filter(([, d]) => d < wide).sort((a, b) => a[1] - b[1]);
     for (const [w, d] of near) {
       seen++; if (!caller && d > 4 && this.world.collision.clearFraction(w.x, w.z, x, z, 1.5) > 0.97) { caller = true; w.caller = true; w.mode = 'call'; w.wait = 5.5; w.clip = 'phone'; w.yaw = FACE(w, x, z); continue; }
       if (w.mode === 'call' || w.mode === 'cross') continue; if (d < 11 && R() < 0.5) this.#flee(w, 5 + R() * 4); else if (d < 17 && w.mode !== 'stare') { w.mode = 'stare'; w.wait = 6 + R() * 8; w.clip = 'idle'; w.at = [x, z]; }
@@ -172,7 +179,7 @@ export class Walkers {
     if (w.mode === 'stare') { w.wait -= dt; if (f?.active) w.at = [f.x, f.z]; w.yaw += wrap(FACE(w, ...w.at) - w.yaw) * damp(5, dt); if (w.wait < 0) this.#home(w); return true; }
     if (w.mode === 'call') { w.wait -= dt; w.clip = 'phone'; if (w.wait < 0) { w.caller = false; this.onReport?.(w); w.mode = 'stare'; w.at = [f?.x ?? w.x, f?.z ?? w.z]; w.wait = 5; w.clip = 'idle'; } return true; }
     if (w.mode === 'flee') {
-      w.wait -= dt; const out = this.rooms && w.post && this.rooms.venues.within(w.x, w.z) ? this.rooms.way(w, ...w.post.v.toWorld(w.post.v.door ?? 0.6, 6), 0) : null, away = out ? Math.atan2(out[0] - w.x, out[1] - w.z) : f?.active ? FACE(w, f.x, f.z) + Math.PI : w.yaw; const ox = w.x, oz = w.z, can = this.crowd.models[w.who].clips.run.speed, v = Math.max(3.1, can * 0.8); w.yaw += wrap(away + w.bend - w.yaw) * damp(7, dt); w.clip = 'run'; w.t += dt * (v / can - 1);
+      w.wait -= dt; const out = this.rooms && w.post?.v && this.rooms.venues.within(w.x, w.z) ? this.rooms.way(w, ...w.post.v.toWorld(w.post.v.door ?? 0.6, 6), 0) : null, away = out ? Math.atan2(out[0] - w.x, out[1] - w.z) : f?.active ? FACE(w, f.x, f.z) + Math.PI : w.yaw; const ox = w.x, oz = w.z, can = this.crowd.models[w.who].clips.run.speed, v = Math.max(3.1, can * 0.8); w.yaw += wrap(away + w.bend - w.yaw) * damp(7, dt); w.clip = 'run'; w.t += dt * (v / can - 1);
       w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; this.#solid(w); if (Math.hypot(w.x - ox, w.z - oz) < v * dt * 0.4) w.bend = w.bend ? -w.bend * 1.25 : (R() < 0.5 ? 1.1 : -1.1); else w.bend *= 1 - damp(0.25, dt);
       if (w.wait < 0) { if (w.victim) { w.victim = false; w.mode = 'call'; w.wait = 4; w.caller = true; } else this.#home(w); } return true;
     }
@@ -185,10 +192,10 @@ export class Walkers {
   #brawl(w, dt, f) {
     w.temper -= dt; const d = f ? GONE(w, f.x, f.z) : 99; if (!f?.active || d > 20 || w.temper < 0) { w.act = null; w.guard = 0; this.#home(w); return true; }
     if (!w.tough && w.hp < 26 && !w.act) { w.mode = 'yield'; w.wait = 2.6; w.guard = 0; return true; }
-    this.square(w, dt, f, 9); return true;
+    this.square(w, dt, f, w.power ?? 9); return true;
   }
   square(w, dt, f, power) {
-    const d = GONE(w, f.x, f.z), clips = this.crowd.models[w.who].clips, skill = w.cop ? 0.75 : w.tough ? 0.6 : 0.35; w.yaw += wrap(FACE(w, f.x, f.z) - w.yaw) * damp(w.act ? 5 : 9, dt); w.cool -= dt; w.guard = Math.max(0, (w.guard || 0) - dt);
+    const d = GONE(w, f.x, f.z), clips = this.crowd.models[w.who].clips, skill = w.skill ?? (w.cop ? 0.75 : w.tough ? 0.6 : 0.35); w.yaw += wrap(FACE(w, f.x, f.z) - w.yaw) * damp(w.act ? 5 : 9, dt); w.cool -= dt; w.guard = Math.max(0, (w.guard || 0) - dt);
     let vf = 0, vl = 0; w.clip = w.guard > 0 ? 'block' : 'guard';
     if (w.stun > 0) { w.stun -= dt; w.act = null; w.guard = 0; w.clip = 'dizzy'; vf = -0.35; vl = Math.sin(w.t * 5) * 0.4; }
     else if (w.act) {

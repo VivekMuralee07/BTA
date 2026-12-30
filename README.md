@@ -34,6 +34,9 @@ Units are metres: x points east, z points south, y up.
 | `src/places.js`, `world/venues.js` | Pub, mall, beach shack, tea stall: loading, guests, things to do, beach ball |
 | `src/world/interiors.js` | Rooms behind the doors of most buildings: loading, doors, stairs |
 | `src/heist.js` | Money, the bank, its vault and the getaway |
+| `src/story/missions.js` | The story as data: people, five chapters, 23 missions, eight side jobs |
+| `src/story/engine.js` | Runs a mission step by step: scenes, goals, checkpoints, difficulty, stars, saving |
+| `src/story/ui.js`, `marks.js` | Mission list, talk, results; the lit rings and arrows in the street |
 | `src/world/city.js` | Builds the streets from the map file |
 | `src/world/materials.js`, `models.js` | Surfaces; vehicles, poles |
 | `src/world/trees.js` | Trees and shrubs built from scans |
@@ -48,4 +51,4 @@ Units are metres: x points east, z points south, y up.
 | `tools/bake/` | Draws the sign and mural textures |
 
 Stages: 1 test block, 2 OpenStreetMap, 3 textures and models, 4 landmarks, 5 traffic, people, fights, police,
-map with pins and directions, open country and places to enter (current); a timed mission to follow, 6 optimisation.
+map with pins and directions, open country and places to enter, story and side jobs (current), 6 optimisation.
