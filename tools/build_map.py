@@ -307,7 +307,18 @@ for r in drive:
             l = LineString(run)
             if l.length > 1 and region.contains(l): edges.append((nodes.setdefault(key(run[0]), len(nodes)), nodes.setdefault(key(run[-1]), len(nodes)), {'primary': 3, 'secondary': 3, 'tertiary': 2}.get(r['cls'], 1), f, b, flat(l.coords)))
             run = [c]
-print('traffic pieces', len(edges), 'junction points', len(nodes))
+# Lanes too narrow for the traffic, which the way-finder may still use
+narrow, known = [], {(e[0], e[1]) for e in edges}
+for r in near:
+    if r['w'] < 2.8 or r['cls'] == 'service': continue
+    cs = list(r['g'].coords); run = [cs[0]]
+    for i, c in enumerate(cs[1:]):
+        run.append(c)
+        if use[key(c)] > 1 or i == len(cs) - 2 or any(key(c) in (key(o['g'].coords[0]), key(o['g'].coords[-1])) for o in near if o is not r):
+            l = LineString(run); e = (nodes.setdefault(key(run[0]), len(nodes)), nodes.setdefault(key(run[-1]), len(nodes)))
+            if l.length > 1 and region.contains(l) and e not in known: narrow.append((*e, 0 if not r['one'] else 1 if r['ban'] == 'backward' else -1, flat(l.coords)))
+            run = [c]
+print('traffic pieces', len(edges), 'junction points', len(nodes), 'narrow lanes', len(narrow))
 print('poles', sum(len(r) for r, _ in runs), 'parked', len(parked))
 
 # --- Name boards at main junctions, and barricades where roads leave the map ------
@@ -407,7 +418,7 @@ print('speed breakers', len(humps))
 
 s = route.interpolate(4); n = route.interpolate(8)
 yaw = math.atan2(n.x - s.x, n.y - s.y)
-data = dict(tileSize=TILE, bounds=flat(region.exterior.coords), tiles=list(tiles.values()), roads=edges, walks=[[n, *flat(w.coords)] for w, n in walks],
+data = dict(tileSize=TILE, bounds=flat(region.exterior.coords), tiles=list(tiles.values()), roads=edges, narrow=narrow, walks=[[n, *flat(w.coords)] for w, n in walks],
     poles=[[int(m), *[[R(x), R(z), Y(y)] for x, z, y in run]] for run, m in runs],
     mural=[flat(m.coords) for m in mural_parts], route=flat(route.simplify(.3).coords), spawn=[R(s.x + math.cos(yaw) * 1.6), R(s.y - math.sin(yaw) * 1.6), Y(yaw)])
 (ROOT / 'public/map').mkdir(parents=True, exist_ok=True)

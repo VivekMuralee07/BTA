@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEA, CELL, X0, Z0, NX, NZ, noise, shore } from './plan.js';
 import { patch, std } from './materials.js';
-import { rng, treeModel, bushModel } from './models.js';
+import { rng } from './models.js';
+import { scanTree, scanBush } from './trees.js';
 
 // Draws the country round the city from plan.js and answers questions about it:
 // how high the ground is, what it is made of, how deep the water.
@@ -73,7 +74,6 @@ function palmModel(seed) {
 }
 const picture = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 const frondPicture = () => picture(128, 512, (g) => { const r = rng(3); g.fillStyle = 'rgba(70,96,34,0)'; g.fillRect(0, 0, 128, 512); for (let i = 0; i < 74; i++) { const y = 506 - i * 6.7, L = 64 * (0.75 + r() * 0.25), v = 70 + r() * 46; g.strokeStyle = `rgb(${v * 0.78},${v * 1.12},${v * 0.36})`; g.lineWidth = 4.6; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(64, y); g.quadraticCurveTo(64 + s * L * 0.5, y - 14, 64 + s * L, y - 8 + r() * 16); g.stroke(); } } g.strokeStyle = '#a9a05a'; g.lineWidth = 6; g.beginPath(); g.moveTo(64, 512); g.lineTo(64, 4); g.stroke(); });
-const bladePicture = () => picture(256, 128, (g) => { const r = rng(9); for (let i = 0; i < 74; i++) { const x = 8 + r() * 240, h = 34 + r() * 86, v = 0.6 + r() * 0.6, dry = r() < 0.3; g.fillStyle = dry ? `rgb(${170 * v},${150 * v},${84 * v})` : `rgb(${92 * v},${118 * v},${44 * v})`; const l = (r() - 0.5) * 44; g.beginPath(); g.moveTo(x - 1.3, 128); g.quadraticCurveTo(x + l * 0.3, 128 - h * 0.6, x + l, 128 - h); g.quadraticCurveTo(x + l * 0.3 + 3, 128 - h * 0.55, x + 1.3, 128); g.fill(); } });
 
 class Mesher { // positions with ground-plane texture coordinates
   constructor() { this.p = []; this.n = []; this.u = []; this.i = []; }
@@ -135,7 +135,7 @@ export function buildLand(world, plan, data, mats, tex) {
   for (const p of pads) { const t = new Mesher(), b = new Mesher(), y = p.y + 0.004, k = [[p.x0, y, p.z1], [p.x1, y, p.z1], [p.x1, y, p.z0], [p.x0, y, p.z0]]; t.quad(...k, uvs(...k)); k.forEach((a, i) => { const c = k[(i + 1) % 4]; b.quad([a[0], y - 1.6, a[2]], [c[0], y - 1.6, c[2]], c, a, uvs(a, c, c, a)); }); pad.add(t.mesh(PAVE[p.kind]), b.mesh(mats.plot)); }
 
   // --- What grows and lies about ---------------------------------------------------
-  const trees = [treeModel(3), treeModel(11, 1.12), treeModel(29, 0.92)], bush = bushModel(5), palms = [palmModel(2), palmModel(8)], palmLeaf = mats.foliage(frondPicture()), palmBark = std({ vertexColors: true, roughness: 1 }), stones = [stone(3), stone(8)], stoneMat = rockMaterial(tex);
+  const trees = [scanTree('jac', 3), scanTree('isl', 11), scanTree('jac', 29, true)], bush = scanBush(5), palms = [palmModel(2), palmModel(8)], palmLeaf = mats.foliage(frondPicture()), palmBark = std({ vertexColors: true, roughness: 1 }), stones = [stone(3), stone(8)], stoneMat = rockMaterial(tex);
   const tiles = new Map(), put = (x, z, kind, s, turn) => { const k = Math.floor(x / TILE) * 1000 + Math.floor(z / TILE); if (!tiles.has(k)) tiles.set(k, { i: Math.floor(x / TILE), j: Math.floor(z / TILE), list: [], group: null }); tiles.get(k).list.push([kind, x, z, s, turn]); }, r = rng(77);
   const free = (x, z, m) => { if (plan.town(x, z) < 48) return false; const s = plan.strip(x, z); if (s && s.e < m) return false; return !pads.some((p) => x > p.x0 - m - 1 && x < p.x1 + m + 1 && z > p.z0 - m - 1 && z < p.z1 + m + 1); };
   for (let z = Z0 + 60; z < 1420; z += TILE) for (let x = X0 + 60; x < 1840; x += TILE) for (let k = 0; k < 26; k++) {
@@ -146,15 +146,15 @@ export function buildLand(world, plan, data, mats, tex) {
   for (const l of lines) if (l.half > 4) l.line.forEach((p, i) => { if (i % 5 !== 2 || !l.r.length) return; const n = sides(l)[i], e = i % 10 < 5 ? 1 : -1, o = l.half + 4.5 + r() * 2, x = p[0] + n[0] * o * e, z = p[1] + n[1] * o * e; if (z - shore(x) > -112 || !free(x, z, 1.6)) return; const v = 0.85 + r() * 0.4; put(x, z, i % 3, v, r() * 6.28); C.addCircle(x, z, 0.24 * v); }); // avenue trees
   const O = new THREE.Object3D(), T = new THREE.Color();
   const grow = (t) => {
-    const g = t.group = new THREE.Group(), many = (geo, m, list, tint, sink = 0) => { if (!list.length) return; const q = new THREE.InstancedMesh(geo, m, list.length); list.forEach(([, x, z, s, a], i) => { O.position.set(x, plan.ground(x, z) - sink * s, z); O.rotation.set(0, a, 0); O.scale.setScalar(s); O.updateMatrix(); q.setMatrixAt(i, O.matrix); if (tint) q.setColorAt(i, tint(x, z)); }); q.castShadow = q.receiveShadow = true; q.computeBoundingSphere(); g.add(q); }, of = (k) => t.list.filter((q) => q[0] === k);
-    const leafy = (x, z) => { const v = 0.5 + (Math.abs(x + z * 3) % 40) / 130; return T.setRGB(v * (0.95 + (Math.abs(x) % 30) / 90), v * 0.95, v * 0.7); };
-    for (const k of [0, 1, 2]) { many(trees[k].crown, mats.leaves, of(k), leafy, 0.1); many(trees[k].trunk, mats.bark, of(k), null, 0.1); } many(bush, mats.leaves, of(3), leafy, 0.05); for (const k of [0, 1]) { many(palms[k].crown, palmLeaf, of(4 + k)); many(palms[k].trunk, palmBark, of(4 + k)); } for (const k of [0, 1]) many(stones[k], stoneMat, of(6).filter((q) => (Math.abs(q[1]) & 1) === k), null, 0.25);
+    const g = t.group = new THREE.Group(), many = (geo, m, list, tint, sink = 0, into = g) => { if (!list.length) return; const q = new THREE.InstancedMesh(geo, m, list.length); list.forEach(([, x, z, s, a], i) => { O.position.set(x, plan.ground(x, z) - sink * s, z); O.rotation.set(0, a, 0); O.scale.setScalar(s); O.updateMatrix(); q.setMatrixAt(i, O.matrix); if (tint) q.setColorAt(i, tint(x, z)); }); q.castShadow = q.receiveShadow = true; q.computeBoundingSphere(); into.add(q); }, of = (k) => t.list.filter((q) => q[0] === k);
+    const leafy = (x, z) => { const v = 0.85 + (Math.abs(x + z * 3) % 40) / 110; return T.setRGB(v * (0.95 + (Math.abs(x) % 30) / 90), v, v * 0.94); }; const full = t.full = new THREE.Group(), side = t.side = new THREE.Group();
+    for (const k of [0, 1, 2]) { many(trees[k].crown, mats.leaves, of(k), leafy, 0.1, full); many(trees[k].trunk, mats.bark, of(k), null, 0.1, full); many(trees[k].side, mats.leaves_far, of(k), leafy, 0.1, side); } side.children.forEach((q) => { q.castShadow = false; }); g.add(full, side); many(bush, mats.leaves, of(3), leafy, 0.05); for (const k of [0, 1]) { many(palms[k].crown, palmLeaf, of(4 + k)); many(palms[k].trunk, palmBark, of(4 + k)); } for (const k of [0, 1]) many(stones[k], stoneMat, of(6).filter((q) => (Math.abs(q[1]) & 1) === k), null, 0.25);
     group.add(g);
   };
-  const shed = (t) => { group.remove(t.group); for (const m of t.group.children) m.dispose(); t.group = null; };
+  const shed = (t) => { group.remove(t.group); t.group.traverse((m) => m.dispose?.()); t.group = null; };
 
   // Grass blades round the player's feet
-  const blades = new THREE.InstancedMesh((() => { const g = new Mesher(); for (let k = 0; k < 3; k++) { const a = k * 1.047, c = Math.cos(a) * 0.55, s = Math.sin(a) * 0.55; g.quad([-c, 0, -s], [c, 0, s], [c, 0.42, s], [-c, 0.42, -s], [0, 0, 1, 0, 1, 1, 0, 1]); } const m = g.mesh(null).geometry; m.setAttribute('color', new THREE.Float32BufferAttribute(new Array(12 * 3).fill(1), 3)); const n = m.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); return m; })(), mats.foliage(bladePicture()), 2600); blades.frustumCulled = false; blades.receiveShadow = true; blades.count = 0; group.add(blades); let bx = 1e9, bz = 1e9;
+  const blades = new THREE.InstancedMesh((() => { const g = new Mesher(); for (let k = 0; k < 3; k++) { const a = k * 1.047, c = Math.cos(a) * 0.55, s = Math.sin(a) * 0.55; g.quad([-c, 0, -s], [c, 0, s], [c, 0.42, s], [-c, 0.42, -s], [0, 0, 1, 0, 1, 1, 0, 1]); } const m = g.mesh(null).geometry; m.setAttribute('color', new THREE.Float32BufferAttribute(new Array(12 * 3).fill(1), 3)); const n = m.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); return m; })(), mats.blades, 2600); blades.frustumCulled = false; blades.receiveShadow = true; blades.count = 0; group.add(blades); let bx = 1e9, bz = 1e9;
   const mow = (x, z) => { if (Math.hypot(x - bx, z - bz) < 5) return; bx = x; bz = z; let n = 0; const G = 1.15, R = 27; for (let i = Math.floor((x - R) / G); i < (x + R) / G; i++) for (let j = Math.floor((z - R) / G); j < (z + R) / G; j++) { const a = noise(i * 1.37 + 0.5, j * 1.91 + 0.5), b = noise(i * 2.71 + 9.5, j * 0.77 + 4.5), px = (i + a) * G, pz = (j + b) * G; if (n >= 2600 || Math.hypot(px - x, pz - z) > R || noise(px / 6, pz / 6) < 0.36 || !free(px, pz, 1.3) || pz - shore(px) > -116) continue; const s = 0.7 + a * 0.9; O.position.set(px, plan.ground(px, pz) - 0.03, pz); O.rotation.set(0, b * 6.28, 0); O.scale.set(s, s * (0.7 + b * 0.8), s); O.updateMatrix(); blades.setMatrixAt(n, O.matrix); blades.setColorAt(n++, T.setRGB(0.75 + a * 0.4, 0.8 + a * 0.3, 0.7)); } blades.count = n; blades.instanceMatrix.needsUpdate = true; if (blades.instanceColor) blades.instanceColor.needsUpdate = true; };
 
   // The city as seen from the hills: plain blocks, one for each building
@@ -181,7 +181,7 @@ export function buildLand(world, plan, data, mats, tex) {
     cull(x, z, far, near, y = 0) {
       cull.call(world, x, z, Math.min(far, 380), near); const o = this.open(x, z), wide = far * (1 + 0.5 * o); for (const p of parts) { const d = Math.hypot(p.x - x, p.z - z); p.near.visible = d < 520 && (o > 0 || p.hi > 16); p.far.visible = d >= 520 && (o > 0.02 || p.hi > 24); }
       for (const p of roads) p.g.visible = Math.hypot(p.x - x, p.z - z) < (p.city ? near + 110 : wide * 1.6 + 80); sea.visible = z > 400 || y > 25 || o > 0.5; skyline.visible = o > 0.02 || y > 12; mow(x, z); blades.visible = o > 0;
-      let one = false; for (const t of tiles.values()) { const d = Math.hypot(Math.max(t.i * TILE - x, 0, x - (t.i + 1) * TILE), Math.max(t.j * TILE - z, 0, z - (t.j + 1) * TILE)); if (d < wide && !t.group && !one) { grow(t); one = true; } else if (t.group) { if (d > wide + 160) shed(t); else t.group.visible = d < wide; } }
+      let one = false; for (const t of tiles.values()) { const d = Math.hypot(Math.max(t.i * TILE - x, 0, x - (t.i + 1) * TILE), Math.max(t.j * TILE - z, 0, z - (t.j + 1) * TILE)); if (d < wide && !t.group && !one) { grow(t); one = true; } else if (t.group) { if (d > wide + 160) shed(t); else { t.group.visible = d < wide; t.full.visible = d < (near < 100 ? 20 : 58); t.side.visible = !t.full.visible; } } }
     },
   });
 }

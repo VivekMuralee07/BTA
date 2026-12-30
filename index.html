@@ -16,7 +16,8 @@
   <div id="shade"></div>
 
   <div id="hud" hidden>
-    <canvas id="map" width="248" height="248"></canvas>
+    <button id="mapopen" type="button" aria-label="Open the map"><canvas id="map" width="290" height="290"></canvas><span>Map</span></button>
+    <div id="guide" hidden><svg id="garrow" viewBox="0 0 24 24"><path fill="#fff" fill-rule="evenodd" d=""/></svg><div><b id="gdist"></b><span id="gtext"></span></div><small id="gleft"></small></div>
     <div id="bars">
       <label>You<span><i id="me"></i></span></label>
       <label id="breath">Breath<span><i id="st"></i></span></label>
@@ -41,11 +42,19 @@
   <div id="panel" hidden>
     <h2>Paused</h2>
     <button id="resume" type="button">Resume</button>
+    <button id="chart" type="button">Map</button>
     <button id="quality" type="button">High</button>
     <button id="sound" type="button">Sound on</button>
     <button id="full" type="button">Full screen</button>
-    <div id="goto"><b>Go to</b></div>
     <button id="reset" type="button">Start again</button>
+  </div>
+  <div id="mapscreen" hidden>
+    <aside><h2>Map</h2><p>Tap anywhere on the map to drop a pin, or pick a place.</p><div id="areas"></div></aside>
+    <main><canvas id="bigmap"></canvas>
+      <div id="maptools"><button id="mapin" type="button" aria-label="Closer">+</button><button id="mapout" type="button" aria-label="Further">−</button><button id="mapme" type="button" aria-label="Where I am"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l8 19-8-4-8 4z"/></svg></button></div>
+      <button id="mapshut" type="button" aria-label="Close the map">✕</button>
+      <div id="mapcard" hidden><div><b id="mapname"></b><span id="mapway"></span></div><button id="mapdrop" type="button">Remove</button><button id="mapgo" type="button">Start</button></div>
+    </main>
   </div>
   <div id="fade"><p></p></div>
 

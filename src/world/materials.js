@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { contactMaterial } from '../contact.js';
+import { SIDE } from './trees.js';
 import { STYLES, bodySkin, bodyMaterial } from './bodywork.js';
 
-const FILES = ['asphalt', 'asphalt_n', 'pavers', 'pavers_n', 'dirt', 'dirt_n', 'grass', 'bark', 'plaster', 'facade', 'facade_n', 'facade_o', 'signs', 'leaves', 'blossom', 'litter', 'mural', 'sky', 'env', 'sand', 'hill', 'rock', 'rock_n', 'boards'];
+const FILES = ['asphalt', 'asphalt_n', 'pavers', 'pavers_n', 'dirt', 'dirt_n', 'grass', 'trunk', 'trunk_n', 'trees', 'trees_n', 'blades', 'plaster', 'facade', 'facade_n', 'facade_o', 'signs', 'litter', 'mural', 'sky', 'env', 'sand', 'hill', 'rock', 'rock_n', 'boards'];
 const DATA = /_[no]$/;
 
 export async function loadTextures(onProgress) {
@@ -54,7 +55,7 @@ export function makeMaterials(t) {
     fence: std({ map: fenceTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.4 }),
     signs: std({ map: t.signs, roughness: 0.45 }),
     mural: std({ map: t.mural, roughness: 0.8 }),
-    bark: std({ map: t.bark, roughness: 1, color: '#e6dccf' }),
+    bark: std({ map: t.trunk, normalMap: t.trunk_n, normalScale: nor(1.1), vertexColors: true, roughness: 1, color: '#fff3e4' }),
     litter: std({ map: t.litter, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     gate: std({ map: gateTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.5 }),
     wall_plain: std({ color: '#1b1c1e', roughness: 0.55 }),
@@ -83,13 +84,20 @@ export function makeMaterials(t) {
     #endif`]], []);
   m.time = { value: 0 }; m.contact = contactMaterial();
   // Leaves sway a little and let the sun shine through them
-  const foliage = (map) => patch(std({ map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.75 }), [['#include <common>', '#include <common>\nuniform float time;'], ['#include <begin_vertex>', `#include <begin_vertex>
+  // extra: more changes to the shader. normals: relief for the leaves
+  const foliage = (map, extra = [], normals = null, vertex = []) => patch(std({ map, normalMap: normals, normalScale: nor(0.75), alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true, roughness: 0.72 }), [['#include <common>', '#include <common>\nuniform float time;'], ...vertex, ...(vertex.length ? [] : [['#include <begin_vertex>', `#include <begin_vertex>
   #ifdef USE_INSTANCING
     float wp = time * 1.4 + instanceMatrix[3].x * .3 + position.x; transformed.xz += vec2(sin(wp), cos(wp * .83)) * .035 * min(2., position.y * .4);
-  #endif`]],
-    [['#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'], ['#include <emissivemap_fragment>', `#ifdef USE_FOG
-  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.15, 1.1, .6) * pow(max(dot(normalize(vFogDir), vec3(.556, .745, .368)), 0.), 2.) * .9;
+  #endif`]])],
+    [['#include <normal_fragment_begin>', `float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;
+  #ifdef USE_NORMALMAP_TANGENTSPACE
+    mat3 tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv);
+  #endif`], ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor *= .35; material.specularF90 = .12;'], ...extra, ['#include <emissivemap_fragment>', `#ifdef USE_FOG
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(.85, 1.1, .3) * pow(max(dot(normalize(vFogDir), vec3(.556, .745, .368)), 0.), 2.) * .8;
 #endif`]], { time: m.time });
+  // In flower: the green of the same leaves becomes petals, the wood stays wood
+  const petals = [['#include <map_fragment>', `#include <map_fragment>
+  { float g = dot(diffuseColor.rgb, vec3(.25, .65, .1)); float k = smoothstep(.0, .03, sampledDiffuseColor.g - sampledDiffuseColor.r); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .34, .62) * (.1 + g * 4.2), k); }`]], leafy = [['#include <map_fragment>', '#include <map_fragment>\n  { float k = smoothstep(.0, .03, sampledDiffuseColor.g - sampledDiffuseColor.r); diffuseColor.rgb *= mix(vec3(1.), vec3(.86, 1.3, .46), k); }']];
   // Bodies with drawn skins; the simpler vehicles use plain painted parts
   const skins = Object.fromEntries(Object.keys(STYLES).map((k) => [k, bodySkin(k)]));
   m.vehicle = { auto: m.painted, bike: m.painted, moto: m.painted, ...Object.fromEntries(Object.entries(skins).map(([k, s]) => [k, bodyMaterial(s, false)])) };
@@ -97,7 +105,7 @@ export function makeMaterials(t) {
   const mine = bodySkin('car', 'KA 03 NAMMA');
   m.drivable = (kind, own) => (skins[kind] ? bodyMaterial(own ? mine : skins[kind], true) : m.painted);
   m.scar = std({ map: scarTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 0.95 });
-  m.leaves = foliage(t.leaves); m.blossom = foliage(t.blossom); m.foliage = foliage;
+  m.leaves = foliage(t.trees, leafy, t.trees_n); m.blossom = foliage(t.trees, petals, t.trees_n); const lift = ['#include <alphatest_fragment>', 'diffuseColor.rgb *= 1.7;\n#include <alphatest_fragment>']; m.leaves_far = foliage(t.trees, [...leafy, lift], null, SIDE); m.blossom_far = foliage(t.trees, [...petals, lift], null, SIDE); m.foliage = foliage; m.blades = foliage(t.blades, [['#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= vec3(1.5, 1.45, .7) * mix(.35, 1.15, vMapUv.y);']]);
   return m;
 }
 

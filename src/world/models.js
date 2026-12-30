@@ -106,37 +106,6 @@ export const PROPS = {
 };
 export const propModel = (k) => { detail = 0; try { return paintParts(PROPS[k].make()); } finally { detail = 1; } };
 
-// Street trees after the rain trees of Indiranagar: a leaning trunk that forks
-// low, long bare limbs, and a wide flat crown that meets across the road.
-function cards(out, r, cx, cy, cz, s, q, centre) {
-  const e = new THREE.Euler(), p = new THREE.Vector3(), n = new THREE.Vector3(), b = out.pos.length / 3;
-  q.setFromEuler(e.set(-Math.PI / 2 + (r() - 0.5) * 1.9, (r() - 0.5) * 1.9, r() * 6.28));
-  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    p.set(x * s, y * s, 0).applyQuaternion(q).add(n.set(cx, cy, cz)); out.pos.push(p.x, p.y, p.z);
-    n.copy(p).sub(centre); n.y = Math.abs(n.y) * 1.2 + 1.2; n.normalize(); out.nor.push(n.x, n.y, n.z); out.uv.push((x + 1) / 2, (y + 1) / 2);
-    const shade = 0.4 + 0.6 * THREE.MathUtils.smoothstep(p.y, centre.y - 0.6, centre.y + 2.4); out.col.push(shade, shade, shade);
-  }
-  out.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-}
-const toCrown = (o) => { const g = new THREE.BufferGeometry(); g.setIndex(o.idx); for (const [k, v, s] of [['position', o.pos, 3], ['normal', o.nor, 3], ['uv', o.uv, 2], ['color', o.col, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)); return g; };
-export function treeModel(seed, spread = 1) {
-  const r = rng(seed), bits = [], limbTo = (a, b, r0, r1) => { const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r1, r0, d.length(), 7, 1, true); bits.push(g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)); };
-  const lean = V((r() - 0.5) * 0.7, 2.1, (r() - 0.5) * 0.7); limbTo(V(0, -0.1, 0), lean, 0.34, 0.25);
-  const out = { pos: [], nor: [], uv: [], col: [], idx: [] }, q = new THREE.Quaternion(), centre = V(0, 5.4, 0), n = 5;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * 6.28 + r() * 0.7, reach = (2.7 + r() * 1.1) * spread, mid = V(lean.x + Math.cos(a) * reach * 0.36, 3.7 + r() * 0.5, lean.z + Math.sin(a) * reach * 0.36), end = V(lean.x + Math.cos(a) * reach, 5.4 + r() * 1.1, lean.z + Math.sin(a) * reach);
-    limbTo(lean, mid, 0.17, 0.12); limbTo(mid, end, 0.12, 0.05); limbTo(mid, V(end.x * 0.6 + (r() - 0.5) * 2, 6.3, end.z * 0.6 + (r() - 0.5) * 2), 0.08, 0.03);
-    for (let k = 0; k < 11; k++) { const b = r() * 6.28, d = Math.sqrt(r()) * 1.9 * spread; cards(out, r, end.x + Math.cos(b) * d, end.y + (r() - 0.35) * 1.3, end.z + Math.sin(b) * d, 1.0 + r() * 0.55, q, centre); }
-  }
-  for (let k = 0; k < 16; k++) { const b = r() * 6.28, d = Math.sqrt(r()) * 2.6 * spread; cards(out, r, Math.cos(b) * d, 6.5 + r() * 0.9, Math.sin(b) * d, 1.15 + r() * 0.5, q, centre); }
-  return { trunk: mergeGeometries(bits), crown: toCrown(out) };
-}
-export function bushModel(seed) {
-  const r = rng(seed), out = { pos: [], nor: [], uv: [], col: [], idx: [] }, q = new THREE.Quaternion(), centre = V(0, 0.2, 0);
-  for (let k = 0; k < 12; k++) { const b = r() * 6.28, d = Math.sqrt(r()) * 0.55; cards(out, r, Math.cos(b) * d, 0.35 + r() * 0.5, Math.sin(b) * d, 0.42 + r() * 0.2, q, centre); }
-  return toCrown(out);
-}
-
 // Concrete electricity pole with cross-arms and a street light over the road (+z).
 export function poleModel() {
   const C = '#a5a198', S = '#6d7274';

@@ -6,7 +6,10 @@ import { Car } from './vehicle.js';
 import { SPEC } from './world/models.js';
 import { Police } from './police.js';
 import { Sound } from './audio.js';
-import { Minimap } from './minimap.js';
+import { Atlas, ICON, Minimap } from './minimap.js';
+import { MapScreen, far } from './mapscreen.js';
+import { Nav } from './nav.js';
+import { AREAS } from './areas.js';
 import { Contacts } from './contact.js';
 import { Traffic } from './traffic.js';
 import { Particles } from './damage.js';
@@ -20,6 +23,7 @@ import { planLand } from './world/plan.js';
 import { buildLand } from './world/land.js';
 import { clearSite } from './world/venues.js';
 import { Places } from './places.js';
+import { loadTrees } from './world/trees.js';
 import { loadTextures, makeMaterials } from './world/materials.js';
 
 const $ = (id) => document.getElementById(id);
@@ -48,7 +52,7 @@ boot().catch((err) => {
 async function boot() {
   const progress = (p) => { $('play').textContent = `Loading ${Math.round(p * 100)}%`; };
   progress(0);
-  const [textures, people, map] = await Promise.all([loadTextures((p) => progress(p * 0.5)), loadPeople(() => {}), fetch('map/indiranagar.json').then((r) => { if (!r.ok) throw new Error('the map did not load'); return r.json(); })]);
+  const [, textures, people, info, map] = await Promise.all([loadTrees(), loadTextures((p) => progress(p * 0.5)), loadPeople(() => {}), fetch('map/names.json').then((r) => r.json()), fetch('map/indiranagar.json').then((r) => { if (!r.ok) throw new Error('the map did not load'); return r.json(); })]);
   const gfx = new Graphics($('view'), textures);
   const mats = makeMaterials(textures);
   const plan = planLand(map); prune(map, plan.clear); clearSite(map); await new Promise((r) => setTimeout(r));
@@ -56,9 +60,11 @@ async function boot() {
   const input = new Input(), car = new Car(world, mats), follow = new FollowCamera(world), sound = new Sound();
   gfx.scene.add(world.group, car.mesh.root); car.scene = gfx.scene; car.player = true;
   const fx = new Particles(gfx.scene), traffic = new Traffic(world, mats, gfx.scene, fx), crowd = new Crowd(gfx.scene, people), walkers = new Walkers(world, crowd, traffic.signals), foot = new OnFoot(world, crowd);
-  const police = new Police(traffic, walkers, world, car, foot), map2 = new Minimap($('map'), world), contacts = new Contacts(gfx.scene, mats.contact); walkers.foot = foot;
+  const police = new Police(traffic, walkers, world, car, foot), contacts = new Contacts(gfx.scene, mats.contact); walkers.foot = foot;
   const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch { /* not allowed */ } };
   const say = (text, hot = false) => { const el = $('say'); el.textContent = text; el.classList.add('on'); el.classList.toggle('hot', hot); clearTimeout(say.t); say.t = setTimeout(() => el.classList.remove('on'), hot ? 3800 : 2600); };
+
+  const atlas = new Atlas(map, plan, world, info, AREAS), map2 = new Minimap($('map'), atlas), nav = new Nav(world, traffic, gfx.scene, atlas.names, map.narrow); for (const p of AREAS) p.go ??= nav.nearest(p.x, p.z);
 
   const places = new Places(world, gfx.scene, foot, walkers, sound, say); police.rooms = places.venues; crowd.room = (x, z) => places.venues.room(x, z);
 
@@ -141,12 +147,14 @@ async function boot() {
   $('menu').onclick = () => pause(true); $('resume').onclick = () => pause(false);
   $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : fullscreen());
   $('quality').onclick = () => setQuality(gfx.quality === 'high' ? 'low' : 'high');
-  // Straight to a place, for anyone who would rather not drive there
-  for (const p of places.list) { const b = document.createElement('button'); b.type = 'button'; b.textContent = p.kind; b.style.borderLeft = `6px solid ${p.colour}`; b.onclick = () => { travel(p); pause(false); }; $('goto').append(b); }
+  // The map: tap the small one to open it. Nothing moves while it is open
+  const here = () => (foot.active ? { x: foot.x, z: foot.z, yaw: foot.yaw, v: foot.v, foot: true } : { x: car.x, z: car.z, yaw: car.yaw, v: car.speed, foot: false });
+  const big = new MapScreen(atlas, nav, here, { deep: (x, z) => world.waterAt(x, z) > 0.6, marks: () => (foot.active ? [[car.x, car.z, '#22a35a']] : []), open: (on) => { if (on) { $('panel').hidden = true; playing = false; input.release(); sound.pause(true); } else pause(false); }, start: () => buzz(15), change: () => {} });
+  $('mapopen').onclick = $('chart').onclick = () => { if (!over) big.show(true); }; addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && $('start').hidden) big.show(!big.open); }); nav.onArrive = (p) => { say(`You have arrived: ${p.title}`); sound.bell(); buzz(60); };
   const travel = (p) => { restart(); foot.start(...p.go, Math.atan2(p.at[0] - p.go[0], p.at[1] - p.go[1])); follow.snap = true; mode(); say(p.title); };
   $('sound').onclick = () => { $('sound').textContent = sound.toggle() ? 'Sound on' : 'Sound off'; };
   $('reset').onclick = () => { restart(); pause(false); };
-  addEventListener('resize', () => gfx.resize(follow.cam));
+  addEventListener('resize', () => { gfx.resize(follow.cam); if (big.open) { big.resize(); big.draw(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) input.release(); if (playing) sound.pause(document.hidden); });
   $('view').addEventListener('webglcontextlost', () => location.reload());
 
@@ -162,12 +170,12 @@ async function boot() {
       car.step(foot.active ? IDLE : leaving || over ? STOP : input, STEP); traffic.foot = foot.active ? foot : null; traffic.walkers = walkers.onRoad; traffic.step(car, STEP, foot.active ? foot : car);
       places.step(STEP, bodies); if (foot.active) foot.step(over ? 0 : input.moveX, over ? 0 : input.moveY, input.run, follow.yaw, solids(), STEP, people);
     }
-    const p = foot.active ? foot : car, view = foot.active ? follow.yaw : car.yaw; walkers.step(dt, { x: p.x, z: p.z, yaw: view }, [car, ...traffic.moving]); if (!over) police.step(dt, view);
+    const p = foot.active ? foot : car, view = foot.active ? follow.yaw : car.yaw; walkers.step(dt, { x: p.x, z: p.z, yaw: view }, [car, ...traffic.moving]); if (!over) police.step(dt, view); if (!over) nav.update(dt, here(), foot.active);
     if (foot.active && foot.hp <= 0 && !over && (slow += dt) > 1.6) { slow = 0; end('You were knocked out and taken to hospital.'); }
   };
 
   const frame = (now) => {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now; if (playing && innerWidth > innerHeight) simulate(dt);
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; if (big.open) { big.step(dt); return; } if (playing && innerWidth > innerHeight) simulate(dt);
     const a = acc / STEP; car.render(a); focus.copy(car.mesh.root.position); const smoke = [focus.x + Math.sin(car.yaw) * 1.4, focus.z + Math.cos(car.yaw) * 1.4];
     crowd.begin(dt);
     if (foot.active) { foot.render(a, dt); focus.set(foot.rx, foot.y, foot.rz); eye.set(foot.rx, foot.y, foot.rz); const foe = foot.rag ? null : walkers.list.reduce((p, w) => { const d = Math.hypot(w.x - foot.x, w.z - foot.z); return !w.rag && (w.mode === 'fight' || w.angry > 0) && d < (p?.d ?? 4) ? { d, x: w.x, z: w.z } : p; }, null); follow.walk(eye, foot.yaw, foot.v, input.lookX, dt, foot.act || foot.rag || foot.clip === 'guard', foe); }
@@ -186,11 +194,12 @@ async function boot() {
       hud = 0.066; text(speedEl, `${Math.round(Math.abs(car.speed) * 3.6)}`); text(gearEl, car.speed < -0.3 ? 'R' : car.speed > 0.3 ? 'D' : 'N'); bar($('hp'), car.health); bar($('me'), foot.hp); bar($('st'), foot.st); $('wreck').hidden = car.health > 0 || foot.active;
       $('hud').classList.toggle('doing', !!foot.doing && foot.active); const o = option(), u = places.option(), U = u && (!o || foot.doing || u.d < o.d); $('door').classList.toggle('ready', foot.active ? !!o || U || !!foot.busy : leaving); text($('door'), !foot.active ? 'Get out' : foot.busy ? 'Breaking in' : U ? u.label : o && !o.own ? `Take ${NAME[o.b.kind]}` : 'Get in');
       const L = police.level; $('alert').hidden = !L; if (L) { $('alert').classList.toggle('hidden', !police.seen); [...$('pips').children].forEach((i, k) => i.classList.toggle('on', k < L)); text($('alerttext'), police.arrest > 0.05 ? 'You are being arrested!' : police.seen ? 'Police can see you' : 'Hidden. Stay out of sight'); $('hold').firstElementChild.style.width = `${police.arrest * 100}%`; }
-      const view = follow.yaw + (foot.active ? 0 : follow.orbit), marks = traffic.moving.filter((v) => v.kind === 'police').map((v) => [v.x, v.z, v.mode === 'hunt' ? (Math.floor(now / 250) % 2 ? '#ff3b2a' : '#3f7bff') : '#7fa8ff', v.mode === 'hunt' ? 8 : 6, v.mode === 'hunt']); for (const w of walkers.list) if (w.cop) marks.push([w.x, w.z, '#ff8a3c', 5, false]); else if (w.mode === 'fight') marks.push([w.x, w.z, '#ff5a45', 5, false]); for (const p of places.list) marks.push([p.at[0], p.at[1], p.colour, 8, true]); if (foot.active) marks.push([car.x, car.z, '#5fd08a', 7, true]);
-      map2.draw(focus.x, focus.z, view, foot.active ? foot.yaw : car.yaw, marks, foot.active ? 1.25 : 0.95);
+      const view = follow.yaw + (foot.active ? 0 : follow.orbit), marks = traffic.moving.filter((v) => v.kind === 'police').map((v) => [v.x, v.z, v.mode === 'hunt' ? (Math.floor(now / 250) % 2 ? '#ff3b2a' : '#3f7bff') : '#7fa8ff', v.mode === 'hunt' ? 8 : 6, v.mode === 'hunt']); for (const w of walkers.list) if (w.cop) marks.push([w.x, w.z, '#ff8a3c', 5, false]); else if (w.mode === 'fight') marks.push([w.x, w.z, '#ff5a45', 5, false]); if (foot.active) marks.push([car.x, car.z, '#22a35a', 7, true]);
+      map2.draw(focus.x, focus.z, view, foot.active ? foot.yaw : car.yaw, marks, foot.active ? 1.5 : Math.abs(car.speed) > 12 ? 0.85 : 1.15, nav.pin && nav.line ? { pts: nav.line.pts, k: nav.k, pin: nav.pin } : null);
+      const n = nav.next(); $('guide').hidden = !n; $('hud').classList.toggle('nav', !!n); if (n) { text($('gdist'), far(n.d)); text($('gtext'), n.text); text($('gleft'), n.t === null ? '' : `${far(nav.left)} to go`); $('garrow').style.transform = n.t === null ? 'none' : `rotate(${-n.t}rad)`; $('garrow').firstElementChild.setAttribute('d', n.t === null ? ICON.pin : Math.abs(n.t) > 2.4 ? 'M6 21V10a6 6 0 0 1 12 0v3h4l-6 7-6-7h4v-3a2 2 0 0 0-4 0v11z' : 'M12 2l8 9h-5v11H9V11H4z'); if (n.t !== null && Math.abs(n.t) > 2.4) $('garrow').style.transform = 'none'; }
     }
   };
   gfx.renderer.setAnimationLoop(() => frame(performance.now()));
 
-  window.__game = { car, gfx, follow, world, input, traffic, fx, spec: SPEC, walkers, foot, crowd, door, hit, police, sound, simulate, frame, option, restart, swap, mats, places, travel }; // used by automated checks
+  window.__game = { car, gfx, follow, world, input, traffic, fx, spec: SPEC, walkers, foot, crowd, door, hit, police, sound, simulate, frame, option, restart, swap, mats, places, travel, nav, big, atlas }; // used by automated checks
 }

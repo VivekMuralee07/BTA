@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Finish } from './post.js';
 
 const PRESETS = {
   low: { ratio: 1, shadows: false, far: 220, near: 70, traffic: 72, people: 26 },
@@ -42,12 +43,12 @@ export class Graphics {
       vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); }',
       fragmentShader: `uniform sampler2D sky; uniform vec3 haze; varying vec3 d;
         void main(){ vec3 n=normalize(d); vec2 uv=vec2(atan(n.z,n.x)/6.2831853+.5, asin(clamp(n.y,0.,1.))/1.5707963);
-          float g=pow(max(dot(n,${SUNLIT}),0.),5.); gl_FragColor=vec4(mix(mix(haze,vec3(1.,.86,.66),g*.6), texture2D(sky,uv).rgb*1.12+vec3(.3,.22,.1)*pow(g,3.), smoothstep(.015,.16,n.y)),1.);
+          float g=pow(max(dot(n,${SUNLIT}),0.),5.); gl_FragColor=vec4(mix(mix(haze,vec3(1.,.86,.66),g*.6), texture2D(sky,uv).rgb*1.12+vec3(.3,.22,.1)*pow(g,3.), smoothstep(.015,.16,n.y)),0.);
           #include <colorspace_fragment>
         }`,
     }));
     this.sky.renderOrder = -1; this.sky.frustumCulled = false;
-    this.scene.add(this.sky);
+    this.scene.add(this.sky); this.finish = new Finish(this.renderer);
   }
 
   setQuality(name, camera) {
@@ -56,7 +57,7 @@ export class Graphics {
     this.sun.castShadow = q.shadows; this.renderer.shadowMap.enabled = q.shadows;
     this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
     this.scene.fog.near = q.far * 0.3; this.scene.fog.far = q.far * 0.95;
-    camera.far = 4200; this.open = -1; this.ratio = q.ratio;
+    camera.far = 4200; this.open = -1; this.finish.on.value = 1; this.ratio = q.ratio;
     this.resize(camera);
   }
 
@@ -67,13 +68,13 @@ export class Graphics {
     const w = innerWidth, h = innerHeight;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.ratio));
     this.renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.updateProjectionMatrix();
+    camera.aspect = w / h; camera.updateProjectionMatrix(); if (this.quality === 'high') this.finish.resize();
   }
 
   // Called twice a second. If the phone cannot keep up, draw fewer pixels.
   adapt(fps, camera) {
     this.slow = fps < 54 ? (this.slow || 0) + 1 : 0;
-    if (this.slow >= 6 && this.ratio > 1) { this.ratio = Math.max(1, Math.min(this.ratio, devicePixelRatio) - 0.25); this.slow = 0; this.resize(camera); }
+    if (this.slow >= 6 && this.quality === 'high' && this.finish.on.value) { this.finish.on.value = 0; this.slow = 0; } else if (this.slow >= 6 && this.ratio > 1) { this.ratio = Math.max(1, Math.min(this.ratio, devicePixelRatio) - 0.25); this.slow = 0; this.resize(camera); }
   }
 
   render(camera, focus, indoors = false) {
@@ -88,6 +89,8 @@ export class Graphics {
       const fix = right.clone().multiplyScalar(-(focus.dot(right) % step)).addScaledVector(up, -(focus.dot(up) % step));
       s.position.add(fix); s.target.position.add(fix);
     }
-    this.renderer.render(this.scene, camera);
+    if (this.quality !== 'high' || this.plain) return this.renderer.render(this.scene, camera);
+    if (this.plain === undefined) { this.plain = !this.finish.works(this.scene, camera); if (this.plain) return this.render(camera, focus, indoors); }
+    this.finish.render(this.scene, camera);
   }
 }

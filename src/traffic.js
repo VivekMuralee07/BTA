@@ -38,7 +38,7 @@ export class Traffic {
     const len = (p) => { let s = 0; for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 100; return s; };
     for (const [a, b, , , , p] of roads) if (len(p) < 15) root[find(a)] = find(b); // nearby corners act as one junction
     const arms = new Map(), out = this.from = new Map(); this.lanes = [];
-    for (const [a, b, cls, f, r, p] of roads) {
+    for (const [road, [a, b, cls, f, r, p]] of roads.entries()) {
       const L = len(p), A = find(a), B = find(b), short = L < 15;
       if (!short) for (const n of [A, B]) arms.set(n, (arms.get(n) || 0) + 1);
       for (const [offs, back] of [[f, false], [r, true]]) for (const off of offs) {
@@ -46,7 +46,7 @@ export class Traffic {
         let line = pts.map((q, i) => { const u = pts[Math.max(0, i - 1)], v = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1; return [q[0] + (v[1] - u[1]) / l * off / 100, q[1] - (v[0] - u[0]) / l * off / 100]; });
         if (back) line.reverse();
         const [s, e, sj, ej] = back ? [b, a, B, A] : [a, b, A, B]; line = trim(line, Math.min(short ? 1 : 6, L * 0.35));
-        const lane = { line, cls, short, L, start: s, end: e, sj, ej, y0: yawOf(line[0], line[1]), y1: yawOf(line[line.length - 2], line[line.length - 1]) };
+        const lane = { road, back, line, cls, short, L, start: s, end: e, sj, ej, y0: yawOf(line[0], line[1]), y1: yawOf(line[line.length - 2], line[line.length - 1]) };
         this.lanes.push(lane); if (!out.has(s)) out.set(s, []); out.get(s).push(lane);
       }
     }

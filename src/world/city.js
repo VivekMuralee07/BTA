@@ -1,7 +1,8 @@
 import { contactGeometry } from '../contact.js';
 import * as THREE from 'three';
 import { CollisionWorld } from '../collision.js';
-import { rng, treeModel, bushModel, poleModel, barricade, VEHICLES, FAR, PAINTS, SPEC, PROPS, propModel } from './models.js';
+import { scanTree, scanBush } from './trees.js';
+import { rng, poleModel, barricade, VEHICLES, FAR, PAINTS, SPEC, PROPS, propModel } from './models.js';
 
 // Builds the streets from public/map/indiranagar.json, tile by tile, so that
 // whole tiles out of view cost nothing. See tools/build_map.py for the data.
@@ -60,7 +61,7 @@ export async function createCity(data, mats, onProgress) {
   const group = new THREE.Group(), collision = new CollisionWorld(), tiles = new Map(), T = data.tileSize;
   const palette = WALLS.map((c) => new THREE.Color(c)), fencePalette = FENCE_WALLS.map((c) => new THREE.Color(c));
   const grey = new THREE.Color('#b0aaa0'), dark = new THREE.Color('#1d1e20'), slab = new THREE.Color('#cfc8ba'), signBack = new THREE.Color('#3a3d40');
-  const trees = [treeModel(3), treeModel(11, 1.12), treeModel(29, 0.92)], bush = bushModel(5), parked = [], pole = poleModel(), fence = barricade();
+  const trees = [scanTree('jac', 3), scanTree('isl', 11), scanTree('jac', 29, true)], bushes = [scanBush(5), scanBush(8, 'jac')], parked = [], pole = poleModel(), fence = barricade();
   const vehicles = Object.fromEntries(Object.entries(VEHICLES).map(([k, make]) => [k, make()]));
   const patchOf = (side) => { const g = new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setX(i, (u.getX(i) + side) / 2); return g; }, litter = [patchOf(0), patchOf(1)];
   const props = Object.fromEntries(Object.keys(PROPS).map((k) => [k, propModel(k)])), scars = [0, 1, 2].map((k) => { const g = new THREE.PlaneGeometry(k === 2 ? 1 : 2.2, k === 2 ? 1 : 2.8).rotateX(-Math.PI / 2), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setX(i, (u.getX(i) + k) / 3); return g; });
@@ -180,11 +181,11 @@ export async function createCity(data, mats, onProgress) {
 
     const add = (m) => m && detail.add(m), at = (x, z, y = KERB) => o.position.set(x / 100, y, z / 100);
     for (const pink of [0, 1]) for (let k = 0; k < 3; k++) {
-      const list = t.tree.filter((q, i) => q[3] === pink && (pink ? k === 0 : i % 3 === k)), put = ([x, z, s]) => { at(x, z); o.scale.setScalar(s); o.rotation.y = (x * 7 + z) % 6.28; const g = 0.5 + (Math.abs(x + z * 3) % 40) / 130; return pink ? tint.setRGB(0.95, 0.9, 0.95) : tint.setRGB(g * (0.95 + (Math.abs(x) % 30) / 90), g * 0.95, g * 0.7); };
-      const crowns = instanced(trees[k].crown, pink ? mats.blossom : mats.leaves, list, put); if (crowns) cell.add(crowns); add(instanced(trees[k].trunk, mats.bark, list, (v) => { put(v); }));
+      const list = t.tree.filter((q, i) => q[3] === pink && (pink ? k === (i % 2) * 2 : i % 3 === k)), put = ([x, z, s]) => { at(x, z); o.scale.setScalar(s); o.rotation.y = (x * 7 + z) % 6.28; const g = 0.92 + (Math.abs(x + z * 3) % 40) / 110; return pink ? tint.setRGB(1, g * 0.95, 1) : tint.setRGB(g * (0.92 + (Math.abs(x) % 30) / 90), g, g * 0.94); };
+      const crowns = instanced(trees[k].crown, pink ? mats.blossom : mats.leaves, list, put); if (!crowns) continue; const full = new THREE.Group(); full.add(crowns, instanced(trees[k].trunk, mats.bark, list, (v) => { put(v); })); const side = instanced(trees[k].side, pink ? mats.blossom_far : mats.leaves_far, list, put, false); cell.add(full, side); swaps.push([full, side, 58]);
     }
     for (const pink of [0, 1]) for (const y of [0.022, KERB + 0.012]) add(instanced(litter[pink], mats.litter, t.tree.filter((q, i) => q[3] === pink && (pink || (i * 7) % 3 < 2) && (y < 0.1 || pink)), ([x, z, s]) => { at(x, z, y); o.rotation.y = x % 6; o.scale.setScalar(s * (pink ? 1.25 : 1)); }, false));
-    add(instanced(bush, mats.leaves, B.bushes, ([x, z, s, y]) => { at(x, z, y); o.scale.setScalar(s); o.rotation.y = x; return tint.setRGB(0.6, 0.62, 0.42); }));
+    for (const k of [0, 1, 2]) add(instanced(bushes[k % 2], k === 2 ? mats.blossom : mats.leaves, B.bushes.filter(([x, z]) => Math.abs(Math.round(x * 3 + z)) % 7 % 3 === k), ([x, z, s, y]) => { at(x, z, y); o.scale.setScalar(s); o.rotation.y = x; const g = 0.9 + (Math.abs(x) % 20) / 70; return tint.setRGB(g, g, g); }));
     for (const [x, z, s] of t.tree) collision.addCircle(x / 100, z / 100, 0.24 * s);
     for (const kind of Object.keys(vehicles)) {
       const list = t.park.filter((p) => p[3] === kind), cols = PAINTS[kind];
@@ -247,7 +248,7 @@ export async function createCity(data, mats, onProgress) {
     cull(x, z, far, near) {
       for (const { t, cell, detail, swaps } of layers) {
         const d = Math.hypot(Math.max(t.i * T - x, 0, x - (t.i + 1) * T), Math.max(t.j * T - z, 0, z - (t.j + 1) * T));
-        cell.visible = d < far; detail.visible = d < near; for (const [m, q] of swaps) { m.visible = d < 35; q.visible = !m.visible; }
+        cell.visible = d < far; detail.visible = d < near; for (const [m, q, r = 35] of swaps) { m.visible = d < (near < 100 ? r * 0.4 : r); q.visible = !m.visible; }
       }
     },
     sea: -99, flat: () => true, surfaceAt: () => 0, open: () => 0, town: () => -1, baseAt: () => 0, waterAt: () => 0, onRoad(x, z) { return this.heightAt(x, z) < 0.115 && this.footAt(x, z) < 0.115; },
