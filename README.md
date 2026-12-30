@@ -21,13 +21,15 @@ Units are metres: x points east, z points south, y up.
 | `src/minimap.js`, `mapscreen.js` | The map drawing and the round map; the large map with pins |
 | `src/areas.js` | Places listed beside the large map |
 | `src/nav.js` | Way to the pin: route, blue line on the road, turns in words |
-| `src/post.js` | Finish on High: soft shading in corners, sunbeams, glow |
+| `src/post.js` | Finish on High and Ultra: soft shading in corners, sunbeams, glow, reflections on wet roads |
+| `src/world/weather.js` | Hour of the day, rain, street lamps, wet ground, and the light every surface shares |
+| `tools/bake/light.py` | Bakes the town's light grid and the evening, night and rain skies |
 | `src/contact.js` | Soft shadows where things meet the ground |
 | `src/damage.js` | Dents, scraped paint, sparks and smoke |
 | `src/collision.js` | Walls and obstacles |
 | `src/camera.js` | Follow camera |
 | `src/input.js` | Two joysticks, with a keyboard fallback (WASD, Space, E, F) |
-| `src/graphics.js` | Renderer, sun, sky, Low/High settings |
+| `src/graphics.js` | Renderer, sun, sky, Low/High/Ultra settings |
 | `src/world/plan.js`, `land.js` | Lie of the land outside the city, country roads; hills, beach and sea |
 | `src/ground.js` | How a vehicle lies on a slope |
 | `src/onfoot.js`, `body.js` | The player on foot; live body movement in a fight |

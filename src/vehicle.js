@@ -97,7 +97,7 @@ export class Car {
     const f0 = f, abs = Math.abs(f);
 
     // What is under the wheels: tar, sand, grass or water
-    const W = this.world, l = this.#lie(), sf = this.ground = W.surfaceAt(this.x, this.z), wetSand = sf === 1 && this.y < W.sea + 0.75, mu = sf === 0 ? 1 : sf === 1 ? (wetSand ? 0.8 : 0.58) : 0.7, fly = this.air > 0.04, deep = this.depth = Math.max(0, W.waterAt(this.x, this.z)); this.wet = deep > 0.85 ? this.wet + dt : Math.max(0, this.wet - dt);
+    const W = this.world, l = this.#lie(), sf = this.ground = W.surfaceAt(this.x, this.z), wetSand = sf === 1 && this.y < W.sea + 0.75, mu = sf === 0 ? 1 - 0.16 * (W.slick || 0) : sf === 1 ? (wetSand ? 0.8 : 0.58) : 0.7, fly = this.air > 0.04, deep = this.depth = Math.max(0, W.waterAt(this.x, this.z)); this.wet = deep > 0.85 ? this.wet + dt : Math.max(0, this.wet - dt);
     // Steering: less lock at speed, and the wheels take time to turn.
     const { top, pull, grip: hold, base } = this.drive, lock = this.drive.lock / (1 + (abs / 11) ** 1.5) + 0.035;
     this.steer += (input.steer * lock - this.steer) * damp(9, dt);

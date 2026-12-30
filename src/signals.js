@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { share } from './world/weather.js';
 import { paintParts, box } from './world/models.js';
 
 // Traffic signals at the bigger junctions. As at most Bengaluru junctions, one
@@ -47,7 +48,7 @@ export class Signals {
     const A = many(geo, material, n), B = many(arm, material, n), C = many(over, material, n); this.lamps = many(new THREE.CircleGeometry(0.14, 14).rotateY(Math.PI), new THREE.MeshBasicMaterial({ toneMapped: false }), n * 6);
     // Seconds: a strip with the ten figures and a blank
     const c = document.createElement('canvas'); c.width = 704; c.height = 96; const g = c.getContext('2d'); g.fillStyle = '#050505'; g.fillRect(0, 0, 704, 96); g.fillStyle = '#fff'; g.font = '700 86px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (let i = 0; i < 10; i++) g.fillText(i, i * 64 + 32, 52);
-    const strip = new THREE.CanvasTexture(c), dm = new THREE.MeshBasicMaterial({ map: strip, toneMapped: false }); dm.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float figure;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x=(vMapUv.x+figure)/11.;'); };
+    const strip = new THREE.CanvasTexture(c), dm = new THREE.MeshBasicMaterial({ map: strip, toneMapped: false }); dm.onBeforeCompile = (s) => { share(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float figure;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x=(vMapUv.x+figure)/11.;'); };
     const dg = new THREE.PlaneGeometry(0.18, 0.3).rotateY(Math.PI); this.figure = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 1).setUsage(THREE.DynamicDrawUsage); dg.setAttribute('figure', this.figure); this.digits = many(dg, dm, n * 4);
     this.heads.forEach((h, i) => { // everything faces the drivers coming towards it
       const s = Math.sin(h.yaw), k = Math.cos(h.yaw), put = (m, idx, right, y, fwd, sx = 1) => { o.position.set(h.x - k * right + s * fwd, y, h.z + s * right + k * fwd); o.rotation.set(0, h.yaw, 0); o.scale.set(sx, 1, 1); o.updateMatrix(); m.setMatrixAt(idx, o.matrix); };
@@ -58,6 +59,8 @@ export class Signals {
     this.heads.forEach((h, i) => { const { arm: a } = h; o.position.set(a.mid[0] + Math.sin(a.yaw) * 0.5, 0.02, a.mid[1] + Math.cos(a.yaw) * 0.5); o.rotation.set(0, a.yaw, 0); o.scale.set(a.half * 2, 1, 1); o.updateMatrix(); stop.setMatrixAt(i, o.matrix); });
   }
 
+  // The lit lamp of each head, for the glow round it at night
+  *glow() { for (const h of this.heads) { const on = 'rag'.indexOf(this.state(h.site, h.arm)[0]), c = LIT[on], s = Math.sin(h.yaw), k = Math.cos(h.yaw); if (on < 0) continue; for (const [r, y] of [[0, 3.57], [h.reach, 5.32]]) yield [h.x - k * r - s * 0.3, y - on * 0.37, h.z + s * r - k * 0.3, c.r * 1.6, c.g * 1.6, c.b * 1.6, 0.75]; } }
   update(dt) {
     this.t += dt; if (!this.lamps || (this.next = (this.next || 0) - dt) > 0) return; this.next = 0.2;
     this.heads.forEach((h, i) => {

@@ -14,7 +14,7 @@ const PART = 32, TILE = 100;
 const FAR_FOG = `#ifdef USE_FOG
   float fogFactor = smoothstep(fogNear, fogFar, vFogDepth); fogFactor = max(fogFactor, .2 * (1. - exp(-vFogDepth * .007)));
   float fogUp = smoothstep(14., 120., vWp.y); fogFactor = min(fogFactor, mix(1., .5 + .38 * smoothstep(500., 3000., vFogDepth), fogUp));
-  float fogSun = pow(max(dot(normalize(vFogDir), vec3(.556, .745, .368)), 0.), 5.); gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, vec3(1., .86, .66), fogSun * .6), fogFactor);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeAt(), fogFactor);
 #endif`;
 const WORLD = [['#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn;'], ['#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = normal;']];
 

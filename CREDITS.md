@@ -23,6 +23,9 @@ made by `tools/build_map.py`, not map facts.
 | `blades` | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01), rendered by `tools/blender/clumps.py` |
 | `plaster` | [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall) |
 | `sky`, `env` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) |
+| `sky_evening`, `env_evening` | [Belfast Sunset (Pure Sky)](https://polyhaven.com/a/belfast_sunset_puresky) |
+| `sky_night`, `env_night` | [Qwantani Moonrise (Pure Sky)](https://polyhaven.com/a/qwantani_moonrise_puresky) |
+| `sky_rain`, `env_rain` | [Overcast Soil (Pure Sky)](https://polyhaven.com/a/overcast_soil_puresky) |
 
 | `sand`, `hill`, `rock`, `rock_n`, `boards` | see the scans below |
 

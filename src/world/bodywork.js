@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { share } from './weather.js';
 
 // Car and bus bodies. A body is a smooth skin stretched over cross-sections
 // from tail to nose, then "photographed" from the side, top, front and back:
@@ -63,6 +64,13 @@ export function bodyGeometry(kind, level = 1) {
   else {
     const paintUv = sheet([SIDE[0] + 512, SIDE[1] + SIDE[3] - 4 - (0.72 / s.H) * (SIDE[3] - 8)]), mz = s.glass.front[1] - 0.22, my = lerp(s.belt[0], s.belt[1], 0.75) + 0.1;
     for (const x of [-1, 1]) { extra(new THREE.SphereGeometry(0.1, fine ? 12 : low ? 4 : 7, fine ? 8 : low ? 3 : 5).scale(1, 0.72, 0.62).translate(x * (W + 0.06), my, mz), () => paintUv); extra(new THREE.BoxGeometry(0.13, 0.03, 0.05).translate(x * (W - 0.03), my - 0.04, mz)); }
+    if (!low) { // what a real car carries: handles, wipers, aerial, exhaust, mud flaps
+      const by = lerp(s.belt[0], s.belt[1], 0.5), glassUv = sheet([TOP[0] + 4 + ((lerp(...s.glass.front, 0.5) + hl) / (2 * hl)) * (TOP[2] - 8), TOP[1] + TOP[3] / 2]), chrome = sheet([BACK[0] + BACK[2] / 2, BACK[1] + BACK[3] - 4 - (0.732 / s.H) * (BACK[3] - 8)]);
+      for (const x of [-1, 1]) { extra(new THREE.SphereGeometry(0.086, fine ? 12 : 6, fine ? 8 : 4).scale(1, 0.72, 0.12).translate(x * (W + 0.06), my, mz - 0.058), () => glassUv); extra(new THREE.BoxGeometry(0.2, 0.17, 0.02).translate(x * (W - 0.12), 0.2, s.axle[1] - s.r - 0.08));
+        for (const z of [s.glass.pillars[0] + 0.2, s.axle[1] + 0.35]) extra(new THREE.BoxGeometry(0.035, 0.026, 0.17).translate(x * (W * 0.992 + 0.008), by - 0.122, z), () => (s.clad ? chrome : paintUv)); }
+      extra(new THREE.CylinderGeometry(0.028, 0.028, 0.16, fine ? 12 : 6).rotateX(Math.PI / 2).translate(-0.45, 0.24, -hl + 0.02), () => chrome); extra(new THREE.CylinderGeometry(0.004, 0.007, 0.34, 4).rotateX(-0.75).translate(0, top(-1.1) + 0.1, -1.2));
+      const [z0, z1] = s.glass.front, y1 = top(z1) + 0.012, y0 = top(z0), tilt = Math.atan2(y0 - y1, z0 - z1); for (const x of [-0.1, 0.42]) extra(new THREE.BoxGeometry(0.5, 0.012, 0.016).rotateZ(-0.09).rotateX(-(Math.PI - Math.abs(tilt))).translate(x, y1 + 0.02, z1 - 0.05));
+    }
     if (s.police) extra(new THREE.BoxGeometry(1.25, 0.07, 0.3).translate(0, 1.73, 0.0));
     else if (s.clad) for (const x of [-1, 1]) extra(new THREE.BoxGeometry(0.035, 0.035, 1.7).translate(x * 0.6, 1.69, -0.6));
   }
@@ -81,8 +89,8 @@ export function wheelGeometry(kind) { // one loose wheel for the player's car
 // --- Drawing the four pictures ---------------------------------------------------
 // Two sheets: the colours, and a guide where red = takes the paint colour,
 // green = shiny like glass, blue = lamp (half: head lamp, full: brake lamp).
-export function bodySkin(kind, plate = 'KA 03 MN 4127') {
-  const s = STYLES[kind], { hl, W } = s, H = s.bus ? 3.2 : 1.76, mk = () => { const c = document.createElement('canvas'); c.width = c.height = SHEET; const g = c.getContext('2d'); g.lineJoin = g.lineCap = 'round'; return [c, g]; }, [cc, C] = mk(), [cm, K] = mk();
+export function bodySkin(kind, plate = 'KA 03 MN 4127', sharp = 1.5) {
+  const s = STYLES[kind], { hl, W } = s, H = s.bus ? 3.2 : 1.76, mk = (z) => { const c = document.createElement('canvas'); c.width = c.height = SHEET * z; const g = c.getContext('2d'); g.scale(z, z); g.lineJoin = g.lineCap = 'round'; return [c, g]; }, [cc, C] = mk(sharp), [cm, K] = mk(1);
   C.fillStyle = '#fff'; C.fillRect(0, 0, SHEET, SHEET); K.fillStyle = '#f00'; K.fillRect(0, 0, SHEET, SHEET);
   const view = (R, fx, fy, kx) => {
     const X = fx, Y = fy, path = (pts) => { const p = new Path2D(); pts.forEach(([a, b], i) => (i ? p.lineTo(X(a), Y(b)) : p.moveTo(X(a), Y(b)))); p.closePath(); return p; };
@@ -131,6 +139,7 @@ export function bodySkin(kind, plate = 'KA 03 MN 4127') {
       for (const z of [zB + 0.14, zC + 0.16]) { S.fill(S.soft(S.rect(z - 0.02, by - 0.16, z + 0.15, by - 0.105), 0.02), 'rgba(20,22,24,.55)'); S.fill(S.soft(S.rect(z - 0.02, by - 0.142, z + 0.15, by - 0.112), 0.014), '#e9e9e9'); }
       S.seam([[-hl + 0.2, 0.7], [0, 0.735], [hl - 0.4, 0.71]], 0.012, 'rgba(0,0,0,.16)'); S.seam([[-hl + 0.2, 0.715], [0, 0.75], [hl - 0.4, 0.725]], 0.01, 'rgba(255,255,255,.7)');
       S.seam([[hl - 0.42, 0.68], [hl - 0.38, 0.45], [hl - 0.36, 0.3]]); S.seam([[-hl + 0.36, 0.72], [-hl + 0.34, 0.3]]); S.fill(S.soft(S.rect(-hl + 0.44, 0.74, -hl + 0.6, 0.88), 0.03), 'rgba(0,0,0,.08)');
+      S.seam([[zC, belt(zC) + 0.028], [zA + 0.05, belt(zA) + 0.028]], 0.016, '#c9cdd0'); S.seam([[-hl + 0.5, 0.3], [hl - 0.5, 0.3]], 0.03, 'rgba(0,0,0,.35)'); S.seam([[zC + 0.3, 0.44], [zA - 0.05, 0.44]], 0.022, 'rgba(0,0,0,.28)'); S.seam([[zC + 0.3, 0.462], [zA - 0.05, 0.462]], 0.01, 'rgba(255,255,255,.6)');
       if (s.clad) { S.fill(S.path(S.rect(-hl, 0, hl, 0.4)), '#1d1f21', MATTE); S.fill(S.path(S.rect(-0.75, 0.33, 0.75, 0.355)), '#8b8f92', CHROME); }
       if (s.police) { // patrol colours: blue band, thin red line, plain lettering
         S.fill(S.path(S.rect(-hl, 0.62, hl, 0.86)), '#17479e', MATTE); S.fill(S.path(S.rect(-hl, 0.58, hl, 0.61)), '#c8201c', MATTE);
@@ -200,17 +209,17 @@ export function bodySkin(kind, plate = 'KA 03 MN 4127') {
 // `live` holds, for each copy, how far the wheels have turned and whether it brakes
 export function bodyMaterial(skin, rich) {
   const m = rich ? new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.05 }) : new THREE.MeshStandardMaterial(); Object.assign(m, { map: skin.map, vertexColors: true, roughness: 1, metalness: 1 });
-  const u = m.userData.lamps = { lampHead: { value: 0.35 }, lampBrake: { value: 0 } };
+  m.defines.BODY = ''; const u = m.userData.lamps = { lampHead: { value: 0.35 }, lampBrake: { value: 0 } };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u, { guide: { value: skin.guide } });
+    share(s); Object.assign(s.uniforms, u, { guide: { value: skin.guide } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 hub; attribute vec2 live; varying float vBrake;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nfloat ws=sin(live.x),wc=cos(live.x); vBrake=live.y;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nif(hub.z>.5){ vec2 w=transformed.yz-hub.xy; transformed.yz=hub.xy+vec2(w.x*wc-w.y*ws,w.x*ws+w.y*wc); }');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D guide; uniform float lampHead,lampBrake; varying float vBrake; vec3 gd;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n#define tail (night*.9)\nuniform sampler2D guide; uniform float lampHead,lampBrake; varying float vBrake; vec3 gd;')
       .replace('#include <color_fragment>', 'gd=texture2D(guide,vMapUv).rgb; diffuseColor.rgb*=mix(vec3(1.),vColor.rgb,gd.r);')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.78,.3,gd.r),.06,gd.g*(1.-gd.r));')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(.08*gd.r,.35,gd.g*(1.-gd.r));')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*(gd.b>.75?max(vBrake,lampBrake)*3.2:gd.b>.25?lampHead:0.);');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.78,.36,gd.r),.05,gd.g*(1.-gd.r));')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(.22*gd.r,.35,gd.g*(1.-gd.r));')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*(gd.b>.8?max(vBrake,lampBrake)*3.2+tail:gd.b>.3&&gd.b<.7&&fwidth(gd.b)<.08?lampHead:0.);');
   };
   m.customProgramCacheKey = () => `body${rich}`; return m;
 }

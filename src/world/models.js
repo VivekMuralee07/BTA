@@ -107,6 +107,11 @@ export const PROPS = {
 export const propModel = (k) => { detail = 0; try { return paintParts(PROPS[k].make()); } finally { detail = 1; } };
 
 // Concrete electricity pole with cross-arms and a street light over the road (+z).
+// A satellite dish on a short pipe
+export function dishModel() {
+  const bowl = new THREE.SphereGeometry(0.52, 12, 4, 0, 6.2832, 0, 0.72).scale(1, 0.62, 1).translate(0, -0.32, 0).rotateX(-1.1 + Math.PI).translate(0, 0.62, 0.05), back = bowl.clone(), n = back.attributes.normal, i = back.index.array; for (let k = 0; k < n.array.length; k++) n.array[k] *= -1; for (let k = 0; k < i.length; k += 3) [i[k], i[k + 1]] = [i[k + 1], i[k]];
+  return paintParts([['#d8d7d1', bowl], ['#b9b8b2', back], ['#6d7274', cyl(0.025, 0.025, 0.6, 5).translate(0, 0.3, 0)], ['#6d7274', cyl(0.012, 0.012, 0.5, 4).rotateX(1.25).translate(0, 0.72, 0.28)], ['#e8e6e0', box(0.07, 0.07, 0.12, 0, 0.8, 0.5)]]);
+}
 export function poleModel() {
   const C = '#a5a198', S = '#6d7274';
   return paintParts([[C, cyl(0.09, 0.15, 8.4, 8).translate(0, 4.2, 0)], [S, box(1.7, 0.09, 0.09, 0, 7.9, 0)], [S, box(1.3, 0.09, 0.09, 0, 7.3, 0)],

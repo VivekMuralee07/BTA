@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { share } from './weather.js';
 
 // Realistic people and animals (Microsoft Rocketbox, MIT), many at once.
 // Each clip is worked out once at start-up as one row of bone matrices per
@@ -124,8 +125,16 @@ mat4 bendTo(float p){ int row=int(floor(p+.5)); mat4 m=boneAt(boneId.x,row)*bone
 mat4 bend(){ mat4 m=bendTo(pose.x); if(pose.z>.01) m=m*(1.-pose.z)+bendTo(pose.y)*pose.z; return m; }`;
 const bendable = (m, bones, dyn, normals) => {
   m.onBeforeCompile = (s) => {
-    s.uniforms.bones = { value: bones }; s.uniforms.dyn = { value: dyn }; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', `${normals ? '' : 'mat4 bm=bend();'} vec3 transformed=(bm*vec4(position,1.)).xyz;`);
-    if (normals) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'mat4 bm=bend(); vec3 objectNormal=mat3(bm)*normal;');
+    share(s); s.uniforms.bones = { value: bones }; s.uniforms.dyn = { value: dyn }; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', `${normals ? '' : 'mat4 bm=bend();'} vec3 transformed=(bm*vec4(position,1.)).xyz;`);
+    if (normals) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'mat4 bm=bend(); vec3 objectNormal=mat3(bm)*normal;'); if (!normals) return;
+    // Folds in the cloth and pores in the skin; skin shines a little and glows red where light turns to shade
+    s.uniforms.bumps = m.userData.bumps ??= { value: null }; s.uniforms.fine = m.userData.fine ??= { value: 0 };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D bumps; uniform float fine; float skin_, shine_, hair_;')
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness; hair_ = step(.5, vMapUv.x) * step(vMapUv.y, .375); { vec3 q = diffuseColor.rgb; float h = max(q.r, .001); skin_ = smoothstep(.12, .3, (q.r - q.b) / h) * smoothstep(.85, .6, q.g / h) * smoothstep(.93, .8, (q.r - q.b) / h) * smoothstep(.04, .1, q.r); shine_ = fine > .5 ? texture2D(bumps, vMapUv).b : .15; roughnessFactor = mix(roughness, .38, clamp(shine_ * 1.9 + skin_ * .3, 0., 1.)); if (hair_ > .5) { skin_ = 0.; roughnessFactor = .7; diffuseColor.rgb *= .75; } }`)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  if (hair_ > .5) { material.specularColor *= .25; material.specularF90 = .15; }')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (hair_ > .5) normal = nonPerturbedNormal = normalize(vNormal);')
+      .replace('#include <normal_fragment_maps>', `if (fine > .5 && hair_ < .5 && vFogDepth < 30.) { vec2 b = texture2D(bumps, vMapUv).rg * 2. - 1.004; b *= 1.35 * smoothstep(30., 12., vFogDepth); vec3 p1 = dFdx(-vViewPosition), p2 = dFdy(-vViewPosition); vec2 u1 = dFdx(vMapUv), u2 = dFdy(vMapUv); vec3 a1 = cross(p2, normal), a2 = cross(normal, p1), T = a1 * u1.x + a2 * u2.x, B = a1 * u1.y + a2 * u2.y; float d = max(dot(T, T), dot(B, B)); if (d > 0.) { d = inversesqrt(d); normal = normalize(T * d * b.x + B * d * b.y + normal * sqrt(max(.1, 1. - dot(b, b)))); } }`)
+      .replace('#include <emissivemap_fragment>', `{ float sl = dot(nonPerturbedNormal, (viewMatrix * vec4(sunDir, 0.)).xyz); totalEmissiveRadiance += diffuseColor.rgb * vec3(.85, .26, .16) * skin_ * sunAmt * smoothstep(-.3, .12, sl) * smoothstep(.55, .12, sl) * .55; }`);
   };
   m.customProgramCacheKey = () => `bend${normals}`; return m;
 };
@@ -140,6 +149,11 @@ export class Crowd {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
       return { ...m, mesh, cap, pose: geo.attributes.pose, live, used: new Set() };
     });
+  }
+  // The finer pictures come once the game runs, and only where the graphics are set to High or Ultra
+  async sharpen() {
+    if (this.sharp) return; this.sharp = true; const L = new THREE.TextureLoader();
+    for (const m of this.models) { if (m.animal) continue; try { const [map, bumps] = await Promise.all(['hd', 'n'].map((k) => L.loadAsync(`people/${m.name}_${k}.webp`))); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = bumps.anisotropy = 8; const mat = m.mesh.material, old = mat.map; mat.map = map; m.mesh.customDepthMaterial.map = map; mat.userData.bumps ??= { value: null }; mat.userData.fine ??= { value: 0 }; mat.userData.bumps.value = bumps; mat.userData.fine.value = 1; old.dispose(); } catch { /* the plain ones stay */ } }
   }
   begin(dt = 0.016) { this.dt = dt; for (const m of this.models) m.mesh.count = 0; }
   // A slot holds one body whose pose is worked out live, such as a falling one

@@ -2,26 +2,27 @@ import * as THREE from 'three';
 import { contactMaterial } from '../contact.js';
 import { SIDE } from './trees.js';
 import { STYLES, bodySkin, bodyMaterial } from './bodywork.js';
+import { U, share } from './weather.js';
 
-const FILES = ['asphalt', 'asphalt_n', 'pavers', 'pavers_n', 'dirt', 'dirt_n', 'grass', 'trunk', 'trunk_n', 'trees', 'trees_n', 'blades', 'plaster', 'facade', 'facade_n', 'facade_o', 'signs', 'litter', 'mural', 'sky', 'env', 'sand', 'hill', 'rock', 'rock_n', 'boards'];
+const FILES = ['asphalt', 'asphalt_n', 'pavers', 'pavers_n', 'dirt', 'dirt_n', 'grass', 'trunk', 'trunk_n', 'trees', 'trees_n', 'blades', 'plaster', 'facade', 'facade_n', 'facade_o', 'signs', 'litter', 'mural', 'sky', 'env', 'sky_evening', 'env_evening', 'sky_night', 'env_night', 'sky_rain', 'env_rain', 'grid', 'sand', 'hill', 'rock', 'rock_n', 'boards'];
 const DATA = /_[no]$/;
 
 export async function loadTextures(onProgress) {
   const loader = new THREE.TextureLoader(), out = {}; let done = 0;
   await Promise.all(FILES.map(async (f) => {
     const t = out[f] = await loader.loadAsync(`tex/${f}.webp`);
-    if (!DATA.test(f)) t.colorSpace = THREE.SRGBColorSpace;
+    if (!DATA.test(f) && f !== 'grid') t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
     onProgress(++done / FILES.length);
   }));
-  for (const k of ['sky', 'env']) { out[k].generateMipmaps = false; out[k].minFilter = THREE.LinearFilter; out[k].wrapT = THREE.ClampToEdgeWrapping; }
-  out.env.mapping = THREE.EquirectangularReflectionMapping;
+  for (const k of FILES) if (/^(sky|env)/.test(k)) { const t = out[k]; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapT = THREE.ClampToEdgeWrapping; if (k[0] === 'e') t.mapping = THREE.EquirectangularReflectionMapping; }
+  const g = out.grid; g.flipY = false; g.generateMipmaps = false; g.minFilter = THREE.LinearFilter; g.wrapS = g.wrapT = THREE.ClampToEdgeWrapping; g.needsUpdate = true;
   return out;
 }
 
 export function patch(m, vertex, fragment, uniforms = {}) {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms);
+    share(s); Object.assign(s.uniforms, uniforms);
     for (const [a, b] of vertex) s.vertexShader = s.vertexShader.replace(a, b);
     for (const [a, b] of fragment) s.fragmentShader = s.fragmentShader.replace(a, b);
   };
@@ -53,7 +54,7 @@ export function makeMaterials(t) {
     median: std({ map: kerbTexture('#e0b21c', '#232425'), roughness: 0.85 }),
     marks: std({ map: paintTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.7 }),
     fence: std({ map: fenceTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.4 }),
-    signs: std({ map: t.signs, roughness: 0.45 }),
+    signs: std({ map: t.signs, roughness: 0.45, emissive: 0xffffff, emissiveMap: t.signs, emissiveIntensity: 0 }),
     mural: std({ map: t.mural, roughness: 0.8 }),
     bark: std({ map: t.trunk, normalMap: t.trunk_n, normalScale: nor(1.1), vertexColors: true, roughness: 1, color: '#fff3e4' }),
     litter: std({ map: t.litter, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
@@ -71,10 +72,17 @@ export function makeMaterials(t) {
     float wu = abs(vWn.x) > abs(vWn.z) ? vWp.z : vWp.x;
     float wp = texture2D(plaster, vec2(wu, vWp.y) / 4.3).g / .36;
     float ws = texture2D(plaster, vec2(wu * .31, vWp.y * .021)).g / .36;
-    vec3 wall = vColor.rgb * mix(1., wp * wp, .55) * mix(1., ws * ws * ws, .5) * mix(vec3(.6, .54, .48), vec3(1.), smoothstep(-.2, 1.5, vWp.y));`;
+    vec3 wall = vColor.rgb * mix(1., wp * wp, .55) * mix(1., ws * ws * ws, .5) * mix(vec3(.6, .54, .48), vec3(1.), smoothstep(-.2, 1.5, vWp.y));
+    { float fy = (vWp.y - .13) / 3.2, ff = fract(fy), run = texture2D(plaster, vec2(wu * .83 + 3.1, .37 + floor(fy) * .23)).g / .36; // soot and rain marks under every ledge
+      wall *= 1. - (abs(vWn.y) < .5 ? .34 * smoothstep(.55, 1., ff) * smoothstep(.75, 1.25, run) + .2 * smoothstep(.93, 1., ff) : 0.); wall = mix(wall, vec3(dot(wall, vec3(.33))) * vec3(.8, .86, .72), .3 * smoothstep(1.02, 1.35, run) * smoothstep(1.6, 0., vWp.y)); }`;
   const plaster = { plaster: { value: t.plaster } }, head = ['#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn; uniform sampler2D plaster;'];
+  // Windows: the room behind the glass shifts as you pass, and has its light on in the evening
   m.facade = patch(std({ map: t.facade, normalMap: t.facade_n, roughnessMap: t.facade_o, metalnessMap: t.facade_o, roughness: 1, metalness: 1, vertexColors: true }),
-    worldV, [head, ['#include <color_fragment>', `${weather} diffuseColor.rgb *= mix(vec3(1.), wall, texture2D(roughnessMap, vMapUv).r);`]], plaster);
+    [[worldV[0][0], `${worldV[0][1]} attribute float lit; varying float vLit;`], [worldV[1][0], `${worldV[1][1]} vLit = lit;`]], [[head[0], `${head[1]} varying float vLit; vec3 inside_;`], ['#include <color_fragment>', `${weather}
+    vec3 fm = texture2D(roughnessMap, vMapUv).rgb; float glass = smoothstep(.3, .14, fm.g) * smoothstep(.2, .4, fm.r) * (1. - smoothstep(.62, .8, fm.r)); vec2 cl = floor(vMapUv * vec2(4., 5.)); float fid = (4. - cl.y) * 4. + cl.x; inside_ = vec3(0.);
+    if (glass > .01 && vFogDepth < 90.) { vec3 wv = normalize(vFogDir), wn = normalize(vWn); float sx = abs(wn.x) > abs(wn.z) ? -wv.z * sign(wn.x) : wv.x * sign(wn.z), face = max(.25, -dot(wv, wn)); vec2 q = vMapUv + clamp(vec2(sx, wv.y) / face, -1.3, 1.3) * .42 / 3.2 * vec2(.25, .2); vec3 qm = texture2D(roughnessMap, q).rgb; float in_ = (floor(q * vec2(4., 5.)) == cl ? 1. : 0.) * smoothstep(.3, .14, qm.g) * step(qm.r, .7); diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, q).rgb * .92, glass * in_ * .8); }
+    float shop = fid == 8. || fid == 14. || fid == 16. || fid == 17. ? glass : fid == 10. ? 1. - smoothstep(.3, .7, fm.r) : 0.; inside_ = diffuseColor.rgb * (shop * 1.9 + glass * (1. - shop) * 1.5) * vLit; if (shop < .1) inside_ = mix(inside_, vec3(dot(inside_, vec3(.4))) + .03 * glass * vLit, .4) * mix(vec3(1.25, .85, .5), vec3(.85, .97, 1.1), step(.72, fract(vLit * 37.)));
+    diffuseColor.rgb *= mix(vec3(1.), wall, mix(fm.r, fm.r * .4, glass)); diffuseColor.rgb *= mix(vec3(1.), vec3(.42, .47, .5), glass * step(shop, .1));`], ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += inside_ * (.12 * step(.5, shop) + night * 1.05);']], plaster);
   m.wall = patch(std({ vertexColors: true }), worldV, [head, ['#include <color_fragment>', `${weather} diffuseColor.rgb *= wall;`]], plaster);
   // Vehicles and poles: pure white vertices take the per-copy paint colour.
   m.painted = patch(std({ vertexColors: true, roughness: 0.38, metalness: 0.12 }), [['#include <color_vertex>', `
@@ -82,7 +90,7 @@ export function makeMaterials(t) {
     #ifdef USE_INSTANCING_COLOR
       if (min(color.r, min(color.g, color.b)) > .999) vColor.rgb = instanceColor.rgb;
     #endif`]], []);
-  m.time = { value: 0 }; m.contact = contactMaterial();
+  m.time = U.clock; m.contact = contactMaterial();
   // Leaves sway a little and let the sun shine through them
   // extra: more changes to the shader. normals: relief for the leaves
   const foliage = (map, extra = [], normals = null, vertex = []) => patch(std({ map, normalMap: normals, normalScale: nor(0.75), alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true, roughness: 0.72 }), [['#include <common>', '#include <common>\nuniform float time;'], ...vertex, ...(vertex.length ? [] : [['#include <begin_vertex>', `#include <begin_vertex>
@@ -93,7 +101,7 @@ export function makeMaterials(t) {
   #ifdef USE_NORMALMAP_TANGENTSPACE
     mat3 tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv);
   #endif`], ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor *= .35; material.specularF90 = .12;'], ...extra, ['#include <emissivemap_fragment>', `#ifdef USE_FOG
-  totalEmissiveRadiance += diffuseColor.rgb * vec3(.85, 1.1, .3) * pow(max(dot(normalize(vFogDir), vec3(.556, .745, .368)), 0.), 2.) * .8;
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(.85, 1.1, .3) * pow(max(dot(normalize(vFogDir), sunDir), 0.), 2.) * .8 * sunAmt;
 #endif`]], { time: m.time });
   // In flower: the green of the same leaves becomes petals, the wood stays wood
   const petals = [['#include <map_fragment>', `#include <map_fragment>
@@ -102,10 +110,14 @@ export function makeMaterials(t) {
   const skins = Object.fromEntries(Object.keys(STYLES).map((k) => [k, bodySkin(k)]));
   m.vehicle = { auto: m.painted, bike: m.painted, moto: m.painted, ...Object.fromEntries(Object.entries(skins).map(([k, s]) => [k, bodyMaterial(s, false)])) };
   // A material of its own for a vehicle the player drives, so its lamps work by themselves
-  const mine = bodySkin('car', 'KA 03 NAMMA');
+  const mine = bodySkin('car', 'KA 03 NAMMA', 2);
   m.drivable = (kind, own) => (skins[kind] ? bodyMaterial(own ? mine : skins[kind], true) : m.painted);
   m.scar = std({ map: scarTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 0.95 });
   m.leaves = foliage(t.trees, leafy, t.trees_n); m.blossom = foliage(t.trees, petals, t.trees_n); const lift = ['#include <alphatest_fragment>', 'diffuseColor.rgb *= vec3(1.35, 1.5, 1.2);\n#include <alphatest_fragment>']; m.leaves_far = foliage(t.trees, [...leafy, lift], null, SIDE); m.blossom_far = foliage(t.trees, [...petals, lift], null, SIDE); m.foliage = foliage; m.blades = foliage(t.blades, [['#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= vec3(.92, 1.2, .42) * mix(.4, 1.2, vMapUv.y);']]);
+  // Night: lamps on, windows and signs lit. room: a lit room round the player
+  m.night = (k) => { m.signs.emissiveIntensity = 1.15 * k; };
+  m.beam = (x, y, z, s, c, k) => { U.beamPos.value.set(x, y, z); U.beamDir.value.set(s, -0.05, c, k); };
+  m.room = (at, k, reach) => U.indoor.value.set(at?.[0] ?? 0, at?.[1] ?? 0, reach, at ? 1.7 * k : 0);
   return m;
 }
 

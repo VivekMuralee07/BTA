@@ -2,7 +2,7 @@ import { contactGeometry } from '../contact.js';
 import * as THREE from 'three';
 import { CollisionWorld } from '../collision.js';
 import { scanTree, scanBush } from './trees.js';
-import { rng, poleModel, barricade, VEHICLES, FAR, PAINTS, SPEC, PROPS, propModel } from './models.js';
+import { rng, poleModel, dishModel, barricade, VEHICLES, FAR, PAINTS, SPEC, PROPS, propModel } from './models.js';
 
 // Builds the streets from public/map/indiranagar.json, tile by tile, so that
 // whole tiles out of view cost nothing. See tools/build_map.py for the data.
@@ -26,7 +26,7 @@ class Builder { // collects triangles for one material
   quad(a, b, c, d, n, uv, col) {
     const k = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); for (let q = 0; q < 4; q++) this.n.push(...n);
     this.u.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
-    if (this.c) for (let q = 0; q < 4; q++) this.c.push(col.r, col.g, col.b);
+    if (this.c) for (let q = 0; q < 4; q++) this.c.push(col.r, col.g, col.b); if (this.l) this.l.push(this.lamp, this.lamp, this.lamp, this.lamp);
     this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
   flat(rings, y, size, col) { // filled area with holes, facing up
@@ -60,6 +60,7 @@ class Builder { // collects triangles for one material
     const g = new THREE.BufferGeometry(); g.setIndex(this.i);
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
     if (this.c) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    if (this.l) g.setAttribute('lit', new THREE.Uint8BufferAttribute(this.l, 1, true));
     const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; return m;
   }
 }
@@ -72,6 +73,7 @@ export async function createCity(data, mats, onProgress) {
   const vehicles = Object.fromEntries(Object.entries(VEHICLES).map(([k, make]) => [k, make()]));
   const patchOf = (side) => { const g = new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setX(i, (u.getX(i) + side) / 2); return g; }, litter = [patchOf(0), patchOf(1)];
   const props = Object.fromEntries(Object.keys(PROPS).map((k) => [k, propModel(k)])), scars = [0, 1, 2].map((k) => { const g = new THREE.PlaneGeometry(k === 2 ? 1 : 2.2, k === 2 ? 1 : 2.8).rotateX(-Math.PI / 2), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setX(i, (u.getX(i) + k) / 3); return g; });
+  const dish = dishModel(), clay = new THREE.Color('#a4552f'), CLOTH = [['#b8322a', '#ece4d4'], ['#1f6b4a', '#ece4d4'], ['#24508f', '#e8e6df'], ['#c98a1c', '#efe6cf'], ['#7a2b4a', '#d9b9a0'], ['#3b4044', '#8d9296']].map((p) => p.map((c) => new THREE.Color(c))), WASH = ['#d8d3c6', '#b23a3a', '#2f5f9a', '#d9a53a', '#4d8a62', '#8d5a9a', '#e9e4da', '#c8683c', '#31405a'].map((c) => new THREE.Color(c)), pickCloth = (r) => WASH[Math.floor(r() * WASH.length)];
   const o = new THREE.Object3D(), tint = new THREE.Color();
   const names = nameBoards(data);
 
@@ -84,6 +86,7 @@ export async function createCity(data, mats, onProgress) {
   };
 
   const building = (b, B) => {
+    const late = rng(b.s ^ 5151), glow = (id) => (late() < ({ 8: 0.95, 10: 1, 14: 1, 16: 1, 17: 1, 6: 0.38, 19: 0.5 }[id] ?? 0.42) ? 80 + Math.floor(late() ** 1.6 * 175) : 0);
     const r = rng(b.s), n = b.p.length / 2, col = palette[Math.floor(r() * palette.length)], shop = b.k > 0, floors = b.f;
     const y0 = 0, h = floors * FLOOR + KERB, boutique = b.k === 2 && r() < 0.2, arched = r() < 0.4, office = !boutique && b.k === 2 && r() < 0.35, upper = boutique ? 19 : office ? 6 : b.k === 2 && r() < 0.5 ? 7 : -1, trim = Math.floor(r() * 6), balcony = !office && !boutique && r() < 0.55;
     const P = (i) => [b.p[(i % n) * 2] / 100, b.p[(i % n) * 2 + 1] / 100];
@@ -96,12 +99,13 @@ export async function createCity(data, mats, onProgress) {
       // Rooms behind this wall: a doorway for each, which opens once the room is there
       const mine = rooms.filter((m) => m.edge === i); let from = 0;
       for (const m of mine) { const d0 = (m.s + m.dx - m.hw) / L, d1 = (m.s + m.dx + m.hw) / L; collision.addSegment(...at(from), ...at(d0), h); m.shut = collision.addSegment(...at(d0), ...at(d1), h); from = d1; } collision.addSegment(...at(from), ...a, h);
-      const piece = (to, m0, m1, ya, yb, id, u0 = 0, u1 = 1, v0 = 0, v1 = 1, paint = col) => { const p = at(m0 / L), q = at(m1 / L), U = id % ATLAS, V = ROWS - 1 - Math.floor(id / ATLAS), e = 0.004; to.quad([p[0], ya, p[1]], [q[0], ya, q[1]], [q[0], yb, q[1]], [p[0], yb, p[1]], [nx, 0, nz], [(U + u0) / ATLAS + e, (V + v0) / ROWS + e, (U + u1) / ATLAS - e, (V + v1) / ROWS - e], paint); };
+      const piece = (to, m0, m1, ya, yb, id, u0 = 0, u1 = 1, v0 = 0, v1 = 1, paint = col) => { const p = at(m0 / L), q = at(m1 / L), U = id % ATLAS, V = ROWS - 1 - Math.floor(id / ATLAS), e = 0.004; to.lamp = glow(id); to.quad([p[0], ya, p[1]], [q[0], ya, q[1]], [q[0], yb, q[1]], [p[0], yb, p[1]], [nx, 0, nz], [(U + u0) / ATLAS + e, (V + v0) / ROWS + e, (U + u1) / ATLAS - e, (V + v1) / ROWS - e], paint); };
       // Real sunshades, sills, pipes and cooling units over the pictures of them, so that they catch the sun and throw shadows
       const box = (t0, t1, ya, yb, d, paint, top = true, face = null) => { const p = at(t0), q = at(t1), A = [p[0] + nx * 0.004, p[1] + nz * 0.004], D = [q[0] + nx * 0.004, q[1] + nz * 0.004], E = [p[0] + nx * d, p[1] + nz * d], F = [q[0] + nx * d, q[1] + nz * d], tx = (q[0] - p[0]) / (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1), tz = (q[1] - p[1]) / (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1), T = B.trim, U = [0, 0, 1, 1];
-        if (face) B.facade.quad([E[0], ya, E[1]], [F[0], ya, F[1]], [F[0], yb, F[1]], [E[0], yb, E[1]], [nx, 0, nz], face, paint); else T.quad([E[0], ya, E[1]], [F[0], ya, F[1]], [F[0], yb, F[1]], [E[0], yb, E[1]], [nx, 0, nz], U, paint);
+        if (face) B.facade.lamp = 0; if (face) B.facade.quad([E[0], ya, E[1]], [F[0], ya, F[1]], [F[0], yb, F[1]], [E[0], yb, E[1]], [nx, 0, nz], face, paint); else T.quad([E[0], ya, E[1]], [F[0], ya, F[1]], [F[0], yb, F[1]], [E[0], yb, E[1]], [nx, 0, nz], U, paint);
         T.quad([A[0], ya, A[1]], [E[0], ya, E[1]], [E[0], yb, E[1]], [A[0], yb, A[1]], [-tx, 0, -tz], U, paint); T.quad([F[0], ya, F[1]], [D[0], ya, D[1]], [D[0], yb, D[1]], [F[0], yb, F[1]], [tx, 0, tz], U, paint);
         if (top) { T.quad([E[0], yb, E[1]], [F[0], yb, F[1]], [D[0], yb, D[1]], [A[0], yb, A[1]], [0, 1, 0], U, paint); T.quad([A[0], ya, A[1]], [D[0], ya, D[1]], [F[0], ya, F[1]], [E[0], ya, E[1]], [0, -1, 0], U, paint); } };
+      const made0 = (m) => mine.some((q) => Math.abs(m - q.s) < q.W / 2 + 0.3 || Math.abs(m - q.s - q.dx) < q.hw + 0.5), AC = [(1 + 2.03 / 3.2) / ATLAS, (3 + 1.1 / 3.2) / ROWS, (1 + 2.62 / 3.2) / ATLAS, (3 + 1.52 / 3.2) / ROWS];
       const relief = (id, m0, m1, ya, yb, full = 3.2) => { const kx = (m1 - m0) / full, ky = (yb - ya) / 3.2; for (const [a, b, y0, y1, d, kind] of RELIEF[id] || []) { if (b > full + 0.1) continue; const U = id % ATLAS, V = ROWS - 1 - Math.floor(id / ATLAS); box((m0 + a * kx) / L, (m0 + b * kx) / L, ya + y0 * ky, ya + y1 * ky, d, kind === 3 ? stone : kind ? casing : col, y1 - y0 < 3, kind === 2 ? [(U + a / 3.2) / ATLAS, (V + y0 / 3.2) / ROWS, (U + b / 3.2) / ATLAS, (V + y1 / 3.2) / ROWS] : null); } };
       const bare = (m0, m1, ya, yb, pick) => { if (m1 - m0 < 0.02) return; const k = Math.max(1, Math.round((m1 - m0) / BAY)); for (let j = 0; j < k; j++) { const w = (m1 - m0) / k; if (w < 2.2) piece(B.facade, m0 + w * j, m0 + w * (j + 1), ya, yb, 3, 0.3, 0.5); else { const id = pick(j); piece(B.facade, m0 + w * j, m0 + w * (j + 1), ya, yb, id); relief(id, m0 + w * j, m0 + w * (j + 1), ya, yb); } } };
       const fronted = (f, ya, yb) => { // the storeys that have a room behind them are put together piece by piece
@@ -133,12 +137,15 @@ export async function createCity(data, mats, onProgress) {
           if (made) continue;
           const p = at(k / bays), q = at((k + 1) / bays), U = id % ATLAS, V = ROWS - 1 - Math.floor(id / ATLAS), e = 0.004;
           const plain = f === floors || face === 2 || narrow || (id === 3 && k % 3 !== 1), u0 = plain ? 0.3 : 0, u1 = plain ? 0.5 : 1, v0 = f === floors ? 0.5 : 0, v1 = f === floors ? 0.75 : 1;
-          B.facade.quad([p[0], ya, p[1]], [q[0], ya, q[1]], [q[0], yb, q[1]], [p[0], yb, p[1]], [nx, 0, nz],
+          B.facade.lamp = plain ? 0 : glow(id); B.facade.quad([p[0], ya, p[1]], [q[0], ya, q[1]], [q[0], yb, q[1]], [p[0], yb, p[1]], [nx, 0, nz],
             [(U + u0) / ATLAS + e, (V + v0) / ROWS + e, (U + u1) / ATLAS - e, (V + v1) / ROWS - e], col);
           if (!plain) relief(id, L * k / bays, L * (k + 1) / bays, ya, yb);
         }
       }
       if (face !== 2 && L > 1.5) box(0, 1, h + 0.9, h + 1.0, 0.1, grey); // the rim of the roof
+      if (face === 1 && L > 3 && !boutique) { const deco = rng(b.s + i * 97); // bands between the storeys and pillars that stand out
+        for (let f = 1; f <= floors; f++) box(0, 1, f * FLOOR + KERB - 0.1, f * FLOOR + KERB + 0.05, 0.08, f === floors ? grey : col); if (deco() < 0.6 && !office) for (let k = 0; k <= bays; k++) { const w = 0.17, m = Math.min(L - w, Math.max(w, L * k / bays)); if (made0(m)) continue; box((m - w) / L, (m + w) / L, 0, deco() < 0.5 && b.k ? FLOOR + KERB - 0.1 : h, 0.1, b.k ? stone : col, false); }
+        for (let f = 1; f < floors; f++) for (let k = 0; k < bays; k++) if (deco() < (b.k ? 0.3 : 0.12) && !(balcony && !b.k)) { const m = L * (k + 0.5) / bays + (deco() - 0.5) * 0.7, y = f * FLOOR + KERB + 0.16; box((m - 0.42) / L, (m + 0.42) / L, y, y + 0.56, 0.36, casing, true, AC); box((m - 0.36) / L, (m + 0.36) / L, y - 0.07, y, 0.34, dark, true); box((m + 0.36) / L, (m + 0.4) / L, y - 0.9, y, 0.05, casing, false); } }
       if (face !== 1 || L < 3) continue;
       // Signboards, one per shop, standing proud of the wall
       const strip = (t0, t1, ya, yb, out, cell, back = signBack) => { // a shallow box on the wall; cell is a sign picture
@@ -157,7 +164,16 @@ export async function createCity(data, mats, onProgress) {
           const w = L / count, sw = Math.min(w - 0.3, 4.6), t = (k + 0.5) / count, d = sw / 2 / L, sh = Math.min(1.05, sw / 4);
           let name = Math.floor(r() * 64); const m = mine.find((o) => !o.home && !o.named && Math.abs(t * L - o.s) < o.W / 2 + 0.6); if (m) { m.named = true; const set = BOARDS[m.name]; name = set[name % set.length] + (name > 31 ? 32 : 0); } // the name fits what is inside
           strip(t - d, t + d, 2.72, 2.72 + sh, 0.18, name);
-          if (r() < 0.4) strip(t - d, t + d, 2.56, 2.64, 1.1, -1, pickColour(r, palette, grey)); // awning
+          if (r() < 0.55) { // a cloth awning in stripes, on two thin arms
+            const [ca, cb] = CLOTH[Math.floor(r() * CLOTH.length)], y1 = 2.68, y0 = 2.24, out = 1.25, N = Math.max(4, Math.round(sw / 0.42)), T = B.trim, sl = norm(nx * (y1 - y0), out, nz * (y1 - y0));
+            for (let j = 0; j < N; j++) { const c = j % 2 ? ca : cb, p = at(t - d + 2 * d * j / N), q = at(t - d + 2 * d * (j + 1) / N), P0 = [p[0] + nx * out, y0, p[1] + nz * out], P1 = [q[0] + nx * out, y0, q[1] + nz * out], Q0 = [p[0] + nx * 0.02, y1, p[1] + nz * 0.02], Q1 = [q[0] + nx * 0.02, y1, q[1] + nz * 0.02], lo = (v) => [v[0], y0 - 0.2, v[2]];
+              T.quad(P0, P1, Q1, Q0, sl, [0, 0, 1, 1], c); T.quad(Q0, Q1, P1, P0, [-sl[0], -sl[1], -sl[2]], [0, 0, 1, 1], c); T.quad(lo(P0), lo(P1), P1, P0, [nx, 0, nz], [0, 0, 1, 1], c); T.quad(lo(P1), lo(P0), P0, P1, [-nx, 0, -nz], [0, 0, 1, 1], c); }
+          }
+          if (r() < 0.45) { // a sign that sticks out over the footpath, read from both sides
+            const p = at(t + d * 0.96), cell = name, y = floors > 1 ? 3.95 : 3.75, w = 1.7, hh = 0.42, e0 = [p[0] + nx * 0.12, p[1] + nz * 0.12], e1 = [p[0] + nx * (0.12 + w), p[1] + nz * (0.12 + w)], tx = (a[0] - c[0]) / L, tz = (a[1] - c[1]) / L, cu = (cell % 4) / 4, cv = 1 - (Math.floor(cell / 4) + 1) / 16, uv = [cu + 0.002, cv + 0.001, cu + 0.248, cv + 0.0615], g = 0.05;
+            const f = (v, s) => [v[0] + tx * g * s, v[1] + tz * g * s], face4 = (A, D, s) => B.signs.quad([A[0], y, A[1]], [D[0], y, D[1]], [D[0], y + hh, D[1]], [A[0], y + hh, A[1]], [tx * s, 0, tz * s], uv); face4(f(e1, 1), f(e0, 1), 1); face4(f(e0, -1), f(e1, -1), -1);
+            B.trim.quad([f(e1, -1)[0], y, f(e1, -1)[1]], [f(e1, 1)[0], y, f(e1, 1)[1]], [f(e1, 1)[0], y + hh, f(e1, 1)[1]], [f(e1, -1)[0], y + hh, f(e1, -1)[1]], [nx, 0, nz], [0, 0, 1, 1], dark); box(t + d * 0.96 - 0.02 / L, t + d * 0.96 + 0.02 / L, y + hh, y + hh + 0.05, 0.12 + w, dark);
+          }
           if (floors > 1 && r() < 0.3) strip(t - d * 0.8, t + d * 0.8, FLOOR * 1 + 2.62, FLOOR + 2.62 + sh * 0.8, 0.12, Math.floor(r() * 64));
         }
       }
@@ -166,6 +182,9 @@ export async function createCity(data, mats, onProgress) {
         strip(t0, t1, y - 0.14, y, d, -1, slab);
         const E = [p[0] + nx * d, p[1] + nz * d], F = [q[0] + nx * d, q[1] + nz * d], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
         B.fence.quad([E[0], y, E[1]], [F[0], y, F[1]], [F[0], y + 0.95, F[1]], [E[0], y + 0.95, E[1]], [nx, 0, nz], [0, 0, len, 1]);
+        // Life on the balcony: washing on a line, pots along the edge
+        const own = rng(b.s + f * 13 + i), M = (u, v) => [p[0] + (q[0] - p[0]) * u + nx * v, p[1] + (q[1] - p[1]) * u + nz * v]; if (own() < 0.4) { let u = 0.12 + own() * 0.3; const line = y + 2.02; box(t0 + (t1 - t0) * 0.02, t0 + (t1 - t0) * 0.98, line, line + 0.012, 0.6, dark, false); while (u < 0.86) { const w = (0.35 + own() * 0.75) / len, tall = 0.5 + own() * 0.7, c = pickCloth(own), g0 = M(u, 0.62), g1 = M(u + w, 0.62); B.trim.quad([g0[0], line - tall, g0[1]], [g1[0], line - tall, g1[1]], [g1[0], line, g1[1]], [g0[0], line, g0[1]], [nx, 0, nz], [0, 0, 1, 1], c); B.trim.quad([g1[0], line - tall, g1[1]], [g0[0], line - tall, g0[1]], [g0[0], line, g0[1]], [g1[0], line, g1[1]], [-nx, 0, -nz], [0, 0, 1, 1], c); u += w + 0.06 / len + own() * 0.12; } }
+        if (own() < 0.5) for (let u = 0.08; u < 0.95; u += (0.5 + own() * 1.1) / len) { const g = M(u, d - 0.16), c = own() < 0.7 ? clay : casing; B.trim.box(g[0] - 0.11, y, g[1] - 0.11, g[0] + 0.11, y + 0.22, g[1] + 0.11, c); B.bushes.push([g[0] * 100, g[1] * 100, 0.2 + own() * 0.13, y + 0.18]); }
         for (const [s, e] of [[p, E], [F, q]]) B.fence.quad([s[0], y, s[1]], [e[0], y, e[1]], [e[0], y + 0.95, e[1]], [s[0], y + 0.95, s[1]], [nz, 0, -nx], [0, 0, 1, 1]);
       }
     }
@@ -173,14 +192,18 @@ export async function createCity(data, mats, onProgress) {
     // Rooftop: stair room and the usual black water tank
     let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += P(i)[0] / n; cz += P(i)[1] / n; }
     if (inside(b.p, cx, cz)) { const s = 1.3 + r(); if (r() < 0.6) B.wall.box(cx - s, h, cz - s, cx + s, h + 2.5, cz + s, col); B.tanks.push([cx + (r() - 0.5) * 2, r() < 0.5 ? h + 2.5 : h, cz + (r() - 0.5) * 2, 0.8 + r() * 0.5]); }
+    // On the roof edge: dishes, and now and then a big board over the street
+    const top = rng(b.s ^ 777); for (let i = 0; i < n; i++) if (b.e[i] === 1) { const a = P(i), c = P(i + 1), L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 4) continue; const nx = (c[1] - a[1]) / L, nz = -(c[0] - a[0]) / L, on = (u, v) => [c[0] + (a[0] - c[0]) * u - nx * v, c[1] + (a[1] - c[1]) * u - nz * v];
+      for (let k = 0; k < L / 6; k++) if (top() < 0.45) B.dishes.push([...on(0.1 + top() * 0.8, 0.5), h + 0.95, 0.85 + top() * 0.3]);
+      if (b.k && floors > 1 && L > 7 && top() < 0.22) { const w = Math.min(L * 0.8, 9.6), hh = w / 4, y = h + 1.5, cell = Math.floor(top() * 64), u0 = 0.5 - w / 2 / L, u1 = 0.5 + w / 2 / L, p = on(u0, 0.35), q = on(u1, 0.35), cu = (cell % 4) / 4, cv = 1 - (Math.floor(cell / 4) + 1) / 16; B.signs.quad([p[0], y, p[1]], [q[0], y, q[1]], [q[0], y + hh, q[1]], [p[0], y + hh, p[1]], [nx, 0, nz], [cu + 0.002, cv + 0.001, cu + 0.248, cv + 0.0615]); const p2 = on(u0, 0.42), q2 = on(u1, 0.42); B.wall.quad([q2[0], y, q2[1]], [p2[0], y, p2[1]], [p2[0], y + hh, p2[1]], [q2[0], y + hh, q2[1]], [-nx, 0, -nz], [0, 0, 1, 1], signBack); for (let k = 0; k < 4; k++) { const g = on(u0 + (u1 - u0) * (k + 0.5) / 4, 0.6); B.wall.box(g[0] - 0.05, h, g[1] - 0.05, g[0] + 0.05, y + hh * 0.8, g[1] + 0.05, signBack); } } }
   };
 
-  const covers = new Builder(true), sites = [], leaves = []; // shop pictures, rooms, and everything that swings
+  const covers = lit(), sites = [], leaves = []; // shop pictures, rooms, and everything that swings
   const layers = []; // per tile: the big shapes, and small things hidden at a distance
   let done = 0, slice = performance.now();
   const wires = new Map();
   for (const t of data.tiles) {
-    const B = { asphalt: new Builder(), foot: new Builder(), plot: new Builder(), green: new Builder(), kerb: new Builder(), median: new Builder(), marks: new Builder(), facade: new Builder(true), wall: new Builder(true), trim: new Builder(true), fence: new Builder(), signs: new Builder(), boards: new Builder(), tanks: [], bushes: [] };
+    const B = { asphalt: new Builder(), foot: new Builder(), plot: new Builder(), green: new Builder(), kerb: new Builder(), median: new Builder(), marks: new Builder(), facade: lit(), wall: new Builder(true), trim: new Builder(true), fence: new Builder(), signs: new Builder(), boards: new Builder(), tanks: [], dishes: [], bushes: [] };
     const cell = new THREE.Group(), detail = new THREE.Group(); group.add(cell, detail); tiles.set(key(t.i, t.j), t); const swaps = []; layers.push({ t, cell, detail, swaps });
     for (const r of t.asphalt) B.asphalt.flat(r, 0, 3.4);
     for (const r of t.foot) B.foot.flat(r, KERB, 2.4);
@@ -237,6 +260,7 @@ export async function createCity(data, mats, onProgress) {
       list.forEach(([x, z, yaw, , c], index) => parked.push({ kind, x: x / 100, z: z / 100, yaw, color: cols[c % cols.length], mesh: m, index }));
     }
     add(instanced(new THREE.CylinderGeometry(0.62, 0.66, 1.4, 12).translate(0, 0.7, 0), mats.wall_plain, B.tanks, ([x, y, z, s]) => { o.position.set(x, y, z); o.scale.setScalar(s); }));
+    add(instanced(dish, mats.painted, B.dishes, ([x, z, y, s]) => { o.position.set(x, y, z); o.rotation.y = 2.2 + (x % 1) * 0.3; o.scale.setScalar(s); }));
     for (const k of Object.keys(props)) { const list = t.prop.filter((p) => p[3] === k); add(instanced(props[k], mats.painted, list, ([x, z, yaw]) => { at(x, z); o.rotation.y = yaw + Math.PI / 2; })); for (const [x, z] of list) collision.addCircle(x / 100, z / 100, PROPS[k].r * 0.8, 1); }
     for (const k of [0, 1, 2]) add(instanced(scars[k], mats.scar, t.scar.filter((p) => p[3] === k), ([x, z, yaw, , c]) => { at(x, z, 0.012); o.rotation.y = yaw; o.scale.setScalar(k === 2 ? 0.8 : c); }, false));
     const gates = t.gate.flatMap(([x, z, yaw, w]) => { const n = Math.max(1, Math.round(w / 210)), out = []; for (let i = 0; i < n; i++) { const d = (i + 0.5) / n * w - w / 2; out.push([x + Math.cos(yaw) * d, z - Math.sin(yaw) * d, yaw]); } return out; });
@@ -314,6 +338,7 @@ export function prune(data, clear) {
   data.poles = data.poles.map(([n, ...run]) => [n, ...run.filter(([x, z]) => !clear(x / 100, z / 100, 1))]);
 }
 
+const lit = () => { const b = new Builder(true); b.l = []; b.lamp = 0; return b; }; // remembers which windows have a light on at night
 const key = (i, j) => i * 1000 + j;
 const hump = (d) => (Math.abs(d) < HUMP_LEN ? HUMP_H * 0.5 * (1 + Math.cos((Math.PI * d) / HUMP_LEN)) : 0);
 const norm = (x, y, z) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };

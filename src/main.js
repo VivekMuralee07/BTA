@@ -59,6 +59,7 @@ async function boot() {
   const mats = makeMaterials(textures);
   const plan = planLand(map); prune(map, plan.clear); clearSite(map); await new Promise((r) => setTimeout(r));
   const world = await createCity(map, mats, (p) => progress(0.5 + p * 0.45)); world.roads = [...map.roads, ...plan.roads]; world.walks = [...map.walks, ...plan.walks]; buildLand(world, plan, map, mats, textures);
+  gfx.lamps(map.poles.flatMap(([, ...run]) => run.map(([x, z, yaw]) => [x / 100 + Math.sin(yaw) * 1.95, 6.9, z / 100 + Math.cos(yaw) * 1.95])));
   const input = new Input(), car = new Car(world, mats), follow = new FollowCamera(world), sound = new Sound();
   gfx.scene.add(world.group, car.mesh.root); car.scene = gfx.scene; car.player = true;
   const fx = new Particles(gfx.scene), traffic = new Traffic(world, mats, gfx.scene, fx), crowd = new Crowd(gfx.scene, people), walkers = new Walkers(world, crowd, traffic.signals), foot = new OnFoot(world, crowd);
@@ -71,8 +72,8 @@ async function boot() {
   const places = new Places(world, gfx.scene, foot, walkers, sound, say, mats), heist = places.heist = new Heist(world, gfx.scene, foot, walkers, police, sound, say, store); heist.other = () => places.darts; police.rooms = places.venues; crowd.room = (x, z) => places.venues.room(x, z);
 
   const setQuality = (q) => {
-    gfx.setQuality(q, follow.cam); $('quality').textContent = gfx.quality === 'high' ? 'Graphics: High' : 'Graphics: Low';
-    walkers.target = gfx.preset.people; walkers.range = Math.min(120, gfx.preset.near + 10); traffic.target = gfx.preset.traffic; traffic.range = gfx.preset.far * 0.8; store.set('quality', gfx.quality); places.low = gfx.quality === 'low';
+    gfx.setQuality(q, follow.cam); $('quality').textContent = `Graphics: ${{ low: 'Low', high: 'High', ultra: 'Ultra' }[gfx.quality]}`;
+    walkers.target = gfx.preset.people; walkers.range = Math.min(gfx.quality === 'ultra' ? 150 : 120, gfx.preset.near + 10); traffic.target = gfx.preset.traffic; traffic.range = gfx.preset.far * 0.8; store.set('quality', gfx.quality); places.low = gfx.quality === 'low'; if (gfx.rich) crowd.sharpen();
   };
   setQuality(store.get('quality') || 'high');
   const fullscreen = async () => {
@@ -172,7 +173,11 @@ async function boot() {
   $('play').onclick = () => { ready(); story.life.wake(); };
   $('menu').onclick = () => pause(true); $('resume').onclick = () => pause(false);
   $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : fullscreen());
-  $('quality').onclick = () => setQuality(gfx.quality === 'high' ? 'low' : 'high');
+  $('quality').onclick = () => setQuality({ low: 'high', high: 'ultra', ultra: 'low' }[gfx.quality]);
+  const W = gfx.weather, HOURS = ['auto', 'day', 'evening', 'night'], SKIES = ['auto', 'clear', 'rain'], NAMES = { auto: 'changes by itself', day: 'day', evening: 'evening', night: 'night', clear: 'clear', rain: 'rain' }, after = (l, x) => l[(l.indexOf(x) + 1) % l.length];
+  const hours = (h, sky, sharp) => { W.set(h, sky, sharp); $('hour').textContent = `Time: ${NAMES[W.time]}`; $('sky').textContent = `Weather: ${NAMES[W.sky]}`; store.set('hour', W.time); store.set('sky', W.sky); };
+  hours(HOURS.includes(store.get('hour')) ? store.get('hour') : 'auto', SKIES.includes(store.get('sky')) ? store.get('sky') : 'auto', true);
+  $('hour').onclick = () => hours(after(HOURS, W.time), null, true); $('sky').onclick = () => hours(null, after(SKIES, W.sky), true); W.onThunder = (late) => setTimeout(() => sound.thunder(), late * 1000);
   // The map: tap the small one to open it. Nothing moves while it is open
   const big = new MapScreen(atlas, nav, here, { deep: (x, z) => world.waterAt(x, z) > 0.6, marks: () => [...(foot.active ? [[car.x, car.z, '#22a35a']] : []), ...(story.run ? story.dots() : [])], open: (on) => { if (on) { $('panel').hidden = true; playing = false; input.release(); sound.pause(true); } else pause(false); }, start: () => buzz(15), change: () => {} });
   $('mapopen').onclick = $('chart').onclick = () => { if (!over) big.show(true); }; addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && $('start').hidden) big.show(!big.open); }); nav.onArrive = (p) => { if (p.quiet) return; say(`You have arrived: ${p.title}`); sound.bell(); buzz(60); };
@@ -202,8 +207,23 @@ async function boot() {
 
   // With the garage or the wardrobe open, the picture moves over to make room, and leaves in front of the car are cut away
   let moved = false; const aside = (on) => { const c = follow.cam; c.near = on === 'car' ? Math.max(0.3, follow.dist - 2.7) : 0.3; if (on) c.setViewOffset(innerWidth, innerHeight, innerWidth * 0.27, 0, innerWidth, innerHeight); else if (moved) c.clearViewOffset(); moved = on; };
+  // Lamps of every vehicle: two in front, two behind, and the pool of light ahead of it
+  const LAMP = { auto: [0.42, 0.72, 1.25, 1.25, 1], bike: [0, 0.85, 0.75, 0.85, 1], moto: [0, 0.9, 0.9, 0.95, 1], car: [0.62, 0.66, 1.85, 1.85], sedan: [0.66, 0.68, 2.1, 2.15], suv: [0.7, 0.85, 2.1, 2.1], police: [0.7, 0.85, 2.1, 2.1], bus: [0.95, 0.95, 4.6, 4.7] };
+  const lights = (shut) => {
+    const G = gfx.glows, k = shut ? 0 : W.lamp || 0, cam = follow.cam; mats.night(k); G.begin(k); if (k > 0.02) {
+      const one = (kind, x, y, z, yaw, mine, brake, dead) => { const [w, h, f, r] = LAMP[kind] || LAMP.car, hl = SPEC[kind]?.hl ?? 2, s = Math.sin(yaw), c = Math.cos(yaw), F = Math.min(f, hl) + 0.06, R = Math.min(r, hl) + 0.06, facing = (cam.position.x - x) * s + (cam.position.z - z) * c, near = Math.hypot(cam.position.x - x, cam.position.z - z);
+        for (const q of w ? [-w, w] : [0]) { if (facing > 0 && !dead) G.put(x + s * F + c * q, y + h, z + c * F - s * q, 3, 2.7, 2.2, w ? 1.1 : 0.9); if (facing < 0) G.put(x - s * R + c * q, y + h + 0.12, z - c * R - s * q, brake ? 2.4 : 0.8, 0.05, 0.03, brake ? 0.7 : 0.42); }
+        if (!mine && !dead && near < 130) G.beam(x + s * hl, y, z + c * hl, yaw, w ? 4.6 : 3, w ? 14 : 10); };
+      for (const v of traffic.moving) if (!v.fall && v.rx !== undefined && v.mode !== 'rest' && v.dmg < 95) one(v.kind, v.rx, v.y || 0, v.rz, v.ryaw ?? v.yaw, false, v.brake);
+      if (!car.fallen) { const m = car.mesh.root; one(car.kind, m.position.x, m.position.y, m.position.z, m.rotation.y, true, car.braking, car.mesh.lamps.lampHead.value === 0); }
+      for (const h of traffic.signals.glow()) G.put(...h);
+    }
+    G.end(gfx.renderer.domElement.height, cam.fov, gfx.scene.fog.far, W.wetness);
+    const r = car.mesh.root, y = r.rotation.y, on = k > 0.02 && !foot.active && car.mesh.lamps.lampHead.value !== 0; mats.beam(r.position.x + Math.sin(y) * car.spec.hl, r.position.y + 0.75, r.position.z + Math.cos(y) * car.spec.hl, Math.sin(y), Math.cos(y), on ? 4.6 * k : 0); if (car.mesh.lamps.lampHead.value) car.mesh.lamps.lampHead.value = 0.35 + 1.1 * (foot.active ? 0 : k);
+    const hall = places.inside; mats.room(hall?.at, hall ? W.lamp : 0, hall?.head ? Math.max(hall.head.info.w * 2, hall.head.info.d) + 1 : 10);
+  };
   const frame = (now) => {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now; if (big.open) { big.step(dt); return; } if (playing && innerWidth > innerHeight) simulate(dt);
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; if (big.open) { big.step(dt); return; } if (playing && innerWidth > innerHeight) simulate(dt);
     const a = acc / STEP; car.render(a); focus.copy(car.mesh.root.position); const smoke = [focus.x + Math.sin(car.yaw) * 1.4, focus.z + Math.cos(car.yaw) * 1.4];
     crowd.begin(dt);
     if (foot.active) { foot.render(a, dt); focus.set(foot.rx, foot.y, foot.rz); eye.set(foot.rx, foot.y, foot.rz); const foe = foot.rag ? null : walkers.list.reduce((p, w) => { const d = Math.hypot(w.x - foot.x, w.z - foot.z); return !w.rag && (w.mode === 'fight' || w.angry > 0) && d < (p?.d ?? 4) ? { d, x: w.x, z: w.z } : p; }, null); if (!story.shoot(follow.cam, dt)) follow.walk(eye, foot.yaw, foot.v, input.lookX, dt, foot.act || foot.rag || foot.clip === 'guard', foe, foot.lv || 0); }
@@ -214,8 +234,8 @@ async function boot() {
     for (const w of walkers.list) if (!w.rag) contacts.put(w.x, w.y, w.z, w.yaw, w.animal ? 0.8 : 0.75, w.animal ? 1.5 : 0.75); if (foot.active && !foot.rag) contacts.put(foot.rx, foot.y, foot.rz, 0, 0.8, 0.8); contacts.end();
     if (car.health < 45 && Math.random() < dt * (car.health > 0 ? 9 : 16)) fx.smoke(smoke[0], 1 + focus.y, smoke[1], car.health < 20);
     fx.mat.uniforms.scale.value = gfx.renderer.domElement.height / (2 * Math.tan(follow.cam.fov * Math.PI / 360)); fx.update(dt);
-    const shut = places.inside; world.cull(focus.x, focus.z, shut ? 75 : gfx.preset.far, shut ? 45 : gfx.preset.near, focus.y); gfx.air(world.open(focus.x, focus.z), focus.y); mats.time.value = now / 1000; aside(story.ui.look); gfx.render(follow.cam, focus, !!shut);
-    if (playing) sound.update(dt, { x: focus.x, z: focus.z, yaw: follow.yaw, car: foot.active ? null : car, foot: foot.active ? foot : null, gas: foot.active ? 0 : input.gas, town: (places.inside ? 0.25 : 1) * (1 - 0.8 * world.open(focus.x, focus.z)), hall: places.inside?.name === 'mall', shore: Math.min(1, Math.max(0, (focus.z - 1250) / 170)) }, traffic.moving);
+    const shut = places.inside; world.cull(focus.x, focus.z, shut ? 75 : gfx.preset.far, shut ? 45 : gfx.preset.near, focus.y); gfx.air(world.open(focus.x, focus.z), focus.y); mats.time.value = (now / 1000) % 3600; lights(!!shut); if (playing) W.step(dt); world.slick = W.wetness; aside(story.ui.look); gfx.render(follow.cam, focus, !!shut);
+    if (playing) sound.update(dt, { x: focus.x, z: focus.z, yaw: follow.yaw, car: foot.active ? null : car, foot: foot.active ? foot : null, gas: foot.active ? 0 : input.gas, rain: W.rain * (places.inside ? 0.25 : 1), night: W.now.night, town: (places.inside ? 0.25 : 1) * (1 - 0.8 * world.open(focus.x, focus.z)), hall: places.inside?.name === 'mall', shore: Math.min(1, Math.max(0, (focus.z - 1250) / 170)) }, traffic.moving);
 
     frames++; if (now - since >= 500) { const fps = Math.round((frames * 1000) / (now - since)); text($('fps'), `${fps}`); if (playing) gfx.adapt(fps, follow.cam); text($('draws'), `${gfx.renderer.info.render.calls} draws`); frames = 0; since = now; }
     if ((hud -= dt) < 0 && playing) { // the panels are redrawn fifteen times a second
