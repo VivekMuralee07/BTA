@@ -20,11 +20,14 @@ export class Sound {
   guard(sharp) { this.#tone(sharp ? 420 : 210, 90, 0.3, 0.08); this.#hiss(sharp ? 2600 : 900, 1, 0.3, 0.07); }
   fall() { this.#tone(85, 38, 0.5, 0.18); this.#hiss(300, 0.6, 0.3, 0.2, 'lowpass'); }
   crash(dv) { const k = Math.min(1, dv / 9); this.#tone(110, 32, 0.7 * k, 0.3); this.#hiss(700, 0.4, 0.8 * k, 0.35, 'lowpass'); this.#hiss(3400, 1.2, 0.35 * k, 0.5, 'bandpass', 0.03); if (k > 0.4) for (let i = 0; i < 6; i++) this.#tone(2400 + Math.random() * 2600, 2000 + Math.random() * 2000, 0.05 * k, 0.08, 'sine', 0.08 + Math.random() * 0.4); }
+  latch() { this.#tone(320, 180, 0.12, 0.05); this.#hiss(700, 1.2, 0.1, 0.22); }
   door() { this.#tone(130, 60, 0.4, 0.09); this.#hiss(900, 1, 0.25, 0.06); }
   glass() { this.#hiss(4200, 0.8, 0.5, 0.3, 'highpass'); for (let i = 0; i < 9; i++) this.#tone(2600 + Math.random() * 3600, 2400 + Math.random() * 2000, 0.06, 0.09, 'sine', Math.random() * 0.35); }
   alarm(n = 7) { for (let i = 0; i < n; i++) { this.#tone(1150, 1150, 0.09, 0.2, 'square', i * 0.5); this.#tone(860, 860, 0.09, 0.2, 'square', i * 0.5 + 0.25); } }
   horn(kind, vol, pan) { const [a, b, len] = kind === 'bus' ? [185, 233, 0.8] : kind === 'auto' || kind === 'bike' || kind === 'moto' ? [560, 566, 0.16] : [415, 523, 0.28]; const twice = Math.random() < 0.5; for (let i = 0; i <= +twice; i++) { this.#tone(a, a, vol, len, 'sawtooth', i * (len + 0.09), pan); this.#tone(b, b, vol * 0.8, len, 'square', i * (len + 0.09), pan); } }
   pour() { this.#hiss(1400, 2, 0.14, 0.7); this.#tone(500, 900, 0.05, 0.6); this.#tone(2300, 2250, 0.09, 0.12, 'sine', 0.75); }
+  till() { this.#tone(1900, 1900, 0.12, 0.08, 'square'); this.#tone(2600, 2580, 0.14, 0.5, 'sine', 0.07); this.#hiss(3000, 1, 0.12, 0.12, 'bandpass', 0.05); }
+  click() { this.#tone(640, 300, 0.35, 0.05, 'square'); this.#hiss(2500, 2, 0.2, 0.04); }
   bounce(k) { this.#tone(190, 95, 0.28 * k, 0.1); this.#hiss(700, 1, 0.12 * k, 0.05); }
   // Music made up as it goes: a beat, a bass line and a tune in an Indian scale. Clear inside, muffled from the street
   music(kind, vol, clear, song = 0) {

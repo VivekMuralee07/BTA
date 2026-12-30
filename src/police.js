@@ -5,7 +5,7 @@ import { CAST } from './world/people.js';
 // Nothing happens until somebody sees it and rings in, or police see it themselves.
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), damp = (k, dt) => 1 - Math.exp(-k * dt);
 const UNITS = [0, 3, 4, 6], ESCAPE = [0, 30, 42, 56], SPEED = [0, 19, 22.5, 26];
-const TEXT = { fight: 'a street fight', theft: 'a stolen vehicle', run: 'a hit and run', officer: 'an attack on an officer', chase: 'still on the run' };
+const TEXT = { fight: 'a street fight', theft: 'a stolen vehicle', run: 'a hit and run', officer: 'an attack on an officer', chase: 'still on the run', shop: 'a shop robbery', bank: 'a bank robbery', vault: 'the vault has been opened', patrol: 'a stolen police car', bang: 'damage to a vehicle' };
 
 export class Police {
   constructor(traffic, walkers, world, car, foot) {
@@ -20,9 +20,11 @@ export class Police {
   // The player did something. It counts once it has been reported.
   crime(kind, x, z) {
     if (kind === 'officer') { if (this.cool <= 0) { this.cool = 7; this.#raise(kind, 'You hit an officer. More units are coming'); } return; }
+    if (kind === 'patrol') { this.last = { x, z }; this.level = Math.max(1, this.level); this.#raise(kind, 'All units'); return; }
+    if (kind === 'bank' || kind === 'vault') { this.last = { x, z }; this.level = kind === 'vault' ? 2 : Math.max(1, this.level); this.met = false; this.#raise(kind, kind === 'vault' ? 'Every unit is on its way' : 'The alarm went off'); this.call = kind === 'vault' ? 7 : 20; return; } // time enough for someone quick
     this.last = { x, z }; const near = this.traffic.moving.find((v) => v.kind === 'police' && Math.hypot(v.x - x, v.z - z) < 48 && this.#clear(v, { x, z })) || this.walkers.list.find((w) => w.cop && !w.rag && Math.hypot(w.x - x, w.z - z) < 40);
     if (near) { if (this.level === 0 || this.cool <= 0) { this.cool = 9; this.#raise(kind, 'The police saw you'); } return; }
-    const rank = { fight: 1, run: 2, theft: 3 }; if (!this.pending || rank[kind] > rank[this.pending]) this.pending = kind;
+    const rank = { bang: 0, fight: 1, run: 2, shop: 3, theft: 3 }; if (!this.pending || rank[kind] > rank[this.pending]) this.pending = kind;
     if (this.walkers.alarm(x, z)) { if (!this.told) { this.told = true; if (this.walkers.list.some((w) => w.caller)) this.say?.('Someone is calling the police'); } }
     if (kind === 'theft') this.owner = this.owner || 9; // the owner notices before long
   }
@@ -60,11 +62,11 @@ export class Police {
     this.hidden = this.seen ? 0 : this.hidden + dt * (this.met ? 1 : 0.3); if (this.seen && this.units.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 40)) this.met = true; if (this.hidden > ESCAPE[this.level]) { this.clear(); this.say?.('You lost the police'); this.onEscape?.(); return; }
     for (const b of [...this.units]) { // too far behind: let another car take over
       const d = Math.hypot(b.x - p.x, b.z - p.z); if (b.mode === 'hunt' && !b.officer && (d > 240 || (b.stuck > 7 && d > 45))) { this.units.splice(this.units.indexOf(b), 1); if (d > 90) t.drop(b); else t.standDown(b); continue; }
-      const den = this.foot.active ? this.rooms?.within(p.x, p.z) : null; if (den && b.mode === 'hunt' && !b.officer && this.hidden < 18 && (b.rested2 ?? 0) < this.clock) { const door = den.toWorld(0.6, 2.4), e = Math.hypot(b.x - door[0], b.z - door[1]); if (e < (b.stuck > 1.5 || Math.hypot(b.vx, b.vz) < 1.5 ? 85 : 22) && Math.hypot(b.vx, b.vz) < 3.5) this.#stepOut(b); } // follow the player indoors
+      const den = this.foot.active ? this.rooms?.within(p.x, p.z) : null; if (den && b.mode === 'hunt' && !b.officer && this.hidden < 18 && (b.rested2 ?? 0) < this.clock) { const door = den.toWorld(den.door ?? 0.6, 2.4), e = Math.hypot(b.x - door[0], b.z - door[1]); if (e < (b.stuck > 1.5 || Math.hypot(b.vx, b.vz) < 1.5 ? 85 : 22) && Math.hypot(b.vx, b.vz) < 3.5) this.#stepOut(b); } // follow the player indoors
       const slow = this.foot.active || Math.abs(this.car.speed) < 1.6; if (b.mode === 'hunt' && !b.officer && slow && d < (b.stuck > 2 ? 38 : 15) && Math.hypot(b.vx, b.vz) < 3.5 && (b.rested2 ?? 0) < this.clock && this.#clear(b, p)) this.#stepOut(b);
     }
     // Being held: fills while an officer has a hand on the player
-    const held = this.walkers.list.some((w) => w.cop && !w.rag && w.mode === 'cop' && !w.act && Math.hypot(w.x - p.x, w.z - p.z) < (this.foot.active ? 1.45 : 3.1)) && (this.foot.active ? !this.foot.act : Math.abs(this.car.speed) < 1.2);
+    const held = this.walkers.list.some((w) => w.cop && !w.rag && w.mode === 'cop' && !w.act && Math.abs((w.y || 0) - (p.y || 0)) < 1.4 && Math.hypot(w.x - p.x, w.z - p.z) < (this.foot.active ? 1.45 : 3.1)) && (this.foot.active ? !this.foot.act : Math.abs(this.car.speed) < 1.2);
     this.arrest = clamp(this.arrest + (held ? dt / (this.foot.active && this.foot.v > 1 ? 3 : 1.7) : -dt * 0.8), 0, 1); if (this.arrest >= 1) { this.arrest = 0; this.onBusted?.(); }
   }
 
@@ -80,9 +82,9 @@ export class Police {
     const p = this.who, b = w.unit, d = Math.hypot(p.x - w.x, p.z - w.z), W = this.walkers, run = W.crowd.models[w.who].clips.run.speed; let tx = p.x, tz = p.z, stop = this.foot.active ? 0.95 : 2.6;
     if (!this.level) { w.over = true; return true; }
     const den = this.foot.active ? this.rooms?.within(p.x, p.z) : null, mine = this.rooms?.within(w.x, w.z); const chase = d < (den ? 95 : 38) && !(!this.foot.active && Math.abs(this.car.speed) > 4 && d > 7);
-    if (w.angry > 0 && this.foot.active && d < 6) { w.angry -= dt; W.square(w, dt, this.foot, 12); return true; } // it has turned into a fight
+    if (w.angry > 0 && this.foot.active && d < 6 && (w.lv || 0) === (this.foot.lv || 0)) { w.angry -= dt; W.square(w, dt, this.foot, 12); return true; } // it has turned into a fight
     if (!chase) { tx = b.x; tz = b.z; stop = 1.5; const e = Math.hypot(tx - w.x, tz - w.z); if (e < 1.9 || d > 90 || !this.units.includes(b)) { w.over = true; b.officer = null; b.rested2 = this.clock + 2; return true; } }
-    if ((chase ? den : null) !== mine) { const v = mine || den, from = v.toWorld(0.6, mine ? -1.6 : 2.4), to = v.toWorld(0.6, mine ? 2.4 : -1.6), near = Math.hypot(from[0] - w.x, from[1] - w.z) < 1.1 || (w.gate && this.clock - w.gate < 3); if (near && !w.gate) w.gate = this.clock; [tx, tz] = near ? to : from; stop = 0; } else w.gate = 0; // in and out by the door
+    const on = this.foot.active ? this.foot.lv || 0 : 0, leg = mine || (chase && den) ? W.rooms.way(w, tx, tz, chase ? on : 0) : null; if (leg) { [tx, tz] = leg; stop = 0; } // in and out by the door
     const e = Math.hypot(tx - w.x, tz - w.z), v = e > stop ? Math.min(4.9, 1.2 + e * 1.6) : 0, ox = w.x, oz = w.z, solids = [this.car, ...this.units, ...this.traffic.parkedNear(w.x, w.z)]; if ((w.think = (w.think || 0) - dt) <= 0) { w.think = 0.12; w.head = this.#way(w, tx, tz, solids); } w.yaw += wrap(w.head - w.yaw) * damp(12, dt);
     w.clip = v > 2.4 ? 'run' : v > 0 ? 'walk' : 'guard'; if (v > 2.4) w.t += dt * (v / run - 1); w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; if (this.world.waterAt(w.x, w.z) > 0.8) { w.x = ox; w.z = oz; w.clip = 'guard'; } W.solid(w); W.block(w, solids);
     if (v && Math.hypot(w.x - ox, w.z - oz) < v * dt * 0.3 && (w.jam = (w.jam || 0) + dt) > 0.8) { w.jam = 0; w.turn = -(w.turn || 1); } return true;
@@ -160,7 +162,7 @@ export class Police {
   }
   render() {
     const { m, glow } = this.beacon; let n = 0; const t = performance.now() / 1000;
-    for (const b of [...this.traffic.moving, ...this.traffic.own]) {
+    for (const b of [...this.traffic.moving, ...this.traffic.own, this.car]) {
       if (b.kind !== 'police' || n > 38 || (b.mode === 'rest' && this.traffic.moving.includes(b))) continue; const on = b.mode === 'hunt', x = b.rx ?? b.x, z = b.rz ?? b.z, a = b.mode === 'rest' ? b.yaw : b.ryaw ?? b.yaw, s = Math.sin(a), c = Math.cos(a);
       for (const q of [-1, 1]) { const lit = on && Math.sin(t * 22 + (b.x0 ??= Math.random() * 6)) * q > 0 && Math.sin(t * 44) > -0.7; O.position.set(x + c * q * 0.36, 1.83 + (b.y || 0), z - s * q * 0.36); O.rotation.set(0, a, 0); O.scale.setScalar(1); O.updateMatrix(); m.setMatrixAt(n, O.matrix); C.set(q > 0 ? '#ff1d12' : '#1a50ff').multiplyScalar(lit ? 1.6 : 0.22); m.setColorAt(n, C); O.position.y = 1.9 + (b.y || 0); O.rotation.set(0, 0, 0); O.scale.setScalar(lit ? 3 : 0.001); O.updateMatrix(); glow.setMatrixAt(n, O.matrix); C.set(q > 0 ? '#ff2a18' : '#2b62ff').multiplyScalar(0.8); glow.setColorAt(n, C); n++; }
     }

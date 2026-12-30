@@ -18,11 +18,11 @@ export class OnFoot {
   rise() { const d = this.doing; this.doing = null; if (d?.out) { this.x = this.px = d.out[0]; this.z = this.pz = d.out[1]; } }
 
   // Swing at whoever is nearest in front, or where the stick points
-  attack(people, aim, heavy = false) {
+  attack(people, aim, heavy = false, vehicles = []) {
     if (this.rag || this.busy || !this.active || this.stun > 0 || this.swim) return; if (this.doing) this.rise(); if (this.act) { if (this.act.t > this.act.hit * 0.6) this.again = heavy ? 2 : 1; return; } this.again = 0; if (this.st < 5) { this.onTired?.(); return; }
     const want = aim ?? this.yaw; let best = null, bs = 1e9;
-    for (const w of people) { if (w.animal || w.rag || w.mode === 'down') continue; const dx = w.x - this.x, dz = w.z - this.z, d = Math.hypot(dx, dz); if (d > 2.7 || this.world.collision.clearFraction(this.x, this.z, w.x, w.z, 0.5) < 1) continue; const s = d + Math.abs(wrap(Math.atan2(dx, dz) - want)) * 0.8 + (w.mode === 'fight' ? -0.6 : 0); if (s < bs && (d < 1.3 || Math.abs(wrap(Math.atan2(dx, dz) - want)) < 1.5)) { bs = s; best = w; } }
-    this.chain = this.since < 0.8 ? (this.chain + 1) % LIGHT.length : 0; startMove(this, heavy ? HEAVY[this.heavy++ % 2] : LIGHT[this.chain]); this.guard = 0; this.foe = best; if (!best && aim !== undefined) this.yaw = aim; this.onSwing?.();
+    for (const w of people) { if (w.animal || w.rag || w.mode === 'down' || Math.abs((w.y || 0) - this.y) > 1.4) continue; const dx = w.x - this.x, dz = w.z - this.z, d = Math.hypot(dx, dz); if (d > 2.7 || this.world.collision.clearFraction(this.x, this.z, w.x, w.z, 0.5) < 1) continue; const s = d + Math.abs(wrap(Math.atan2(dx, dz) - want)) * 0.8 + (w.mode === 'fight' ? -0.6 : 0); if (s < bs && (d < 1.3 || Math.abs(wrap(Math.atan2(dx, dz) - want)) < 1.5)) { bs = s; best = w; } }
+    this.chain = this.since < 0.8 ? (this.chain + 1) % LIGHT.length : 0; startMove(this, heavy ? HEAVY[this.heavy++ % 2] : LIGHT[this.chain]); this.guard = 0; this.foe = best; this.bang = null; if (!best) { let bd = 1.5; for (const b of vehicles) { const s = Math.sin(b.yaw), c = Math.cos(b.yaw), dx = this.x - b.x, dz = this.z - b.z, f = Math.max(-b.spec.hl, Math.min(b.spec.hl, dx * s + dz * c)), l = Math.max(-b.spec.hw, Math.min(b.spec.hw, dx * c - dz * s)), x = b.x + f * s + l * c, z = b.z + f * c - l * s, d = Math.hypot(this.x - x, this.z - z); if (d < bd && d > 0.01) { bd = d; this.bang = { b, x, z, nx: (x - this.x) / d, nz: (z - this.z) / d }; } } if (this.bang) this.yaw = Math.atan2(this.bang.nx, this.bang.nz); } if (!best && !this.bang && aim !== undefined) this.yaw = aim; this.onSwing?.();
   }
   block(on) { if (on && !this.rag && !this.busy && this.active && !this.swim) { if (!(this.guard > 0)) this.raised = 0; this.guard = 1; if (this.doing) this.rise(); } else this.guard = 0; }
   dodge(heading) { if (this.rag || this.stun > 0 || this.st < 14 || this.evade > 0 || this.swim) return; this.st -= 14; this.evade = 0.3; this.act = null; this.kx = Math.sin(heading) * 7.5; this.kz = Math.cos(heading) * 7.5; this.onSwing?.(); }
@@ -37,7 +37,9 @@ export class OnFoot {
   #live() { this.body ??= Body.start(this.crowd, CAST.player, this.act ? 'guard' : this.clip, this.t); }
 
   // mx, my: stick, -1 to 1. view: where the camera looks
-  step(mx, my, run, view, vehicles, dt, people = []) {
+  step(...a) { const C = this.world.collision; C.floor = this.lv || 0; this.#step(...a); C.floor = 0; this.lv = this.rooms ? this.rooms.level(this.x, this.z, this.y) : 0; }
+  #step(mx, my, run, view, vehicles, dt, people = []) {
+    if (people.length) people = people.filter((w) => Math.abs((w.y || 0) - this.y) < 1.4);
     this.px = this.x; this.pz = this.z; const push = Math.min(1, Math.hypot(mx, my)), W = this.world; this.calm += dt; this.since += dt; if (this.calm > 8 && this.hp > 0) this.hp = Math.min(100, this.hp + dt * 3);
     this.st = Math.min(100, this.st + (this.act || this.guard ? 5 : this.v > 4 ? 6 : 19) * dt); this.poise = Math.max(0, this.poise - 8 * dt); this.evade = Math.max(0, this.evade - dt); this.stun = Math.max(0, this.stun - dt); this.drunk = Math.max(0, this.drunk - dt / 40); if (this.guard > 0) this.raised = (this.raised || 0) + dt; this.vf = this.vl = 0;
     if (this.rag) {
@@ -50,14 +52,14 @@ export class OnFoot {
     if (this.act) {
       const a = this.act, f = this.foe; a.t += dt * a.rate; this.v *= 1 - damp(12, dt); this.since = 0;
       if (f && !f.rag) { const dx = f.x - this.x, dz = f.z - this.z, d = Math.hypot(dx, dz); this.yaw += wrap(Math.atan2(dx, dz) - this.yaw) * damp(16, dt); if (!a.done && d > 1 && d < 2.8) { const v = Math.min(4.6, (d - 0.95) * 9); this.x += (dx / d) * v * dt; this.z += (dz / d) * v * dt; this.vf = v; } }
-      if (!a.done && a.t > a.hit) { a.done = true; if (f && !f.rag && W.collision.clearFraction(this.x, this.z, f.x, f.z, 0.5) === 1) strike(this, f, a.name, 13, (dmg, dx, dz, p) => this.onLand?.(f, dmg, dx, dz, p, a.name)); }
+      if (!a.done && a.t > a.hit) { a.done = true; if (this.bang && !f) this.onBang?.(this.bang, a.name); if (f && !f.rag && W.collision.clearFraction(this.x, this.z, f.x, f.z, 0.5) === 1) strike(this, f, a.name, 13, (dmg, dx, dz, p) => this.onLand?.(f, dmg, dx, dz, p, a.name)); }
       if (a.t > a.end) { this.act = null; if (this.again) this.attack(people, heading ?? undefined, this.again === 2); }
     } else if (this.busy) { this.v = 0; this.t += dt; this.busy.t += dt; this.yaw += wrap(this.busy.yaw - this.yaw) * damp(9, dt); this.clip = 'force'; if (push > 0.5) this.busy = null; else if (this.busy.t > this.busy.end) { const b = this.busy; this.busy = null; b.then(); return; } }
     const deep = W.waterAt(this.x, this.z); this.swim = deep > (this.swim ? 1.15 : 1.35);
     if (!this.act && !this.busy) {
       const stance = (tense && !run) || this.guard > 0, wade = deep > 0.3 ? Math.max(0.35, 1 - deep * 0.55) : 1, c = this.crowd.models[CAST.player].clips;
-      let want = push < 0.08 || this.stun > 0 ? 0 : this.swim ? 0.5 + push * (run ? 1.6 : 0.8) : stance ? push * (this.guard > 0 ? 0.9 : 1.7) : (run ? 5.8 : 0.5 + push * 1.4) * wade;
-      if (!this.swim && want) { const s = Math.sin(heading), k = Math.cos(heading), up = (W.baseAt(this.x + s * 0.5, this.z + k * 0.5) - W.baseAt(this.x - s * 0.5, this.z - k * 0.5)); want *= up > 0.12 ? Math.max(0, 1 - (up - 0.12) * 1.1) : up < -0.4 ? 0.75 : 1; } // slower uphill
+      let want = push < 0.08 || this.stun > 0 ? 0 : this.swim ? 0.5 + push * (run ? 1.6 : 0.8) : stance ? push * (this.guard > 0 ? 0.9 : 1.7) : (run ? 5.8 : 0.5 + push * 1.4) * wade * (1 - (this.load || 0));
+      if (!this.swim && want && !this.rooms?.inside) { const s = Math.sin(heading), k = Math.cos(heading), up = (W.baseAt(this.x + s * 0.5, this.z + k * 0.5) - W.baseAt(this.x - s * 0.5, this.z - k * 0.5)); want *= up > 0.12 ? Math.max(0, 1 - (up - 0.12) * 1.1) : up < -0.4 ? 0.75 : 1; } // slower uphill
       this.v += (want - this.v) * damp(want > this.v ? 5 : 9, dt); if (this.v < 0.05) this.v = 0;
       if (stance && near && heading !== null) { const to = Math.atan2(near.x - this.x, near.z - this.z); this.yaw += wrap(to - this.yaw) * damp(9, dt); this.vf = this.v * Math.cos(heading - to); this.vl = this.v * Math.sin(heading - to); this.x += Math.sin(heading) * this.v * dt; this.z += Math.cos(heading) * this.v * dt; }
       else { if (heading !== null) this.yaw += wrap(heading - this.yaw) * damp(this.swim ? 4 : 10, dt); else if (near) this.yaw += wrap(Math.atan2(near.x - this.x, near.z - this.z) - this.yaw) * damp(7, dt); this.vf = this.v; this.x += Math.sin(this.yaw) * this.v * dt; this.z += Math.cos(this.yaw) * this.v * dt; }
@@ -70,7 +72,7 @@ export class OnFoot {
       for (const o of b.spec.offs) { const dx = this.x - b.x - s * o, dz = this.z - b.z - c * o, d = Math.hypot(dx, dz), r = b.spec.hw + 0.28; if (d >= r || d < 1e-4) continue; const nx = dx / d, nz = dz / d, hit = (b.vx || 0) * nx + (b.vz || 0) * nz; this.x += nx * (r - d); this.z += nz * (r - d); if (hit > 2.6) { this.hp -= hit * 4; this.calm = 0; [this.x, this.z] = W.collision.walk(this.px, this.pz, this.x, this.z, 0.27); this.hurl([b.vx * 0.8 + nx * 1.5, 0.8 + hit * 0.13, b.vz * 0.8 + nz * 1.5], 1.6); this.onHit?.(hit, b); return; } }
     }
     [this.x, this.z] = W.collision.walk(this.px, this.pz, this.x, this.z, 0.28);
-    if (!this.swim && W.baseAt(this.x, this.z)) { const e = 0.6, gx = (W.baseAt(this.x + e, this.z) - W.baseAt(this.x - e, this.z)) / (2 * e), gz = (W.baseAt(this.x, this.z + e) - W.baseAt(this.x, this.z - e)) / (2 * e), g = Math.hypot(gx, gz); if (g > 0.95) [this.x, this.z] = W.collision.walk(this.x, this.z, this.x - gx / g * 3.5 * dt, this.z - gz / g * 3.5 * dt, 0.28); } // too steep to stand on
+    if (!this.swim && !this.rooms?.inside && W.baseAt(this.x, this.z)) { const e = 0.6, gx = (W.baseAt(this.x + e, this.z) - W.baseAt(this.x - e, this.z)) / (2 * e), gz = (W.baseAt(this.x, this.z + e) - W.baseAt(this.x, this.z - e)) / (2 * e), g = Math.hypot(gx, gz); if (g > 0.95) [this.x, this.z] = W.collision.walk(this.x, this.z, this.x - gx / g * 3.5 * dt, this.z - gz / g * 3.5 * dt, 0.28); } // too steep to stand on
     // Feet follow the ground down a kerb or slope, but fall under gravity from anything higher
     const ground = this.swim ? W.sea - 1.42 + Math.sin(this.t * 2.2) * 0.04 : W.footAt(this.x, this.z), drop = this.y - ground;
     if (drop > 0.45 && !this.swim) { this.fallV += 9.81 * dt; this.y = Math.max(ground, this.y - this.fallV * dt); if (this.y === ground) { const v = this.fallV; this.fallV = 0; if (v > 6.5) { this.hp -= (v - 6) * 7; this.calm = 0; this.hurl([this.vx * 0.6, 0, this.vz * 0.6]); this.onHit?.(v, null); return; } } } else { this.fallV = 0; this.y += (ground - this.y) * damp(14, dt); if (!this.swim && drop > -0.6) this.y = Math.max(this.y, ground - 0.05); }

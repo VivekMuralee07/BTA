@@ -220,7 +220,9 @@ def stall():
     return dict(w=6, d=4, h=3, eye=(0, -2, 1.7), px=0, light=1, music='', open=1)
 def outbench(x, y): [slab(x - 1.0, y - 0.22 + k * 0.15, 0.42, x + 1.0, y - 0.1 + k * 0.15, 0.46, 'top') for k in range(3)]; [slab(x + s * 0.8 - 0.06, y - 0.2, 0, x + s * 0.8 + 0.06, y + 0.2, 0.42, 'bamboo', 'du') for s in (-1, 1)]; block(x - 1, y - 0.22, x + 1, y + 0.22, 0.45); spot('sit', x - 0.4, y, 0)
 
-info = dict(pub=pub, mall=mall, shack=shack, stall=stall)[NAME]()
+import rooms
+if NAME in rooms.ROOMS: common.WELD = True; LITE.update(rooms.LITTLE); SMALL.update({k: v for k, v in rooms.LITTLE.items() if k in ('boombox', 'ceramic_vase_01', 'brass_vase_01')})
+rooms.setup(globals()); info = dict(pub=pub, mall=mall, shack=shack, stall=stall, **rooms.ROOMS)[NAME]()
 world(info['light'] * (0.35 if not info.get('open') else 1), (0.8, 0.88, 1))
 
 # --- Light map: every flat face gets its own patch at an even number of dots per metre
@@ -243,7 +245,7 @@ def archmesh(which, name):
     o = mesh(name, v, f, None, uv); [o.data.materials.append(CACHE[n]) for n in names]; [setattr(q, 'material_index', m) for q, m in zip(o.data.polygons, mi)]; return o
 inner = [i for i, (_, n) in enumerate(ARCH) if not SURF[n]['ext']]; outer = [i for i, (_, n) in enumerate(ARCH) if SURF[n]['ext']]
 if inner:
-    SIZE = 2048 if NAME == 'mall' else 1024; px = info['px']; rects = None
+    SIZE = info.get('size', 2048 if NAME == 'mall' else 1024); px = info['px']; rects = None
     while not rects: rects = pack(SIZE, px); px *= 0.96
     for i, x, y, w, h, flip in rects: c = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]; c = [c[0], c[3], c[2], c[1]] if flip else c; uv1[i] = [(a / SIZE, b / SIZE) for a, b in c]
     print('light map', SIZE, 'dots per metre', round(px / 0.96, 1), 'faces', len(rects), flush=True)

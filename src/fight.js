@@ -18,7 +18,7 @@ export function startMove(a, name) {
 // The blow counts only if the other is really within reach and in front
 export function strike(a, b, name, power, land) {
   const m = MOVES[name], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1e-4, face = (dx * Math.sin(a.yaw) + dz * Math.cos(a.yaw)) / d;
-  if (d > m.reach || face < 0.55) return false; const tired = 0.55 + 0.45 * Math.min(1, (a.st ?? 100) / 35);
+  if (Math.abs((b.y || 0) - (a.y || 0)) > 1.3 || d > m.reach || face < 0.55) return false; const tired = 0.55 + 0.45 * Math.min(1, (a.st ?? 100) / 35);
   land(power * m.dmg * tired * (0.85 + Math.random() * 0.3), dx / d, dz / d, m.push * tired); return true;
 }
 // Does a raised guard meet a blow coming along (dx, dz)?

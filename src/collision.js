@@ -5,7 +5,8 @@ const CELL = 8;
 const key = (i, j) => i * 100003 + j;
 
 export class CollisionWorld {
-  constructor() { this.grid = new Map(); this.stamp = 0; }
+  // floor: which storey the question is about. Walls marked with a storey exist only there; a wall marked open is a doorway
+  constructor() { this.grid = new Map(); this.stamp = 0; this.floor = 0; }
 
   #insert(item, x0, z0, x1, z1) {
     for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
@@ -16,15 +17,16 @@ export class CollisionWorld {
       }
   }
 
-  addSegment(ax, az, bx, bz, height = 10) {
-    this.#insert({ ax, az, bx, bz, r: 0, height, seen: 0 },
-      Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
+  addSegment(ax, az, bx, bz, height = 10, lv) {
+    const s = { ax, az, bx, bz, r: 0, height, lv, open: false, seen: 0 };
+    this.#insert(s, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)); return s;
   }
 
-  addPolygon(pts, height = 10) {
+  addPolygon(pts, height = 10, lv) {
+    if (pts.length === 2) { this.addSegment(...pts[0], ...pts[1], height, lv); return; }
     pts.forEach(([x, z], i) => {
       const [nx, nz] = pts[(i + 1) % pts.length];
-      this.addSegment(x, z, nx, nz, height);
+      this.addSegment(x, z, nx, nz, height, lv);
     });
   }
 
@@ -32,8 +34,8 @@ export class CollisionWorld {
     this.addPolygon([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], height);
   }
 
-  addCircle(x, z, r, height = 5) { // a zero-length segment with thickness
-    this.#insert({ ax: x, az: z, bx: x, bz: z, r, height, seen: 0 }, x - r, z - r, x + r, z + r);
+  addCircle(x, z, r, height = 5, lv) { // a zero-length segment with thickness
+    this.#insert({ ax: x, az: z, bx: x, bz: z, r, height, lv, open: false, seen: 0 }, x - r, z - r, x + r, z + r);
   }
 
   #near(x0, z0, x1, z1, fn) {
@@ -42,7 +44,7 @@ export class CollisionWorld {
       for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
         const cell = this.grid.get(key(i, j));
         if (!cell) continue;
-        for (const s of cell) if (s.seen !== stamp) { s.seen = stamp; fn(s); }
+        for (const s of cell) if (s.seen !== stamp) { s.seen = stamp; if (!s.open && (s.lv === undefined || s.lv === this.floor)) fn(s); }
       }
   }
 

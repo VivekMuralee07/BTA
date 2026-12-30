@@ -21,7 +21,7 @@ Units are metres: x points east, z points south, y up.
 | `src/minimap.js`, `mapscreen.js` | The map drawing and the round map; the large map with pins |
 | `src/areas.js` | Places listed beside the large map |
 | `src/nav.js` | Way to the pin: route, blue line on the road, turns in words |
-| `src/post.js` | Finish on High: soft shading in corners, glow |
+| `src/post.js` | Finish on High: soft shading in corners, sunbeams, glow |
 | `src/contact.js` | Soft shadows where things meet the ground |
 | `src/damage.js` | Dents, scraped paint, sparks and smoke |
 | `src/collision.js` | Walls and obstacles |
@@ -32,6 +32,8 @@ Units are metres: x points east, z points south, y up.
 | `src/ground.js` | How a vehicle lies on a slope |
 | `src/onfoot.js`, `body.js` | The player on foot; live body movement in a fight |
 | `src/places.js`, `world/venues.js` | Pub, mall, beach shack, tea stall: loading, guests, things to do, beach ball |
+| `src/world/interiors.js` | Rooms behind the doors of most buildings: loading, doors, stairs |
+| `src/heist.js` | Money, the bank, its vault and the getaway |
 | `src/world/city.js` | Builds the streets from the map file |
 | `src/world/materials.js`, `models.js` | Surfaces; vehicles, poles |
 | `src/world/trees.js` | Trees and shrubs built from scans |
@@ -40,6 +42,7 @@ Units are metres: x points east, z points south, y up.
 | `tools/people/` | Converts the character library into `public/people*` |
 | `tools/extract_overture.py` | One-time map download to `data/` |
 | `tools/build_map.py` | Turns `data/` into `public/map/indiranagar.json` |
+| `tools/interiors.py` | Decides which buildings have which rooms; run after `build_map.py` |
 | `tools/names.py` | Street and park names into `public/map/names.json` |
 | `tools/blender/` | Building fronts and rooms, with their light, and tree and grass pictures, made in Blender from CC0 scans |
 | `tools/bake/` | Draws the sign and mural textures |

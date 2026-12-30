@@ -49,10 +49,18 @@ export class Walkers {
     const w = this.list.at(-1); w.clip = 'ride'; this.hurl(w, [b.vx * 0.8 + Math.cos(b.yaw) * b.fall * 1.5, 1.4, b.vz * 0.8 - Math.sin(b.yaw) * b.fall * 1.5], 0.6, 2.5); w.clip = 'idle';
   }
 
-  step(dt, eye, threats) {
+  // Someone pulled out of a vehicle at (x, z), or getting out by themselves to have it out with the player
+  eject(b, x, z, shove, brave = R() < 0.5, who = R() < 0.72 ? pick(CAST.men) : pick(CAST.women), tint = pick(TINTS)) {
+    let path = this.paths[0], bd = 1e9; for (const p of this.paths) { const d = Math.min(Math.hypot(p.p[0][0] - x, p.p[0][1] - z), Math.hypot(p.p.at(-1)[0] - x, p.p.at(-1)[1] - z)); if (d < bd) { bd = d; path = p; } } [x, z] = this.world.collision.walk(b.x, b.z, x, z, 0.25); const speed = this.crowd.models[who].clips.walk.speed;
+    const w = { who, path, s: 0, dir: 1, x, z, y: this.world.footAt(x, z), off: 0, t: 0, size: 0.97, tint, mode: 'walk', clip: 'idle', wait: 0, yaw: b.yaw, natural: speed, pace: speed, hp: 85, brave, victim: true, tough: R() < 0.3 }; this.list.push(w); if (shove) this.hurl(w, shove, 1, 0.5 + R()); else if (brave) this.#fight(w); else this.#flee(w, 8); return w;
+  }
+
+  step(dt, eye, threats) { this.#step(dt, eye, threats); this.world.collision.floor = 0; }
+  #step(dt, eye, threats) {
     this.tick++; this.onRoad.length = 0;
     if (this.tick % 20 === 0) { this.list = this.list.filter((w) => { const keep = !w.over && (w.cop || Math.hypot(w.x - eye.x, w.z - eye.z) < this.range + 15); if (!keep) { w.rag?.end(); w.body?.end(); w.rag = w.body = null; } return keep; }); this.#path(eye); for (let i = 0; i < 10 && this.count < this.most; i++) this.#spawn(eye, false); }
     for (const w of this.list) {
+      this.world.collision.floor = w.lv = this.rooms ? this.rooms.level(w.x, w.z, w.y) : 0; if (w.gate > 0) w.gate = Math.max(0, w.gate - dt);
       w.t += dt * (w.mode === 'walk' || w.mode === 'cross' ? w.pace / w.natural : 1);
       if (w.sx === undefined) { w.sx = w.x; w.sz = w.z; } if (w.act) { w.act.t += dt * (w.act.rate || 1); if (w.act.t > w.act.end) w.act = null; } if (w.st < 100) w.st = Math.min(100, w.st + (w.act ? 2 : 15) * dt); w.poise = Math.max(0, (w.poise || 0) - 9 * dt);
       if (w.kx || w.kz) { w.x += w.kx * dt; w.z += w.kz * dt; const k = Math.exp(-7 * dt); w.kx *= k; w.kz *= k; if (Math.abs(w.kx) + Math.abs(w.kz) < 0.05) w.kx = w.kz = 0; this.#solid(w); }
@@ -80,7 +88,8 @@ export class Walkers {
   #post(w, dt) {
     const p = w.post, f = this.foot; if (w.mode === 'post') { w.fixed = true; w.y = p.y; if (f?.active && w.clip === 'idle' && !f.rag && GONE(w, f.x, f.z) < 3) w.yaw += wrap(FACE(w, f.x, f.z) - w.yaw) * damp(3, dt); else w.yaw += wrap(p.yaw - w.yaw) * damp(4, dt); return; }
     const d = Math.hypot(p.x - w.x, p.z - w.z); if (d < 0.5) { w.x = w.sx = p.x; w.z = w.sz = p.z; w.mode = 'post'; w.clip = p.clip; w.up = p.up; return; }
-    const ox = w.x, oz = w.z, v = w.pace; w.fixed = false; w.up = 0; w.late = (w.late || 0) + dt; if (w.late > 6) { [w.x, w.z] = this.world.collision.walk(ox, oz, ox + (p.x - ox) / d * v * dt, oz + (p.z - oz) / d * v * dt, 0.2, 1.5); w.sx = w.x; w.sz = w.z; w.yaw += wrap(Math.atan2(p.x - ox, p.z - oz) - w.yaw) * damp(6, dt); w.clip = 'walk'; w.y += (this.world.footAt(w.x, w.z) - w.y) * damp(14, dt); return; } // squeezes past the chairs w.bend = (w.bend || 0) * (1 - damp(0.6, dt)); w.yaw += wrap(Math.atan2(p.x - w.x, p.z - w.z) + w.bend - w.yaw) * damp(6, dt); w.clip = 'walk'; w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; this.#solid(w); this.#keep(w); if (Math.hypot(w.x - ox, w.z - oz) < v * dt * 0.4) w.bend = w.bend > 0 ? -1.3 : 1.3; const h = this.world.footAt(w.x, w.z); w.y += (h - w.y) * damp(14, dt);
+    const ox = w.x, oz = w.z, v = w.pace; w.fixed = false; w.up = 0; w.late = (w.late || 0) + dt; if (w.late > 6) { [w.x, w.z] = this.world.collision.walk(ox, oz, ox + (p.x - ox) / d * v * dt, oz + (p.z - oz) / d * v * dt, 0.2, 1.5); w.sx = w.x; w.sz = w.z; w.yaw += wrap(Math.atan2(p.x - ox, p.z - oz) - w.yaw) * damp(6, dt); w.clip = 'walk'; w.y += (this.world.footAt(w.x, w.z) - w.y) * damp(14, dt); return; } // squeezes past the chairs
+    w.bend = (w.bend || 0) * (1 - damp(0.6, dt)); w.yaw += wrap(Math.atan2(p.x - w.x, p.z - w.z) + w.bend - w.yaw) * damp(6, dt); w.clip = 'walk'; w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; this.#solid(w); this.#keep(w); if (Math.hypot(w.x - ox, w.z - oz) < v * dt * 0.4) w.bend = w.bend > 0 ? -1.3 : 1.3; const h = this.world.footAt(w.x, w.z); w.y += (h - w.y) * damp(14, dt);
   }
 
   #stride(w, dt) {
@@ -141,6 +150,8 @@ export class Walkers {
     else if (!w.cop && !w.tough && w.hp < 30 && R() < 0.3) this.#flee(w, 10); return block ? 'block' : fall ? 'fall' : 'hit';
   }
   #react(w, by) { if (w.brave && w.hp > 0) this.#fight(w); else this.#flee(w, 8 + R() * 5); if (w.pal && !w.pal.rag && this.list.includes(w.pal) && w.pal.mode !== 'fight') { if (w.pal.brave) this.#fight(w.pal); else this.#flee(w.pal, 7); } }
+  provoke(w) { w.fixed = false; w.up = 0; this.#fight(w); w.temper = 60; }
+  scatter(w, s) { w.fixed = false; w.up = 0; this.#flee(w, s); }
   #fight(w) { w.mode = 'fight'; w.temper = 26; w.cool = 0.35 + R() * 0.6; }
   #flee(w, s) { w.mode = 'flee'; w.wait = s; w.bend = 0; }
   #after(w) { if (w.cop) { w.mode = 'cop'; return; } if (w.beaten) { w.brave = false; w.pace = w.natural * 0.62; this.#home(w); return; } if (w.angry !== false && w.brave && w.hp > 40 && this.foot?.active && GONE(w, this.foot.x, this.foot.z) < 9) this.#fight(w); else if (this.foot?.active && GONE(w, this.foot.x, this.foot.z) < 14) this.#flee(w, 9); else this.#home(w); }
@@ -161,7 +172,7 @@ export class Walkers {
     if (w.mode === 'stare') { w.wait -= dt; if (f?.active) w.at = [f.x, f.z]; w.yaw += wrap(FACE(w, ...w.at) - w.yaw) * damp(5, dt); if (w.wait < 0) this.#home(w); return true; }
     if (w.mode === 'call') { w.wait -= dt; w.clip = 'phone'; if (w.wait < 0) { w.caller = false; this.onReport?.(w); w.mode = 'stare'; w.at = [f?.x ?? w.x, f?.z ?? w.z]; w.wait = 5; w.clip = 'idle'; } return true; }
     if (w.mode === 'flee') {
-      w.wait -= dt; const away = f?.active ? FACE(w, f.x, f.z) + Math.PI : w.yaw; const ox = w.x, oz = w.z, can = this.crowd.models[w.who].clips.run.speed, v = Math.max(3.1, can * 0.8); w.yaw += wrap(away + w.bend - w.yaw) * damp(7, dt); w.clip = 'run'; w.t += dt * (v / can - 1);
+      w.wait -= dt; const out = this.rooms && w.post && this.rooms.venues.within(w.x, w.z) ? this.rooms.way(w, ...w.post.v.toWorld(w.post.v.door ?? 0.6, 6), 0) : null, away = out ? Math.atan2(out[0] - w.x, out[1] - w.z) : f?.active ? FACE(w, f.x, f.z) + Math.PI : w.yaw; const ox = w.x, oz = w.z, can = this.crowd.models[w.who].clips.run.speed, v = Math.max(3.1, can * 0.8); w.yaw += wrap(away + w.bend - w.yaw) * damp(7, dt); w.clip = 'run'; w.t += dt * (v / can - 1);
       w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; this.#solid(w); if (Math.hypot(w.x - ox, w.z - oz) < v * dt * 0.4) w.bend = w.bend ? -w.bend * 1.25 : (R() < 0.5 ? 1.1 : -1.1); else w.bend *= 1 - damp(0.25, dt);
       if (w.wait < 0) { if (w.victim) { w.victim = false; w.mode = 'call'; w.wait = 4; w.caller = true; } else this.#home(w); } return true;
     }

@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import { CAST } from './world/people.js';
 import { Venues, PLACES } from './world/venues.js';
+import { Interiors } from './world/interiors.js';
 
 // What goes on inside the pub, the mall, on the beach and at the viewpoint:
 // the people there, and everything the player can do.
 const R = Math.random, pick = (a) => a[Math.floor(R() * a.length)], $ = (id) => document.getElementById(id);
-const LABEL = { sit: 'Sit', drink: 'Order a drink', eat: 'Eat', dance: 'Dance', darts: 'Play darts', outfit: 'Try clothes', music: 'Next song', lie: 'Lie down', ball: 'Kick' };
+const LABEL = { sit: 'Sit', drink: 'Order a drink', eat: 'Eat', dance: 'Dance', darts: 'Play darts', outfit: 'Try clothes', music: 'Next song', lie: 'Lie down', ball: 'Kick', trim: 'Haircut' }, PRICE = { drink: 150, eat: 60, trim: 200, outfit: 0 }, HOME = ['duplex1', 'duplex2', 'home1', 'home2'];
 const FOOD = ['You had a masala dosa', 'You had filter coffee and a bun', 'You had idli and vada', 'You had a glass of mosambi juice', 'You had hot chai and biscuits'], ROUND = ['Cheers!', 'One more down. Steady now', 'The room begins to sway', 'Perhaps a glass of water next'];
 const CLOTHES = [['White', '#ffffff'], ['Maroon', '#d98a86'], ['Mustard', '#f0cf7e'], ['Peacock blue', '#8fc4dd'], ['Leaf green', '#a8d6a0'], ['Lilac', '#cdb4e6'], ['Charcoal', '#8b8f96']];
 
 export class Places {
-  constructor(world, scene, foot, walkers, sound, say) {
+  constructor(world, scene, foot, walkers, sound, say, mats) {
     Object.assign(this, { world, foot, walkers, sound, say, low: false, song: 0, venues: new Venues(world, scene, sound), ball: new Ball(world, scene, sound), darts: null, look: 0 });
+    this.rooms = new Interiors(world, this.venues, scene, mats); this.rooms.onEnter = (v) => this.heist?.enter(v); this.rooms.onLeave = (v) => { this.#folk(v, false); this.heist?.leave(v); }; this.rooms.onDoor = () => sound.latch(); foot.rooms = walkers.rooms = this.rooms;
     this.venues.onReady = (v) => { if (v.name === 'shack') { const s = v.spots.find((q) => q.kind === 'ball'); this.ball.put(s.x, s.z); v.spots = v.spots.filter((q) => q !== s); } };
   }
   get list() { return PLACES; }
@@ -21,20 +23,23 @@ export class Places {
     const L = this.walkers.list; if (here === !!v.filled) return; v.filled = here;
     if (!here) { for (const w of L) if (w.post?.v === v) w.over = true; return; }
     v.folk.forEach((s, i) => {
-      if (this.low && !s.staff && i % 2) return; const men = s.who === 'men', who = pick(men ? CAST.men : CAST.women), clips = this.walkers.crowd.models[who].clips, clip = s.clip === 'dance' && R() < 0.5 ? 'dance2' : s.clip === 'sit2' && !s.up && R() < 0.35 ? 'sit' : s.clip, y = s.drop ? this.world.footAt(s.x, s.z) : v.y;
-      L.push({ who, path: this.walkers.paths[0], s: 0, dir: 1, off: 0, x: s.x, z: s.z, y, up: s.up || 0, yaw: s.yaw, t: R() * 9, size: 0.93 + R() * 0.1, tint: this.walkers.tint(), mode: 'post', clip, wait: 0, fixed: true, natural: clips.walk.speed, pace: clips.walk.speed, hp: 100, brave: men ? R() < 0.7 : R() < 0.35, tough: R() < 0.35, post: { v, x: s.x, z: s.z, yaw: s.yaw, clip, up: s.up || 0, y } });
+      if ((this.low && !s.staff && i % 2) || R() > (s.chance ?? 1)) return; const men = s.who === 'men', who = s.guard ? CAST.cop : pick(men ? CAST.men : CAST.women), clips = this.walkers.crowd.models[who].clips, clip = s.clip === 'dance' && R() < 0.5 ? 'dance2' : s.clip === 'sit2' && !s.up && R() < 0.35 ? 'sit' : s.clip, y = s.drop ? this.world.footAt(s.x, s.z) : v.y + (s.lv ? v.head.info.up : 0);
+      L.push({ who, path: this.walkers.paths[0], s: 0, dir: 1, off: 0, x: s.x, z: s.z, y, up: s.up || 0, yaw: s.yaw, t: R() * 9, size: 0.93 + R() * 0.1, tint: this.walkers.tint(), mode: 'post', clip, wait: 0, fixed: true, natural: clips.walk.speed, pace: clips.walk.speed, hp: 100, brave: men ? R() < 0.7 : R() < 0.35, tough: !!s.guard || R() < 0.35, lv: s.lv || 0, staff: !!s.staff, guards: s.guard, post: { v, x: s.x, z: s.z, yaw: s.yaw, clip, up: s.up || 0, y } });
     });
   }
 
   // What the player could do right here
   option() {
-    const f = this.foot; if (!f.active || f.rag || f.busy || f.swim || f.fighting && !f.doing) return null; if (this.darts) return { label: 'Throw', kind: 'throw' }; if (f.doing) return { label: 'Stop', kind: 'stop' };
+    const f = this.foot; if (!f.active || f.rag || f.busy || f.swim || f.fighting && !f.doing) return null; if (this.darts) return { label: 'Throw', kind: 'throw' }; if (this.heist?.lock) return { label: 'Now!', kind: 'vault', s: this.heist.lock.s, v: this.heist.here, offer: {} }; if (f.doing) return { label: 'Stop', kind: 'stop' };
     let best = null, bd = 1.25; const b = this.ball; if (b.live && Math.hypot(b.x - f.x, b.z - f.z) < 1.5 && Math.abs(b.y - f.y) < 1.6) { best = { label: 'Kick', kind: 'ball', d: 0 }; bd = 0.4; }
-    for (const v of this.venues.near(f.x, f.z, 75)) for (const s of v.spots || []) { const d = Math.hypot(s.x - f.x, s.z - f.z) - (s.kind === 'sit' || s.kind === 'lie' ? 0 : 0.35); if (d < bd && !this.walkers.list.some((w) => !w.rag && Math.hypot(w.x - s.x, w.z - s.z) < 0.35)) { bd = d; best = { label: LABEL[s.kind], kind: s.kind, s, v, d }; } } return best;
+    for (const v of this.venues.near(f.x, f.z, 75)) for (const s of v.spots || []) { if (Math.abs(s.y - f.y) > 1.3) continue; const offer = this.heist?.offer(s, v); if (offer === null) continue; const d = Math.hypot(s.x - f.x, s.z - f.z) - (s.kind === 'sit' || s.kind === 'lie' ? 0 : 0.35); if (d < bd && !this.walkers.list.some((w) => !w.rag && Math.hypot(w.x - s.x, w.z - s.z) < 0.35)) { bd = d; best = { label: offer?.label || LABEL[s.kind], kind: s.kind, s, v, d, offer }; } } return best;
   }
 
   use(o, aim) {
     const f = this.foot, s = o.s, go = (clip, end, more = {}) => { f.vx = f.vz = f.v = 0; f.act = null; f.doing = { clip, end, yaw: s.yaw, ...more }; };
+    if (o.offer) { if (!o.offer.time) { this.heist.use(s, o.v); return; } go(o.kind === 'key' ? 'force' : 'force', o.offer.time * (1 + f.drunk * 0.1), { job: 1, after: () => this.heist.done(s, o.v) }); return; }
+    const price = o.v?.site && HOME.includes(o.v.name) ? 0 : PRICE[o.kind]; if (price && !this.heist.pay(price)) return;
+    if (o.kind === 'trim') { go('sit2', 5, { out: [f.x, f.z], after: () => { f.hp = f.st = 100; this.sound.bell(); this.say('A fresh haircut and a head massage. You feel new'); } }); return; }
     if (o.kind === 'throw') return this.#throw(); if (o.kind === 'stop') { f.rise(); return; }
     if (o.kind === 'ball') { this.ball.kick(Math.sin(aim), Math.cos(aim), 7.5 + f.v * 0.8); f.kickAt = 0; f.doing = { clip: 'lowkick', end: 0.55, yaw: aim }; return; }
     if (o.kind === 'sit') { go('sit2', 1e9, { up: s.up || 0, out: [f.x, f.z], rest: 1 }); f.x = f.px = s.x; f.z = f.pz = s.z; return; }
@@ -63,7 +68,9 @@ export class Places {
   step(dt, bodies) { this.ball.step(dt, bodies); }
   update(dt, at, playing) {
     const f = this.foot, V = this.venues; V.update(at.x, at.z); this.#board(dt); this.ball.render(at);
-    for (const v of V.list) if (v.head) { const d = Math.hypot(v.at[0] - at.x, v.at[1] - at.z); this.#folk(v, d < (v.filled ? 105 : 80)); }
+    const cops = this.walkers.list.filter((w) => (w.cop || w.mode === 'flee' || w.mode === 'back') && !w.rag); this.rooms.low = this.low; this.rooms.update(dt, at, f.active && !f.rag ? [f, ...cops] : cops, f.active);
+    const now = this.rooms.inside; if (now?.site && now !== this.last) { if (this.world.time - (now.seen ?? -99) > 60 || now.seen === undefined) this.say(now.title); now.seen = this.world.time; } this.last = now; this.world.time = (this.world.time || 0) + dt;
+    for (const v of V.list) if (v.head) { if (v.site) { this.#folk(v, v.home ? v.inner.visible : v.dist < (v.filled ? 34 : 26)); continue; } const d = Math.hypot(v.at[0] - at.x, v.at[1] - at.z); this.#folk(v, d < (v.filled ? 105 : 80)); }
     const v = V.within(at.x, at.z) || V.near(at.x, at.z, 60).find((q) => q.head?.info.music), inside = V.within(at.x, at.z) === v; this.inside = inside && v ? v : null; let vol = 0; if (v?.head && v.head.info.music) { const d = Math.hypot(v.at[0] - at.x, v.at[1] - at.z); vol = inside ? 1 : v.head.info.open ? 1 / (1 + (d / 14) ** 2) : 0.5 / (1 + (d / 8) ** 2); } if (playing) this.sound.music(v?.head?.info.music, vol, inside || v?.head?.info.open, this.song);
     if (f.doing?.rest) { f.hp = Math.min(100, f.hp + dt * 6); f.drunk = Math.max(0, f.drunk - dt / 25); }
   }

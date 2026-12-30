@@ -17,16 +17,19 @@
 
   <div id="hud" hidden>
     <button id="mapopen" type="button" aria-label="Open the map"><canvas id="map" width="290" height="290"></canvas><span>Map</span></button>
+    <div id="top">
     <div id="guide" hidden><svg id="garrow" viewBox="0 0 24 24"><path fill="#fff" fill-rule="evenodd" d=""/></svg><div><b id="gdist"></b><span id="gtext"></span></div><small id="gleft"></small></div>
+    <div id="alert" hidden><span id="pips"><i></i><i></i><i></i></span><b id="alerttext"></b><em id="hold"><i></i></em></div>
+    <p id="say"></p>
+    </div>
     <div id="bars">
       <label>You<span><i id="me"></i></span></label>
       <label id="breath">Breath<span><i id="st"></i></span></label>
       <label id="car">Car<span><i id="hp"></i></span></label>
+      <p id="money"><b id="cash"></b> <em id="loot"></em></p>
       <small><b id="fps">--</b> fps <span id="draws"></span></small>
     </div>
-    <div id="alert" hidden><span id="pips"><i></i><i></i><i></i></span><b id="alerttext"></b><em id="hold"><i></i></em></div>
     <canvas id="darts" width="320" height="320" hidden></canvas>
-    <p id="say"></p>
     <p id="wreck" hidden>This vehicle is wrecked. Get out and find another.</p>
     <button id="menu" type="button" aria-label="Menu">☰</button>
     <div id="speed"><b>0</b><span>km/h</span><em>N</em></div>
@@ -60,7 +63,7 @@
 
   <div id="start">
     <h1>Namma Indiranagar</h1>
-    <p id="msg">The real streets around 100 Feet Road and 12th Main, with hills, a beach, a mall and a pub to explore. Tap the round map to drop a pin, then follow the blue line. Drive, walk, swim, dance, pick a fight. If someone reports you, the police come looking.</p>
+    <p id="msg">The real streets around 100 Feet Road and 12th Main, with hills, a beach, a mall and a pub. Walk up to most doors and they open. Take any vehicle you like, driver or not. The bank on 100 Feet Road has a vault. Tap the round map to drop a pin, then follow the blue line.</p>
     <button id="play" type="button" disabled>Loading</button>
     <small id="build"></small>
   </div>

@@ -7,8 +7,15 @@ import { rng, poleModel, barricade, VEHICLES, FAR, PAINTS, SPEC, PROPS, propMode
 // Builds the streets from public/map/indiranagar.json, tile by tile, so that
 // whole tiles out of view cost nothing. See tools/build_map.py for the data.
 export const KERB = 0.13;
+const BOARDS = { kirana: [0, 21], cafe: [1, 18, 4, 9, 24], salon: [28, 14], boutique: [5, 7, 17, 16], office: [26, 30, 14], gadgets: [11, 8], bank: [0] };
 const FLOOR = 3.2, BAY = 3.2, ATLAS = 4, ROWS = 5;
-const SMALL = new Set(['kerb', 'fence', 'gate', 'marks']);
+const SMALL = new Set(['kerb', 'fence', 'marks', 'trim']);
+// What stands out from the wall in each picture of the facade: [left, right, bottom, top, depth, kind], in metres on a 3.2 m bay
+const SHADE = (a, b, y, d = 0.52) => [a, b, y, y + 0.1, d, 0], SILL = (a, b, y) => [a, b, y - 0.07, y, 0.12, 0], PIPE = [2.7, 2.8, 0, 3.2, 0.12, 1];
+const RELIEF = {
+  0: [SHADE(0.65, 2.55, 2.4), SILL(0.75, 2.45, 0.95)], 1: [SHADE(0.3, 2.9, 2.4), SILL(0.4, 2.8, 0.85)], 2: [SHADE(0.2, 2.95, 2.38)], 3: [PIPE], 4: [SHADE(0.25, 1.5, 2.4), SHADE(1.7, 2.95, 2.4), SILL(0.35, 1.4, 0.85), SILL(1.8, 2.85, 0.85)], 5: [SHADE(0.22, 1.92, 2.35), SILL(0.32, 1.82, 0.95), [2.03, 2.62, 1.1, 1.52, 0.34, 2]],
+  7: [SILL(0.2, 3, 0.62), [-0.08, 0.16, 0, 3.2, 0.12, 3], [3.04, 3.28, 0, 3.2, 0.12, 3]], 9: [[0.1, 3.1, 2.52, 2.68, 0.22, 1]], 11: [[0.2, 3, 2.45, 2.55, 0.16, 1]], 12: [SHADE(0.15, 3.05, 2.58)], 13: [SHADE(0.5, 2.7, 2.4), SILL(0.6, 2.6, 0.98)], 15: [PIPE, [0.55, 0.97, 1.21, 1.75, 0.13, 2], [1.05, 1.47, 1.21, 1.75, 0.13, 2]],
+};
 const HUMP_LEN = 1.4, HUMP_H = 0.1;
 const WALLS = ['#e8dcc4', '#efe9dc', '#d8a583', '#c9cfca', '#e3c58c', '#b5bfa2', '#cda093', '#dcdfe0', '#f0dfae', '#c4a98c', '#e6e2da', '#a9b8bf'];
 const FENCE_WALLS = ['#d9cfba', '#c7b299', '#b9b5aa', '#d0a98a', '#e2ddd0', '#a9ad9a', '#c0a58e', '#cfcabc'];
@@ -60,7 +67,7 @@ class Builder { // collects triangles for one material
 export async function createCity(data, mats, onProgress) {
   const group = new THREE.Group(), collision = new CollisionWorld(), tiles = new Map(), T = data.tileSize;
   const palette = WALLS.map((c) => new THREE.Color(c)), fencePalette = FENCE_WALLS.map((c) => new THREE.Color(c));
-  const grey = new THREE.Color('#b0aaa0'), dark = new THREE.Color('#1d1e20'), slab = new THREE.Color('#cfc8ba'), signBack = new THREE.Color('#3a3d40');
+  const grey = new THREE.Color('#b0aaa0'), dark = new THREE.Color('#1d1e20'), slab = new THREE.Color('#cfc8ba'), signBack = new THREE.Color('#3a3d40'), stone = new THREE.Color('#5d534c'), casing = new THREE.Color('#d9d8d2');
   const trees = [scanTree('jac', 3), scanTree('isl', 11), scanTree('jac', 29, true)], bushes = [scanBush(5), scanBush(8, 'jac')], parked = [], pole = poleModel(), fence = barricade();
   const vehicles = Object.fromEntries(Object.entries(VEHICLES).map(([k, make]) => [k, make()]));
   const patchOf = (side) => { const g = new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setX(i, (u.getX(i) + side) / 2); return g; }, litter = [patchOf(0), patchOf(1)];
@@ -80,28 +87,58 @@ export async function createCity(data, mats, onProgress) {
     const r = rng(b.s), n = b.p.length / 2, col = palette[Math.floor(r() * palette.length)], shop = b.k > 0, floors = b.f;
     const y0 = 0, h = floors * FLOOR + KERB, boutique = b.k === 2 && r() < 0.2, arched = r() < 0.4, office = !boutique && b.k === 2 && r() < 0.35, upper = boutique ? 19 : office ? 6 : b.k === 2 && r() < 0.5 ? 7 : -1, trim = Math.floor(r() * 6), balcony = !office && !boutique && r() < 0.55;
     const P = (i) => [b.p[(i % n) * 2] / 100, b.p[(i % n) * 2 + 1] / 100];
-    collision.addPolygon(Array.from({ length: n }, (_, i) => P(i)), h);
+    const rooms = (b.r || []).map(([edge, s, k]) => { const [name, W, D, F, dx, hw] = data.rooms[k]; return { edge, s: s / 100, name, k, W: W / 100, D: D / 100, tall: name === 'bank' ? 2 : 1, home: k < 4, dx: dx / 100, hw: hw / 100 }; }).sort((u, v) => u.s - v.s), banked = rooms.some((m) => m.name === 'bank');
     for (let i = 0; i < n; i++) {
       const a = P(i), c = P(i + 1), L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) continue;
       const nx = (c[1] - a[1]) / L, nz = -(c[0] - a[0]) / L, face = b.e[i], bays = Math.max(1, Math.round(L / BAY)), narrow = L / bays < 1.9;
       // Seen from outside, the wall runs from c (left) to a (right)
       const at = (t) => [c[0] + (a[0] - c[0]) * t, c[1] + (a[1] - c[1]) * t];
+      // Rooms behind this wall: a doorway for each, which opens once the room is there
+      const mine = rooms.filter((m) => m.edge === i); let from = 0;
+      for (const m of mine) { const d0 = (m.s + m.dx - m.hw) / L, d1 = (m.s + m.dx + m.hw) / L; collision.addSegment(...at(from), ...at(d0), h); m.shut = collision.addSegment(...at(d0), ...at(d1), h); from = d1; } collision.addSegment(...at(from), ...a, h);
+      const piece = (to, m0, m1, ya, yb, id, u0 = 0, u1 = 1, v0 = 0, v1 = 1, paint = col) => { const p = at(m0 / L), q = at(m1 / L), U = id % ATLAS, V = ROWS - 1 - Math.floor(id / ATLAS), e = 0.004; to.quad([p[0], ya, p[1]], [q[0], ya, q[1]], [q[0], yb, q[1]], [p[0], yb, p[1]], [nx, 0, nz], [(U + u0) / ATLAS + e, (V + v0) / ROWS + e, (U + u1) / ATLAS - e, (V + v1) / ROWS - e], paint); };
+      // Real sunshades, sills, pipes and cooling units over the pictures of them, so that they catch the sun and throw shadows
+      const box = (t0, t1, ya, yb, d, paint, top = true, face = null) => { const p = at(t0), q = at(t1), A = [p[0] + nx * 0.004, p[1] + nz * 0.004], D = [q[0] + nx * 0.004, q[1] + nz * 0.004], E = [p[0] + nx * d, p[1] + nz * d], F = [q[0] + nx * d, q[1] + nz * d], tx = (q[0] - p[0]) / (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1), tz = (q[1] - p[1]) / (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1), T = B.trim, U = [0, 0, 1, 1];
+        if (face) B.facade.quad([E[0], ya, E[1]], [F[0], ya, F[1]], [F[0], yb, F[1]], [E[0], yb, E[1]], [nx, 0, nz], face, paint); else T.quad([E[0], ya, E[1]], [F[0], ya, F[1]], [F[0], yb, F[1]], [E[0], yb, E[1]], [nx, 0, nz], U, paint);
+        T.quad([A[0], ya, A[1]], [E[0], ya, E[1]], [E[0], yb, E[1]], [A[0], yb, A[1]], [-tx, 0, -tz], U, paint); T.quad([F[0], ya, F[1]], [D[0], ya, D[1]], [D[0], yb, D[1]], [F[0], yb, F[1]], [tx, 0, tz], U, paint);
+        if (top) { T.quad([E[0], yb, E[1]], [F[0], yb, F[1]], [D[0], yb, D[1]], [A[0], yb, A[1]], [0, 1, 0], U, paint); T.quad([A[0], ya, A[1]], [D[0], ya, D[1]], [F[0], ya, F[1]], [E[0], ya, E[1]], [0, -1, 0], U, paint); } };
+      const relief = (id, m0, m1, ya, yb, full = 3.2) => { const kx = (m1 - m0) / full, ky = (yb - ya) / 3.2; for (const [a, b, y0, y1, d, kind] of RELIEF[id] || []) { if (b > full + 0.1) continue; const U = id % ATLAS, V = ROWS - 1 - Math.floor(id / ATLAS); box((m0 + a * kx) / L, (m0 + b * kx) / L, ya + y0 * ky, ya + y1 * ky, d, kind === 3 ? stone : kind ? casing : col, y1 - y0 < 3, kind === 2 ? [(U + a / 3.2) / ATLAS, (V + y0 / 3.2) / ROWS, (U + b / 3.2) / ATLAS, (V + y1 / 3.2) / ROWS] : null); } };
+      const bare = (m0, m1, ya, yb, pick) => { if (m1 - m0 < 0.02) return; const k = Math.max(1, Math.round((m1 - m0) / BAY)); for (let j = 0; j < k; j++) { const w = (m1 - m0) / k; if (w < 2.2) piece(B.facade, m0 + w * j, m0 + w * (j + 1), ya, yb, 3, 0.3, 0.5); else { const id = pick(j); piece(B.facade, m0 + w * j, m0 + w * (j + 1), ya, yb, id); relief(id, m0 + w * j, m0 + w * (j + 1), ya, yb); } } };
+      const fronted = (f, ya, yb) => { // the storeys that have a room behind them are put together piece by piece
+        const q = rng(b.s + f * 7 + i * 31); let x = 0;
+        for (const m of mine) {
+          if (m.home) { // the picture of a house door has the door cut out; a real one hangs there
+            const d = m.s + m.dx, x0 = d - 0.9, wide = Math.min(3.2, L - x0), bw = wide < 3 ? Math.min(wide, 1.72) : 3.2, cut = bw / 3.2, top = 2.6, k = (y) => (y - ya) / (yb - ya);
+            bare(x, x0, ya, yb, (j) => (j || q() < 0.7 ? 13 : 15)); relief(12, x0, x0 + bw, ya, yb, bw); if (bw < 3) box((x0 + 0.1) / L, (x0 + bw) / L, 2.6, 2.7, 0.55, col); piece(B.facade, x0, d - m.hw, ya, yb, 12, 0, 0.105); piece(B.facade, d + m.hw, x0 + bw, ya, yb, 12, 0.46, cut); piece(B.facade, d - m.hw, d + m.hw, top, yb, 12, 0.105, 0.46, k(top), 1); piece(B.facade, d - m.hw, d + m.hw, ya, 0.17, 12, 0.105, 0.46, 0, k(0.17)); x = x0 + bw;
+            const g = at((d - m.hw) / L); leaves.push({ kind: 'door', x: g[0], z: g[1], y: 0.17, yaw: Math.atan2(nx, nz), w: m.hw * 2, h: top - 0.17, shut: m.shut, m });
+          } else { // a picture of a shop stands in until the player comes near
+            const m0 = m.s - m.W / 2, m1 = m.s + m.W / 2, n2 = Math.max(1, Math.round(m.W / BAY)), first = covers.p.length / 3; bare(x, m0, ya, yb, (j) => (j ? 13 : 15)); const look = { kirana: [10, 10], salon: [8, 6], cafe: [14, 14], boutique: [16, 17], office: [6, 6], gadgets: [8, 8], bank: [6, 6] }[m.name];
+            for (let j = 0; j < n2; j++) piece(covers, m0 + m.W * j / n2, m0 + m.W * (j + 1) / n2, ya, yb, m.name === 'bank' ? (j === 2 || j === 1 ? 6 : 18) : look[j % 2]); (m.cover ??= []).push([first, covers.p.length / 3]); x = m1;
+          }
+          if (f === 0) sites.push({ ...m, m, at: at(m.s / L), out: [nx, nz], colour: col, seed: b.s });
+        }
+        bare(x, L, ya, yb, (j) => (b.k ? (j ? 13 : 15) : q() < 0.7 ? 13 : 15));
+      };
       for (let f = 0; f <= floors; f++) {
         const ya = f === 0 ? y0 : f * FLOOR + KERB, yb = f === floors ? h + 0.95 : (f + 1) * FLOOR + KERB;
+        const made = mine.length && f < mine[0].tall; if (made) fronted(f, ya, yb);
         for (let k = 0; k < bays; k++) {
           let id = 3, x = r();
           if (f === floors || face === 2 || narrow) id = boutique ? 18 : 3;
           else if (boutique) id = face !== 1 ? (x < 0.75 ? 18 : 19) : f === 0 ? (arched ? 16 : 17) : f === 1 && arched ? 16 : 19;
-          else if (f === 0) id = shop && face === 1 ? [8, 9, 9, 14, 6, 7, 10, 11][Math.floor(x * 8)] : face === 1 ? [12, 13, 11, 13, 15][Math.floor(x * 5)] : x < 0.5 ? 13 : 15;
+          else if (f === 0) id = shop && face === 1 ? [8, 9, 9, 14, 6, 7, 10, 11][Math.floor(x * 8)] : face === 1 ? [12, 13, 11, 13, 15][Math.floor(x * 5)] : x < 0.55 ? 13 : x < 0.72 ? 15 : 3;
           else if (upper >= 0 && face === 1) id = upper;
           else if (face === 1) id = x < 0.62 ? [0, 1, 4, 2, 1, 0][trim] : [0, 1, 5, 4, 2, 5][Math.floor(r() * 6)];
           else id = x < 0.4 ? 3 : x < 0.75 ? 0 : x < 0.88 ? 4 : 5;
+          if (made) continue;
           const p = at(k / bays), q = at((k + 1) / bays), U = id % ATLAS, V = ROWS - 1 - Math.floor(id / ATLAS), e = 0.004;
-          const plain = f === floors || face === 2 || narrow, u0 = plain ? 0.3 : 0, u1 = plain ? 0.5 : 1, v0 = f === floors ? 0.5 : 0, v1 = f === floors ? 0.75 : 1;
+          const plain = f === floors || face === 2 || narrow || (id === 3 && k % 3 !== 1), u0 = plain ? 0.3 : 0, u1 = plain ? 0.5 : 1, v0 = f === floors ? 0.5 : 0, v1 = f === floors ? 0.75 : 1;
           B.facade.quad([p[0], ya, p[1]], [q[0], ya, q[1]], [q[0], yb, q[1]], [p[0], yb, p[1]], [nx, 0, nz],
             [(U + u0) / ATLAS + e, (V + v0) / ROWS + e, (U + u1) / ATLAS - e, (V + v1) / ROWS - e], col);
+          if (!plain) relief(id, L * k / bays, L * (k + 1) / bays, ya, yb);
         }
       }
+      if (face !== 2 && L > 1.5) box(0, 1, h + 0.9, h + 1.0, 0.1, grey); // the rim of the roof
       if (face !== 1 || L < 3) continue;
       // Signboards, one per shop, standing proud of the wall
       const strip = (t0, t1, ya, yb, out, cell, back = signBack) => { // a shallow box on the wall; cell is a sign picture
@@ -114,16 +151,17 @@ export async function createCity(data, mats, onProgress) {
         B.wall.quad([A[0], ya, A[1]], [E[0], ya, E[1]], [E[0], yb, E[1]], [A[0], yb, A[1]], [-tx / tl, 0, -tz / tl], full, back);
         B.wall.quad([F[0], ya, F[1]], [D[0], ya, D[1]], [D[0], yb, D[1]], [F[0], yb, F[1]], [tx / tl, 0, tz / tl], full, back);
       };
-      if (shop) {
+      if (shop && !(banked && mine.length)) {
         const count = Math.max(1, Math.round(L / 5.2));
         for (let k = 0; k < count; k++) {
           const w = L / count, sw = Math.min(w - 0.3, 4.6), t = (k + 0.5) / count, d = sw / 2 / L, sh = Math.min(1.05, sw / 4);
-          strip(t - d, t + d, 2.72, 2.72 + sh, 0.18, Math.floor(r() * 64));
+          let name = Math.floor(r() * 64); const m = mine.find((o) => !o.home && !o.named && Math.abs(t * L - o.s) < o.W / 2 + 0.6); if (m) { m.named = true; const set = BOARDS[m.name]; name = set[name % set.length] + (name > 31 ? 32 : 0); } // the name fits what is inside
+          strip(t - d, t + d, 2.72, 2.72 + sh, 0.18, name);
           if (r() < 0.4) strip(t - d, t + d, 2.56, 2.64, 1.1, -1, pickColour(r, palette, grey)); // awning
           if (floors > 1 && r() < 0.3) strip(t - d * 0.8, t + d * 0.8, FLOOR * 1 + 2.62, FLOOR + 2.62 + sh * 0.8, 0.12, Math.floor(r() * 64));
         }
       }
-      if (balcony && L > 4) for (let f = 1; f < floors; f++) {
+      if (balcony && L > 4 && !(banked && mine.length)) for (let f = 1; f < floors; f++) {
         const y = f * FLOOR + KERB, d = 0.95, t0 = 0.06, t1 = b.k ? 0.94 : 0.55 + r() * 0.35, p = at(t0), q = at(t1);
         strip(t0, t1, y - 0.14, y, d, -1, slab);
         const E = [p[0] + nx * d, p[1] + nz * d], F = [q[0] + nx * d, q[1] + nz * d], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -137,11 +175,12 @@ export async function createCity(data, mats, onProgress) {
     if (inside(b.p, cx, cz)) { const s = 1.3 + r(); if (r() < 0.6) B.wall.box(cx - s, h, cz - s, cx + s, h + 2.5, cz + s, col); B.tanks.push([cx + (r() - 0.5) * 2, r() < 0.5 ? h + 2.5 : h, cz + (r() - 0.5) * 2, 0.8 + r() * 0.5]); }
   };
 
+  const covers = new Builder(true), sites = [], leaves = []; // shop pictures, rooms, and everything that swings
   const layers = []; // per tile: the big shapes, and small things hidden at a distance
   let done = 0, slice = performance.now();
   const wires = new Map();
   for (const t of data.tiles) {
-    const B = { asphalt: new Builder(), foot: new Builder(), plot: new Builder(), green: new Builder(), kerb: new Builder(), median: new Builder(), marks: new Builder(), facade: new Builder(true), wall: new Builder(true), fence: new Builder(), gate: new Builder(), signs: new Builder(), boards: new Builder(), tanks: [], bushes: [] };
+    const B = { asphalt: new Builder(), foot: new Builder(), plot: new Builder(), green: new Builder(), kerb: new Builder(), median: new Builder(), marks: new Builder(), facade: new Builder(true), wall: new Builder(true), trim: new Builder(true), fence: new Builder(), signs: new Builder(), boards: new Builder(), tanks: [], bushes: [] };
     const cell = new THREE.Group(), detail = new THREE.Group(); group.add(cell, detail); tiles.set(key(t.i, t.j), t); const swaps = []; layers.push({ t, cell, detail, swaps });
     for (const r of t.asphalt) B.asphalt.flat(r, 0, 3.4);
     for (const r of t.foot) B.foot.flat(r, KERB, 2.4);
@@ -159,7 +198,8 @@ export async function createCity(data, mats, onProgress) {
     for (const [c, ...l] of t.wall) { B.wall.ribbon(l, 0.09, 0, 1.55, 2, fencePalette[c]); B.wall.ribbon(l, 0.14, 1.55, 1.63, 2, slab); addLine(collision, l, 1.6); }
     for (const l of t.wall) { const q = rng(l[1] + l[2]); for (let i = 1; i + 3 < l.length; i += 2) { const L = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); for (let d = 80; d < L - 60; d += 130 + q() * 260) if (q() < 0.6) B.bushes.push([l[i] + (l[i + 2] - l[i]) * d / L, l[i + 1] + (l[i + 3] - l[i + 1]) * d / L, 0.85 + q() * 0.6, q() < 0.7 ? 1.05 : KERB]); } }
     for (const l of t.door) { // house gates between two pillars
-      const e = l.length; B.gate.ribbon([l[0], l[1], l[e - 2], l[e - 1]], 0.015, KERB, 1.7, length(l) || 1, undefined, false); addLine(collision, l, 1.7); for (let i = 1; i < B.gate.u.length; i += 2) if (B.gate.u[i]) B.gate.u[i] = 1;
+      const e = l.length, ax = l[0] / 100, az = l[1] / 100, bx = l[e - 2] / 100, bz = l[e - 1] / 100, w = Math.hypot(bx - ax, bz - az) / 2, yaw = Math.atan2(-(bz - az), bx - ax), shut = collision.addSegment(ax, az, bx, bz, 1.7); // two leaves, one from each pillar
+      leaves.push({ kind: 'gate', x: ax, z: az, y: KERB, yaw, w, h: 1.7, shut, side: 1 }, { kind: 'gate', x: bx, z: bz, y: KERB, yaw: yaw + Math.PI, w, h: 1.7, shut, side: -1 });
       for (const [x, z] of [[l[0], l[1]], [l[e - 2], l[e - 1]]]) { const X = x / 100, Z = z / 100; B.wall.box(X - 0.17, 0, Z - 0.17, X + 0.17, 1.95, Z + 0.17, slab); B.wall.box(X - 0.22, 1.95, Z - 0.22, X + 0.22, 2.03, Z + 0.22, slab); }
     }
     for (const l of t.fence) { B.fence.ribbon(l, 0.01, KERB, 1.35, 1.2, undefined, false); addLine(collision, l, 1.3); }
@@ -176,7 +216,7 @@ export async function createCity(data, mats, onProgress) {
     }
     for (const [x, z, yaw, name] of t.board) names.board(B, x / 100, z / 100, yaw, name);
 
-    for (const [k, cast] of [['asphalt'], ['foot'], ['plot'], ['green'], ['kerb'], ['median', true], ['marks'], ['facade', true], ['wall', true], ['fence', true], ['gate', true], ['signs', true]]) { const m = B[k].mesh(mats[k], !!cast); if (m) (SMALL.has(k) ? detail : cell).add(m); }
+    for (const [k, cast] of [['asphalt'], ['foot'], ['plot'], ['green'], ['kerb'], ['median', true], ['marks'], ['facade', true], ['wall', true], ['trim', true], ['fence', true], ['signs', true]]) { const m = B[k].mesh(mats[k === 'trim' ? 'wall' : k], !!cast); if (m) (SMALL.has(k) ? detail : cell).add(m); }
     const nb = B.boards.mesh(names.material, true); if (nb) detail.add(nb);
 
     const add = (m) => m && detail.add(m), at = (x, z, y = KERB) => o.position.set(x / 100, y, z / 100);
@@ -242,8 +282,9 @@ export async function createCity(data, mats, onProgress) {
   }
   group.add(art.mesh(mats.mural, true), cap.mesh(mats.wall, true));
 
+  const cover = covers.mesh(mats.facade, true); if (cover) { cover.frustumCulled = false; cover.name = 'covers'; group.add(cover); }
   return {
-    group, collision, parked, roads: data.roads, walks: data.walks, spawn: { x: data.spawn[0] / 100, z: data.spawn[1] / 100, yaw: data.spawn[2] },
+    group, collision, parked, sites, leaves, leafUv: [12 % ATLAS / ATLAS + 0.105 / ATLAS, (ROWS - 1 - Math.floor(12 / ATLAS) + 0.04 / 3.33) / ROWS, (12 % ATLAS + 0.46) / ATLAS, (ROWS - 1 - Math.floor(12 / ATLAS) + 2.6 / 3.33) / ROWS], covers: cover, roads: data.roads, walks: data.walks, spawn: { x: data.spawn[0] / 100, z: data.spawn[1] / 100, yaw: data.spawn[2] },
     // Show only tiles in range; small things have a shorter range.
     cull(x, z, far, near) {
       for (const { t, cell, detail, swaps } of layers) {

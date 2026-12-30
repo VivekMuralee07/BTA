@@ -43,11 +43,13 @@ export class Venues {
 
   // Once a picture: fetch what is near, show what can be seen
   update(x, z, low) {
-    let one = false; for (const v of this.list) { const d = Math.hypot(v.at[0] - x, v.at[1] - z); if (d < 260 && v.state === 'far') { v.state = 'loading'; this.#load(v).catch((e) => { console.warn(e); v.state = 'far'; v.again = performance.now(); }); } if (v.group) { v.group.visible = d < (v.name === 'mall' ? 420 : 300); if (v.inner) v.inner.visible = d < (v.name === 'mall' ? 130 : 60); } one ||= d < 60; } return one;
+    let one = false; for (const v of this.list) { if (v.site) continue; const d = Math.hypot(v.at[0] - x, v.at[1] - z); if (d < 260 && v.state === 'far') { v.state = 'loading'; this.#load(v).catch((e) => { console.warn(e); v.state = 'far'; v.again = performance.now(); }); } if (v.group) { v.group.visible = d < (v.name === 'mall' ? 420 : 300); if (v.inner) v.inner.visible = d < (v.name === 'mall' ? 130 : 60); } one ||= d < 60; } return one;
   }
 
-  async #load(v) {
-    const { head, get } = await read(v.name), I = head.info, group = new THREE.Group(), inner = new THREE.Group(), W = this.world, gain = v.gain; group.position.set(v.at[0], v.y, v.at[1]); group.rotation.y = v.yaw; group.add(inner);
+  place(p) { return this.#place(p); }
+  // Reads the file and makes everything there is to see, standing at the origin
+  async build(name, gain) {
+    const { head, get } = await read(name), I = head.info, group = new THREE.Group(), inner = new THREE.Group(), v = { name }; group.add(inner);
     const geometry = (g, light) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(get(g.pos, Int16Array), 3)); o.setAttribute('normal', new THREE.BufferAttribute(get(g.nor, Int8Array), 3, true)); if (light) o.setAttribute('uv1', new THREE.BufferAttribute(get(g.uv1, Uint16Array), 2, true)); return o; };
     const lightMap = head.arch.length ? await picture(`${v.name}_light`) : null, mirror = lightMap ? await picture(`${v.name}_pano`) : null; if (lightMap) lightMap.channel = 1; if (mirror) mirror.mapping = THREE.EquirectangularReflectionMapping;
     for (const g of [...head.arch, ...head.ext]) {
@@ -69,13 +71,18 @@ export class Venues {
       }
     }
     if (head.glass.length) { const p = [], n = []; for (const q of head.glass) for (const i of [0, 1, 2, 0, 2, 3]) { p.push(...q[i]); n.push(0, 0, 1); } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); group.add(new THREE.Mesh(o, std({ color: '#9fb4b8', transparent: true, opacity: 0.2, roughness: 0.04, metalness: 0.6, side: THREE.DoubleSide, depthWrite: false }))); }
-    group.add(signs(head.signs, gain));
+    if (head.signs.length) (I.up || I.vault || I.door !== undefined ? inner : group).add(signs(head.signs, gain)); return { head, group, inner };
+  }
+  // Puts a finished place where it belongs, with its walls, furniture and floor for the physics
+  settle(v, { head, group, inner }) {
+    const I = head.info, W = this.world; group.position.set(v.at[0], v.y, v.at[1]); group.rotation.y = v.yaw; if (!v.solid) { v.solid = true;
     // Walls, furniture and floor for the physics. Everything stands on the floor of the place
-    const C = W.collision, w = v.toWorld; for (const s of head.solid) if (s[0] === 'c') C.addCircle(...w(s[1], s[2]), s[3], s[4]); else C.addPolygon(s[1].map((q) => w(...q)), s[2]);
-    if (!I.open) W.extra.push((x, z) => { const [a, b] = v.toLocal(x, z); return Math.abs(a) < I.w + 0.3 && b < 0.35 && -b < I.d + 0.3 ? v.y : undefined; });
-    v.spots = head.spots.map((s) => { const [x, z] = w(s.x, s.z); return { ...s, x, z, yaw: v.yaw + s.yaw, y: s.drop ? W.footAt(x, z) : v.y, t: s.tx === undefined ? null : [...w(s.tx, s.tz)] }; }); v.folk = head.folk.map((s) => { const [x, z] = w(s.x, s.z); return { ...s, x, z, yaw: v.yaw + s.yaw }; });
+    const C = W.collision, w = v.toWorld; for (const s of head.solid) if (s[0] === 'c') C.addCircle(...w(s[1], s[2]), s[3], s[4], s[5]); else C.addPolygon(s[1].map((q) => w(...q)), s[2], s[3]); }
+    if (!I.open && !v.site) W.extra.push((x, z) => { const [a, b] = v.toLocal(x, z); return Math.abs(a) < I.w + 0.3 && b < 0.35 && -b < I.d + 0.3 ? v.y : undefined; });
+    const w = v.toWorld; v.spots = head.spots.map((s) => { const [x, z] = w(s.x, s.z); return { ...s, x, z, yaw: v.yaw + s.yaw, y: s.drop ? W.footAt(x, z) : v.y + (s.lv ? I.up : 0), t: s.tx === undefined ? null : [...w(s.tx, s.tz)] }; }); v.folk = head.folk.map((s) => { const [x, z] = w(s.x, s.z); return { ...s, x, z, yaw: v.yaw + s.yaw }; });
     Object.assign(v, { head, group, inner, state: 'here' }); this.scene.add(group); group.updateMatrixWorld(true); this.onReady?.(v);
   }
+  async #load(v) { this.settle(v, await this.build(v.name, v.gain)); }
 }
 
 // All lettering of a place on one picture

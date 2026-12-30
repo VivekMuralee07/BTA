@@ -12,6 +12,7 @@ const DRIVE = {
   car: { top: 31, pull: 5.6, grip: 9.5, base: CAR.base, track: CAR.track, wheel: CAR.wheel, lock: 0.6 }, sedan: { top: 36, pull: 6.1, grip: 9.9, base: 2.6, track: 1.5, wheel: 0.305, lock: 0.56 },
   suv: { top: 33, pull: 5.7, grip: 8.6, base: 2.53, track: 1.56, wheel: 0.345, lock: 0.56 }, auto: { top: 16, pull: 3.1, grip: 7, base: 1.9, track: 1.12, wheel: 0.2, lock: 0.75 },
   bike: { top: 23, pull: 4.8, grip: 8.8, base: 1.25, track: 0.4, wheel: 0.23, lock: 0.62 }, moto: { top: 33, pull: 7.4, grip: 9.4, base: 1.3, track: 0.4, wheel: 0.3, lock: 0.58 },
+  police: { top: 36, pull: 6.6, grip: 9.6, base: 2.53, track: 1.56, wheel: 0.345, lock: 0.56 }, bus: { top: 22, pull: 2.6, grip: 6.4, base: 5.3, track: 2.06, wheel: 0.48, lock: 0.62 },
 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);

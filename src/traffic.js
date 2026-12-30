@@ -115,9 +115,17 @@ export class Traffic {
   standDown(b) { this.moving.splice(this.moving.indexOf(b), 1); b.mode = 'rest'; b.rested = this.clock; b.vx = b.vz = b.w = 0; this.#store(b); if (!this.#resume(b, { x: 1e6, z: 1e6 })) this.#ownShape(b); }
   drop(b) { this.#remove(b); }
 
-  // The player takes a standing vehicle away, or leaves one behind
+  // A fist or boot against the bodywork. (nx, nz): which way it pushes. Riders of two-wheelers come off
+  punch(b, x, z, nx, nz, heavy) {
+    if (b.spec.two) { if (b.fall || (b.mode !== 'drive' && !heavy)) return false; this.#loosen(b); const side = nx * Math.cos(b.yaw) - nz * Math.sin(b.yaw); b.vx = b.vx * 0.5 + nx * 1.4; b.vz = b.vz * 0.5 + nz * 1.4; this.#topple(b, side); return true; }
+    if (!b.dents) this.#ownShape(b); if (!b.dents) return false; b.dmg = Math.min(100, b.dmg + (heavy ? 4.5 : 2)); dent(b, b.dents, x, z, nx, nz, heavy ? 2.8 : 1.7, 0.85); return false;
+  }
+  // The driver has got out: the vehicle stands where it is, open to anyone
+  abandon(b) { if (this.moving.includes(b)) { this.#release(b); this.moving.splice(this.moving.indexOf(b), 1); } b.mode = 'rest'; b.rested = this.clock + 1e6; b.traffic = false; b.driven = false; b.open = true; b.vx = b.vz = b.w = 0; b.rider = null; snap(b); this.#store(b); this.#ownShape(b); b.keep = true; }
+
+  // The player takes a vehicle away, driven or not, or leaves one behind
   take(b) {
-    this.#unstore(b); if (b.mesh) { b.mesh.setMatrixAt(b.index, ZERO); b.mesh.instanceMatrix.needsUpdate = true; b.mesh = null; }
+    const m = this.moving.indexOf(b); if (m >= 0) { this.#release(b); this.moving.splice(m, 1); } else this.#unstore(b); if (b.mesh) { b.mesh.setMatrixAt(b.index, ZERO); b.mesh.instanceMatrix.needsUpdate = true; b.mesh = null; }
     if (b.solo) { const i = this.own.indexOf(b); if (i >= 0) this.own.splice(i, 1); if (!b.mine) { this.scene.remove(b.solo); b.solo.geometry.dispose(); } }
   }
   adopt(b) { Object.assign(b, { spec: SPEC[b.kind], vx: 0, vz: 0, w: 0, tilt: b.fall ? 1.32 * b.fall : b.spec?.two || SPEC[b.kind].two ? 0.12 : 0, solo: b.mine.root, traffic: false }); snap(b); this.#store(b); this.own.push(b); place(b, 1, this.world); return b; }
@@ -159,8 +167,9 @@ export class Traffic {
     // Give way to people in the road
     const person = (p) => { const dx = p.x - v.x, dz = p.z - v.z, f = dx * sin + dz * cos; if (f < 0 || f > 22 || Math.abs(dx * cos - dz * sin) > sp.hw + 0.75) return; const gap = f - sp.hl - 1.4, w = gap < 0 ? 0 : Math.sqrt(5 * gap); if (w < want) { want = w; cause = p; } };
     for (const p of this.walkers) person(p); if (this.foot) person(this.foot);
+    if (v.grab > 0) { v.grab -= dt; want = 0; v.wait = 0; }
     v.held = red || !!cause?.held; // in a queue at a signal: patience does not run out
-    v.v += clamp(want - v.v, -7.5 * dt, 2.3 * dt); if (v.v < 0.05 && want < 0.3) v.v = 0;
+    v.v += clamp(want - v.v, (v.grab > 0 ? -14 : -7.5) * dt, 2.3 * dt); if (v.v < 0.05 && want < 0.3) v.v = 0;
     v.wait = v.held ? Math.min(v.wait, 2) : v.v < 0.4 ? v.wait + dt : 0; v.roll = ((v.roll || 0) + v.v * dt / (v.kind === 'bus' ? 0.48 : 0.305)) % 6.2832; v.brake = want < v.v - 0.25 || (v.v < 0.3 && want < 0.5);
     v.s += v.v * dt;
     const m = this.#at(v, v.s), axle = sp.hl * 0.62, ahead = this.#at(v, v.s + axle), behind = this.#at(v, Math.max(v.cum[0], v.s - axle));
