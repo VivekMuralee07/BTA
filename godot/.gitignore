@@ -1,0 +1,7 @@
+.godot/
+data/
+gen/
+tex/
+people/
+fonts/
+*.apk

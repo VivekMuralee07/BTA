@@ -1,0 +1,94 @@
+config_version=5
+[application]
+config/name="Namma Indiranagar"
+config/version="2.0.0"
+config/description="Drive and walk through Indiranagar, Bengaluru. Map data (c) OpenStreetMap contributors"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "C#", "Forward Plus")
+config/icon="res://icon.png"
+boot_splash/bg_color=Color(0.06, 0.1, 0.13, 1)
+boot_splash/show_image=false
+config/project_settings_override="user://override.cfg"
+[dotnet]
+project/assembly_name="Namma"
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=588
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+window/energy_saving/keep_screen_on=true
+[input_devices]
+pointing/emulate_touch_from_mouse=true
+pointing/emulate_mouse_from_touch=true
+[physics]
+common/physics_ticks_per_second=60
+[rendering]
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="forward_plus"
+textures/vram_compression/import_etc2_astc=true
+textures/default_filters/anisotropic_filtering_level=3
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/size.mobile=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=2
+occlusion_culling/use_occlusion_culling=true
+environment/defaults/default_clear_color=Color(0.06, 0.1, 0.13, 1)
+mesh_lod/lod_change/threshold_pixels=1.5
+[shader_globals]
+g_grid={
+"type": "sampler2D",
+"value": "res://tex/grid.webp"
+}
+g_sun={
+"type": "vec3",
+"value": Vector3(0.556, 0.745, 0.368)
+}
+g_sunamt={
+"type": "float",
+"value": 1.0
+}
+g_haze={
+"type": "vec3",
+"value": Vector3(0.397, 0.451, 0.539)
+}
+g_hazesun={
+"type": "vec4",
+"value": Vector4(1, 0.86, 0.66, 0.6)
+}
+g_fog={
+"type": "vec2",
+"value": Vector2(135, 427)
+}
+g_night={
+"type": "float",
+"value": 0.0
+}
+g_wet={
+"type": "float",
+"value": 0.0
+}
+g_rain={
+"type": "float",
+"value": 0.0
+}
+g_clock={
+"type": "float",
+"value": 0.0
+}
+g_lamp={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+g_shop={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+g_bounce={
+"type": "vec3",
+"value": Vector3(0.4, 0.35, 0.28)
+}
+g_indoor={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

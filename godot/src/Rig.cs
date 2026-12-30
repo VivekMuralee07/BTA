@@ -1,0 +1,22 @@
+using Godot; using System;
+namespace Namma;
+
+// The camera that follows the car or the person.
+public sealed class Rig
+{
+    public readonly Camera3D cam; readonly Land land; public float yaw, orbit, dist = 6, shake, y, idle, side, over = 1; public bool snap = true; Vector3 shift;
+    public Rig(Land land, Node3D into) { this.land = land; cam = new Camera3D { Fov = 62, Near = 0.12f, Far = 4200 }; into.AddChild(cam); }
+    public void Glide(Vector3 from, Vector3 to) { shift = from - to; shift.Y = 0; yaw += orbit; orbit = idle = 0; }
+    public void Walk(Vector3 t, float face, float speed, float look, float dt)
+    {
+        if (snap) { yaw = face; y = t.Y; dist = 3; snap = false; } if (look != 0) { yaw = U.Wrap(yaw - look * 0.006f); idle = 0; } else idle += dt; float d = U.Wrap(face - yaw); if (idle > 0.9f && speed > 0.4f && MathF.Abs(d) < 2.2f) yaw += d * U.Damp(speed > 3 ? 1.6f : 0.9f, dt);
+        y += (t.Y - y) * U.Damp(9, dt); shift *= 1 - U.Damp(6, dt); float x = t.X + shift.X, z = t.Z + shift.Z, fast = MathF.Min(1, speed / 5.5f); side += (0.42f - side) * U.Damp(3, dt); float dx = -MathF.Sin(yaw), dz = -MathF.Cos(yaw), want = 2.9f + fast * 0.7f, room = MathF.Max(0.7f, land.walls.Clear(x, z, x + dx * (want + 0.5f), z + dz * (want + 0.5f), 1.7f) * (want + 0.5f) - 0.5f); dist = MathF.Min(room, dist + (want - dist) * U.Damp(4, dt));
+        float k = MathF.Min(1, dist / 2.4f) * side, sx = dz * k, sz = -dx * k, ok = land.walls.Clear(x, z, x + dx * dist + sx * 1.5f, z + dz * dist + sz * 1.5f, 1.7f) > 0.98f ? 1 : 0; over += (ok - over) * U.Damp(6, dt); Aim(new(x + dx * dist + sx * over, y + 1.95f, z + dz * dist + sz * over), new(x - dx * 3 + sx * over, y + 1.2f, z - dz * 3 + sz * over), 0.35f, 58 + fast * 8, dt);
+    }
+    public void Drive(Vector3 at, float face, float speed, float look, float dt, float big)
+    {
+        shift *= 1 - U.Damp(6, dt); var t = at + shift; if (snap) { yaw = face; orbit = 0; y = t.Y; } yaw += U.Wrap(face - yaw) * U.Damp(5.5f, dt); if (look != 0) { orbit = U.Wrap(orbit - look * 0.006f); idle = 0; } else idle += dt; if (idle > 1.2f && MathF.Abs(speed) > 1.5f) orbit *= 1 - U.Damp(3, dt); y += (t.Y - y) * U.Damp(9, dt);
+        float a = yaw + orbit, fast = MathF.Min(1, MathF.Abs(speed) / 30), want = 5.4f + fast * 1.5f + big * 6.5f, dx = -MathF.Sin(a), dz = -MathF.Cos(a), free = land.walls.Clear(t.X, t.Z, t.X + dx * (want + 0.6f), t.Z + dz * (want + 0.6f), 2); want = MathF.Min(want, MathF.Max(1.2f, free * (want + 0.6f) - 0.6f)); dist = want < dist || snap ? want : dist + (want - dist) * U.Damp(3, dt); snap = false; Aim(new(t.X + dx * dist, y + 2.35f + big * 2.6f, t.Z + dz * dist), new(t.X - dx * 2.5f, y + 1.05f + big * 1.1f, t.Z - dz * 2.5f), 0.7f, 60 + fast * 12, dt);
+    }
+    void Aim(Vector3 p, Vector3 to, float gap, float fov, float dt) { p.Y = MathF.Max(p.Y, MathF.Max(land.Base(p.X, p.Z), land.Water(p.X, p.Z) > 0 ? Land.SEA : -99) + gap); if (shake > 0.01f) { p.X += (U.Rnd() - 0.5f) * shake; p.Y += (U.Rnd() - 0.5f) * shake; shake *= MathF.Exp(-7 * dt); } cam.LookAtFromPosition(p, to, Vector3.Up); cam.Fov += (fov - cam.Fov) * U.Damp(6, dt); }
+}
