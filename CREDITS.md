@@ -85,3 +85,7 @@ Baloo Tamma 2 and Poppins, both under the [SIL Open Font License 1.1](https://op
 | [Blender](https://www.blender.org) (used to make files, not included) | GPL |
 | [Vite](https://vite.dev) (build only) | MIT |
 | [vite-plugin-pwa](https://vite-pwa-org.netlify.app) / Workbox | MIT |
+
+## Android app
+Made with [Godot Engine](https://godotengine.org/license), MIT licence, © 2014-present Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel Manzur.
+Includes the [.NET runtime](https://github.com/dotnet/runtime), MIT licence. It uses the same map data, pictures and models as listed above.

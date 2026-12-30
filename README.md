@@ -57,3 +57,16 @@ Units are metres: x points east, z points south, y up.
 
 Stages: 1 test block, 2 OpenStreetMap, 3 textures and models, 4 landmarks, 5 traffic, people, fights, police,
 map with pins and directions, open country and places to enter, story and side jobs (current), 6 optimisation.
+
+## Android app (Godot, Vulkan)
+`godot/` holds the native version, made with Godot 4.7.2 (.NET). The browser game builds the town once and exports it; Godot bakes that into one scene.
+
+```
+npm run build && npx vite preview --port 4173 &   # the browser game, which the exporter opens
+node tools/godot/export.mjs out                   # writes the town, vehicles, people and ground
+python3 tools/godot/prepare.py out                # copies them and the pictures into godot/
+cd godot && dotnet build && godot --headless --import && godot --headless -- --bake
+../tools/godot/apk.sh namma.apk                   # signed app for arm64 phones
+```
+
+In the app so far: town, countryside, day, night and rain, driving, walking, traffic, signals, people. Not moved over yet: fights, police, interiors, bank, missions, sound, full map with navigation, dents.

@@ -28,6 +28,9 @@ detect_3d/compress_to=0
     if not os.path.exists(p): open(p, 'w').write(imp)
 for f in glob.glob(f'{root}/public/tex/*.webp') + glob.glob(f'{src}/tex/*.png'):
     n = os.path.basename(f); flat = n.startswith(('sky', 'env', 'grid')); put(f, f'{g}/tex/{n}', normal=1 if n[:-5].endswith('_n') else 2, mode=0 if flat else 2, mips=not flat)
-for f in glob.glob(f'{root}/public/people/*.webp'): put(f, f'{g}/people/{os.path.basename(f)}', normal=2)
+for f in glob.glob(f'{root}/public/people/*.webp'):
+    if os.path.exists(f[:-5] + '_hd.webp'): continue # the finer one is used
+    put(f, f'{g}/people/{os.path.basename(f)}', normal=2)
 for f in glob.glob(f'{src}/*.bin.gz'): shutil.copy2(f, f'{g}/data/')
+for n, to in (('indiranagar', 'map'), ('names', 'names')): shutil.copy2(f'{root}/public/map/{n}.json', f'{g}/data/{to}.json')
 print(len(os.listdir(f'{g}/tex')), len(os.listdir(f'{g}/people')))

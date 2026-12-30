@@ -6,12 +6,12 @@ public partial class Hud : Control
 {
     public sealed class Stick { public int id = -1; public Vector2 at, knob; public float X => knob.X / R; public float Y => knob.Y / R; public const float R = 62; }
     public readonly Stick left = new(), right = new(); public bool walking, hand, menu, playing; public float look; int lookId = -1; public string say = "", street = "", stats = ""; public float sayT; public float speed, health = 100, load; public string loading = "Loading"; public bool canDoor; public string doorText = "Get out";
-    public Action onDoor, onChange, onReset; public readonly Dictionary<string, string> opt = new() { ["Graphics"] = "High", ["Time"] = "Auto", ["Weather"] = "Auto", ["People and traffic"] = "Normal", ["Frame counter"] = "On" };
-    static readonly (string name, string[] of)[] ROWS = { ("Graphics", new[] { "Low", "Medium", "High", "Ultra" }), ("Time", new[] { "Auto", "Day", "Evening", "Night" }), ("Weather", new[] { "Auto", "Clear", "Rain" }), ("People and traffic", new[] { "Few", "Normal", "Many" }), ("Frame counter", new[] { "On", "Off" }) };
+    public Action onDoor, onChange, onReset; public readonly Dictionary<string, string> opt = new() { ["Graphics"] = "High", ["Time"] = "Auto", ["Weather"] = "Auto", ["Frames a second"] = "60", ["People and traffic"] = "Normal", ["Frame counter"] = "On" };
+    static readonly (string name, string[] of)[] ROWS = { ("Graphics", new[] { "Low", "Medium", "High", "Ultra" }), ("Time", new[] { "Auto", "Day", "Evening", "Night" }), ("Weather", new[] { "Auto", "Clear", "Rain" }), ("Frames a second", new[] { "60", "90", "120" }), ("People and traffic", new[] { "Few", "Normal", "Many" }), ("Frame counter", new[] { "On", "Off" }) };
     readonly List<(Rect2 r, Action go)> taps = new(); Font font; public Map map; public string device = ""; Vector2 S => GetViewportRect().Size; float inset;
     public override void _Ready() { SetAnchorsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; font = GetThemeDefaultFont(); Load(); map = new Map { Position = new(0, 0), Size = new(150, 150), ClipContents = true, MouseFilter = MouseFilterEnum.Ignore, Visible = false }; AddChild(map); }
     void Load() { var c = new ConfigFile(); if (c.Load("user://settings.cfg") == Error.Ok) foreach (var (n, of) in ROWS) { string v = (string)c.GetValue("s", n, opt[n]); if (of.Contains(v)) opt[n] = v; } } void Save() { var c = new ConfigFile(); foreach (var (k, v) in opt) c.SetValue("s", k, v); c.Save("user://settings.cfg"); }
-    public void Say(string t, float s = 3) { say = t; sayT = s; }
+    public void Set(string k, string v) { opt[k] = v; Save(); onChange?.Invoke(); } public void Say(string t, float s = 3) { say = t; sayT = s; }
     Vector2 Hand => new(S.X - 214 - inset, S.Y - 62); Vector2 Door => new(S.X - 62 - inset, S.Y * 0.40f); Vector2 Menu => new(S.X - 42 - inset, 38);
     public override void _Input(InputEvent e)
     {
@@ -49,8 +49,8 @@ public partial class Hud : Control
     void Credit() => Text("© OpenStreetMap contributors", new(S.X / 2, S.Y - 8), 12, PAPER, HorizontalAlignment.Center, 320);
     void Panel()
     {
-        DrawRect(new(Vector2.Zero, S), new Color(0.02f, 0.04f, 0.06f, 0.72f)); float x = S.X / 2 - 330, y = 62; Text("Namma Indiranagar", new(x, y), 28, PAPER); y += 26;
-        foreach (var (n, of) in ROWS) { Text(n, new(x, y + 30), 17, PAPER); float bx = x + 190; foreach (var o in of) { var r = new Rect2(bx, y + 4, 108, 42); bool on = opt[n] == o; Pill(r, on ? GOLD : new Color(1, 1, 1, 0.12f)); DrawString(font, r.Position + new Vector2(0, 27), o, HorizontalAlignment.Center, r.Size.X, 16, on ? new Color(0.1f, 0.1f, 0.1f) : PAPER); string name = n, val = o; taps.Add((r, () => { opt[name] = val; Save(); onChange?.Invoke(); })); bx += 118; } y += 56; }
+        DrawRect(new(Vector2.Zero, S), new Color(0.02f, 0.04f, 0.06f, 0.72f)); float x = S.X / 2 - 330, y = 44; Text("Namma Indiranagar", new(x, y), 28, PAPER); y += 14;
+        foreach (var (n, of) in ROWS) { Text(n, new(x, y + 30), 17, PAPER); float bx = x + 190; foreach (var o in of) { var r = new Rect2(bx, y + 4, 108, 42); bool on = opt[n] == o; Pill(r, on ? GOLD : new Color(1, 1, 1, 0.12f)); DrawString(font, r.Position + new Vector2(0, 27), o, HorizontalAlignment.Center, r.Size.X, 16, on ? new Color(0.1f, 0.1f, 0.1f) : PAPER); string name = n, val = o; taps.Add((r, () => { opt[name] = val; Save(); onChange?.Invoke(); })); bx += 118; } y += 52; }
         void B(string t, float bx, float w, Action a) { var r = new Rect2(bx, y + 14, w, 48); Pill(r, new Color(1, 1, 1, 0.18f)); DrawString(font, r.Position + new Vector2(0, 31), t, HorizontalAlignment.Center, w, 17, PAPER); taps.Add((r, a)); } B("Continue", x, 200, () => menu = false); B("Back to the start", x + 212, 220, () => { menu = false; onReset?.Invoke(); }); B("Close the game", x + 444, 216, () => GetTree().Quit()); Text(device, new(S.X / 2, S.Y - 26), 12, DIM with { A = 0.7f }, HorizontalAlignment.Center, 900); Credit();
     }
 }

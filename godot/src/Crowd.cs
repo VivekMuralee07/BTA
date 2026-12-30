@@ -20,16 +20,16 @@ public sealed class Crowd
             var f = ((ulong)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift) | ((ulong)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift); var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a, null, null, (Mesh.ArrayFormat)f);
             var bones = ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.Rgbah, p.Get<byte>(O("bones"), w * h * 8).ToArray())); Texture2D Pic(string s) => ResourceLoader.Exists($"res://people/{name}{s}.webp") ? GD.Load<Texture2D>($"res://people/{name}{s}.webp") : null; var hd = Pic("_hd"); var nm = Pic("_n");
             var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/people.gdshader") }; m.SetShaderParameter("map", hd ?? Pic("")); if (nm != null) { m.SetShaderParameter("nor", nm); m.SetShaderParameter("fine", 1f); } m.SetShaderParameter("bones", bones);
-            return new Model { name = name, animal = i is COW or DOG, many = new Many(into, mesh, m, i == 0 ? 2 : 40, true), clips = q.GetProperty("clips").EnumerateObject().ToDictionary(c => c.Name, c => new Clip { at = c.Value.GetProperty("at").GetInt32(), n = c.Value.GetProperty("n").GetInt32(), speed = c.Value.GetProperty("speed").GetSingle(), once = c.Value.TryGetProperty("once", out var o) && o.ValueKind == JsonValueKind.True }) };
+            return new Model { name = name, animal = i is COW or DOG, many = new Many(into, mesh, m, i == 0 ? 2 : 40, true), plain = i == 0 ? null : new Many(into, mesh, m, 40, true, false), clips = q.GetProperty("clips").EnumerateObject().ToDictionary(c => c.Name, c => new Clip { at = c.Value.GetProperty("at").GetInt32(), n = c.Value.GetProperty("n").GetInt32(), speed = c.Value.GetProperty("speed").GetSingle(), once = c.Value.TryGetProperty("once", out var o) && o.ValueKind == JsonValueKind.True }) };
         }).ToArray();
     }
-    public void Begin(float dt) { this.dt = dt; foreach (var m in models) m.many.Count = 0; } public void End() { foreach (var m in models) m.many.Send(); }
+    public Vector3 Eye; public float Shade = 28; public void Begin(float dt, Vector3 eye) { this.dt = dt; Eye = eye; foreach (var m in models) { m.many.Count = 0; if (m.plain != null) m.plain.Count = 0; } } public void End() { foreach (var m in models) { m.many.Send(); m.plain?.Send(); } }
     static float Frame(Clip c, string name, float t) { float f = t * 30; if (c.once) return U.Clamp(f, 0, c.n - 1); if (name == "phone") { f %= 2 * c.n - 2; return f >= c.n - 1 ? 2 * c.n - 2 - f : f; } f %= c.n; return f < 0 ? f + c.n : f; }
     // Draw one body this frame. t: seconds into the movement
     public void Draw(int who, string clip, float t, float x, float y, float z, float yaw, float tilt, float size, Color tint, Look self = null)
     {
         var m = models[who]; var c = m.clips[clip]; float f = Frame(c, clip, t); int a = (int)f, b = c.once ? Math.Min(c.n - 1, a + 1) : (a + 1) % c.n; float mix = f - a; int ra = c.at + a, rb = c.at + b;
-        if (self != null) { if (self.shown != clip) { self.old = self.row; self.shown = clip; self.fade = 1; } self.row = ra; self.fade = MathF.Max(0, self.fade - dt * 6.5f); if (self.old >= 0 && self.fade > 0) { rb = self.old; mix = self.fade; } } m.many.Add(U.Place(x, y, z, tilt, yaw, 0, size), new(ra, rb, mix, 0), tint);
+        if (self != null) { if (self.shown != clip) { self.old = self.row; self.shown = clip; self.fade = 1; } self.row = ra; self.fade = MathF.Max(0, self.fade - dt * 6.5f); if (self.old >= 0 && self.fade > 0) { rb = self.old; mix = self.fade; } } (m.plain != null && U.Hyp(x - Eye.X, z - Eye.Z) > Shade ? m.plain : m.many).Add(U.Place(x, y, z, tilt, yaw, 0, size), new(ra, rb, mix, 0), tint);
     }
 }
 
