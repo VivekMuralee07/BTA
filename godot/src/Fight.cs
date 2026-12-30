@@ -31,7 +31,7 @@ public sealed record Move(float hit, float end, float dmg, float push, float rea
 // Anyone who can fight: the player and everybody else.
 public abstract class Fighter
 {
-    public int who; public float x, y, z, yaw, t, st = 100, hp = 100, poise, guard, stun, kx, kz, vf, vl; public string clip = "idle"; public Act act; public Body body; public Ragdoll rag; public int arm; public string gunName = ""; public bool aiming; public float aimYaw, aimUp, recoil; // arm: 0 no gun, 1 one hand, 2 both hands
+    public int who; public float x, y, z, yaw, t, st = 100, hp = 100, poise, guard, stun, kx, kz, vf, vl; public string clip = "idle"; public bool speak; public Act act; public Body body; public Ragdoll rag; public int arm; public string gunName = ""; public bool aiming; public float aimYaw, aimUp, recoil; // arm: 0 no gun, 1 one hand, 2 both hands
    
     public static readonly Dictionary<string, Move> MOVES = new()
     {

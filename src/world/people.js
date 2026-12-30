@@ -49,7 +49,8 @@ export function aim(r, rot, bone, child, dir) {
 function bakePerson(p, clips, names) {
   const r = rig(p), s = p.female ? 'f_' : 'm_', pelvis = r.id.Pelvis, k = r.at[pelvis].y / clips[`${s}idle`].hip[1], rows = [], out = {}, order = p.bones.map((b) => names.indexOf(b.name));
   const read = (c, f) => { const hip = V(c.hip[f * 3], c.hip[f * 3 + 1], c.hip[f * 3 + 2] - c.speed * f / 30).multiplyScalar(k); return { root: pelvis, hip, rot: order.map((o, i) => (o < 0 ? r.rot[i].clone() : Q().fromArray(c.rot, (f * names.length + o) * 4).normalize())) }; };
-  for (const name of ['idle', 'walk', 'run', 'phone', 'sit', 'sit2', 'dance', 'dance2', 'drink', 'clap', 'cheer']) {
+  const LIST = ['idle', 'walk', 'run', 'phone', 'sit', 'sit2', 'dance', 'dance2', 'drink', 'clap', 'cheer'], more = Object.keys(clips).filter((q) => q.startsWith(s) && !LIST.includes(q.slice(2))).map((q) => q.slice(2)); // the Android game brings more
+  for (const name of [...LIST, ...more]) {
     const c = clips[s + name] || clips[`m_${name}`]; out[name] = { at: rows.length, n: c.frames, speed: c.speed * k };
     for (let f = 0; f < c.frames; f++) rows.push(read(c, f));
   }
