@@ -57,7 +57,11 @@ export class Nav {
     return { pts, turns, L: (pts.length - 1) * GAP, end: Math.hypot(to.x - pts.at(-1)[0], to.z - pts.at(-1)[1]) };
   }
 
-  #clear(x, z, wide, low) { let ok = true; this.world.collision.circle(x, z, wide, () => { ok = false; }, low); return ok; }
+  #clear(x, z, wide, low) {
+    let ok = true; this.world.collision.circle(x, z, wide, () => { ok = false; }, low);
+    if (ok) for (const b of this.traffic.parkedNear(x, z)) { const s = Math.sin(b.yaw), c = Math.cos(b.yaw), dx = x - b.x, dz = z - b.z; if (Math.abs(dx * c - dz * s) < b.spec.hw + wide - 0.1 && Math.abs(dx * s + dz * c) < b.spec.hl + wide) return false; }
+    return ok;
+  }
   #open(x, z, q, wide, low) { return this.#clear(x, z, wide, low) && (!q || this.world.collision.clearFraction(x, z, q[0], q[1], low) >= 1 && [0.25, 0.5, 0.75].every((t) => this.#clear(x + (q[0] - x) * t, z + (q[1] - z) * t, wide, low))); }
   // The line steps round trees, poles, dividers and walls, towards the road
   #around(pts, wide, low) {
