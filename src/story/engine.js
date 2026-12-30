@@ -183,7 +183,7 @@ const DO = {
   wait: { free: true, tick(S, r, q, dt) { return (q.t -= dt) <= 0; } },
   // Be somewhere: on foot, in any vehicle, or in a certain one
   go: {
-    start(S, r, q) { q.p = S.fix(q.to, [], (a) => { q.p = a; }); q.r ??= q.by || q.mine ? 9 : q.to.in ? 1.8 : 3; },
+    start(S, r, q) { q.p = S.fix(q.to, [], (a) => { q.p = a; }); q.r ??= q.by || q.mine ? 9 : q.to.in ? 1.8 : 3; if (q.by === 'any') q.by = undefined; },
     tick(S, r, q) {
       const { p } = q, m = S.me; if (q.mine && S.car.tag !== q.mine || q.mine && S.foot.active) { back(S, q); return; } if (q.by && q.by !== 'foot' && !inKind(S, q.by)) { q.need = true; S.spots = []; if (S.goal) { S.goal = null; S.nav.set(null); } return; } q.need = q.lostIt = false;
       const inside = p.v && !p.open && S.places.venues.within(m.x, m.z) !== p.v, t = inside ? p.door : p; S.guide(t.x, t.z, q.title || 'Destination', 5); S.spots = [{ x: t.x, z: t.z, y: inside ? undefined : p.y, kind: 'goal', wide: S.foot.active ? 1 : 2.4 }]; if (inside) return;
