@@ -5,6 +5,6 @@ set -e; root=$(cd "$(dirname "$0")/../.." && pwd); out=$(realpath "$1"); cd "$ro
 key="${NAMMA_KEY:-$HOME/.config/godot/debug.keystore}"; [ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$key" GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${NAMMA_KEY_PASSWORD:-android}"
 "${GODOT:-godotcs}" --headless --export-release Android "${out%.apk}-big.apk"
-# Leave out link libraries that only a developer would need, then line up and sign again
-bt=$(ls -d "${ANDROID_HOME:-/opt/android}"/build-tools/* | tail -1); zip -q -d "${out%.apk}-big.apk" 'lib/arm64-v8a/*.a'; "$bt/zipalign" -f -P 16 4 "${out%.apk}-big.apk" "$out"; rm "${out%.apk}-big.apk"
+# Leave out link libraries that only a developer would need, pack the pictures, then line up and sign again
+bt=$(ls -d "${ANDROID_HOME:-/opt/android}"/build-tools/* | tail -1); zip -q -d "${out%.apk}-big.apk" 'lib/arm64-v8a/*.a'; python3 "$root/tools/godot/squeeze.py" "${out%.apk}-big.apk" "${out%.apk}-small.apk"; "$bt/zipalign" -f -P 16 4 "${out%.apk}-small.apk" "$out"; rm "${out%.apk}-big.apk" "${out%.apk}-small.apk"
 "$bt/apksigner" sign --ks "$key" --ks-pass env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD --ks-key-alias androiddebugkey "$out"; "$bt/apksigner" verify "$out" && ls -la "$out"
