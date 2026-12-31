@@ -1,7 +1,7 @@
 config_version=5
 [application]
 config/name="Namma Bengaluru"
-config/version="5.2.0"
+config/version="6.0.0"
 config/description="Drive and walk through Bengaluru. Map data (c) OpenStreetMap contributors"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
