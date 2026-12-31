@@ -21,7 +21,8 @@ WALK IN
 • Buy a home, sleep, change clothes and train
 
 LIVE THE STORY
-• 48 missions in two stories you can play side by side: the fight for Banyan Lane, and the map somebody wants to burn
+• 30 contracts, each on the leader of a different gang of the Table, an invented crime ring. Every one is harder than the last
+• Creep in unseen, shoot once from far away, or walk in through the front door
 • Six heists that you plan yourself: the crew, the way in, the way out
 • 14 side jobs with five levels each
 • Easy, Normal and Hard
@@ -66,7 +67,7 @@ Answer truthfully; the rating comes out by itself, probably for older teenagers 
 
 | Question | Answer |
 |---|---|
-| Violence | Yes: fist fights and gunfights with people who look real |
+| Violence | Yes: fist fights, gunfights and contracts to kill invented crime bosses, with people who look real |
 | Violence against people who are not fighting | Yes, it is possible, and the police react |
 | Blood | No |
 | Sexual content or nudity | No |
@@ -74,5 +75,5 @@ Answer truthfully; the rating comes out by itself, probably for older teenagers 
 | Drugs | No |
 | Alcohol | Yes, a pub where the player can have a drink |
 | Crime | Yes: car theft and robbery are part of the story |
-| Gambling, real or simulated | The player cannot gamble. The story mentions people who bet on races, so say yes if the form asks about mentions |
+| Gambling, real or simulated | The player cannot gamble. The story sends the player into an arcade, so say yes if the form asks about mentions |
 | Players talk to each other, share their place, buy things | No |

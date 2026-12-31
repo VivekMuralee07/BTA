@@ -12,7 +12,7 @@ public sealed class Guns
     public static GunKind Kind(string n) => Array.Find(ALL, g => g.name == n);
     public sealed class Tin { public Vector3 p, v; public float yaw, spin; public bool down; public float t; }
     readonly Land land; readonly Crowd crowd; readonly Walkers W; readonly Traffic T; readonly Foot foot; readonly Car car; readonly Fx fx; readonly Audio audio; readonly Police police; readonly Rooms rooms; readonly Rig rig; public readonly Save save; readonly Dictionary<string, Many> near = new(), low = new(); readonly Many tins, tracer, flash; readonly OmniLight3D lamp; readonly List<(Vector3 a, Vector3 b, float t)> trails = new(); readonly List<(Vector3 p, float s, float t)> bursts = new(); readonly List<Tin> cans = new(); readonly List<Veh> close = new();
-    public float cool, loading, aimT, kick, power = 1, safe; public bool fire; bool fired; float crimeT, lampT; public Fighter target; public Vector3? sight; public readonly HashSet<Veh> hostile = new(); public Action<string, float> say; public Action onTin; public Action<Walkers.Person> onDown; public bool quiet; public int shotN, hitN; public Action<float> shake;
+    public float cool, loading, aimT, kick, power = 1, safe; public bool fire; bool fired; float crimeT, lampT; public Fighter target; public Vector3? sight; public readonly HashSet<Veh> hostile = new(); public Action<string, float> say; public Action onTin; public Action<Walkers.Person> onDown; public bool quiet, sure; public int shotN, hitN; public Action<float> shake;
     public Guns(Land l, Crowd c, Walkers w, Traffic t, Foot f, Car k, Fx x, Audio a, Police p, Rooms r, Rig g, Save s, Node3D into)
     {
         land = l; crowd = c; W = w; T = t; foot = f; car = k; fx = x; audio = a; police = p; rooms = r; rig = g; save = s; w.onArmed = Foe; Shapes(into); tins = new Many(into, new CylinderMesh { TopRadius = 0.034f, BottomRadius = 0.034f, Height = 0.12f, RadialSegments = 12, Rings = 1 }, new ShaderMaterial { Shader = new Shader { Code = "shader_type spatial;varying vec3 o;void vertex(){o=VERTEX;}void fragment(){float b=step(abs(o.y),.042);ALBEDO=mix(vec3(.55,.56,.57),vec3(.75,.07,.05),b);METALLIC=.7*(1.-b);ROUGHNESS=.35;}" } }, 40, false);
@@ -37,7 +37,7 @@ public sealed class Guns
     public void Hold(string n) { if (save.held == n) return; save.held = n; loading = 0; cool = 0.3f; aimT = 0; audio.Play(n == "" ? "swing" : "rack", 0.5f); } public void Next() { var l = new List<string> { "" }; foreach (var g in ALL) if (Has(g.name) && (foot.active || g.name is "pistol" or "smg")) l.Add(g.name); Hold(l[(l.IndexOf(save.held) + 1) % l.Count]); }
     public void Reload() { var g = Held; if (g == null || loading > 0 || Clip >= g.mag || Ammo <= 0) return; loading = g.reload; audio.Play("reload", 0.6f); }
     public bool Lawless => safe > 0;
-    bool See(float x, float z, int lv, float tx, float tz) { int was = land.walls.Floor; land.walls.Floor = lv; bool ok = land.walls.Clear(x, z, tx, tz, 1.25f) > 0.985f; land.walls.Floor = was; return ok; }
+    public bool See(float x, float z, int lv, float tx, float tz) { int was = land.walls.Floor; land.walls.Floor = lv; bool ok = land.walls.Clear(x, z, tx, tz, 1.25f) > 0.985f; land.walls.Floor = was; return ok; }
     // Is there something to crouch behind, close by, on the side of (tx, tz)?
     bool Covered(float x, float z, int lv, float tx, float tz)
     {
@@ -93,7 +93,7 @@ public sealed class Guns
     }
     void Hit(Walkers.Person w, float dmg, float dx, float dz, GunKind g)
     {
-        if (w.animal) { W.Flee(w, 9); return; } fx.Thud(w.x, w.y + 1.2f, w.z); audio.At("blow" + U.R.Next(4), w.x, w.y, w.z, 0.5f, 1.3f); bool cop = w.cop, was = w.hp > 0; W.Shot(w, dmg, dx, dz, g.pellets > 1 ? 1.4f : g.name == "rifle" ? 3.4f : 1.1f); if (was && w.hp <= 0) { onDown?.Invoke(w); police.Crime(cop ? "officer" : w.foe ? "shots" : "killing", foot.active ? foot.x : car.v.x, foot.active ? foot.z : car.v.z); } else if (cop) police.Crime("officer", w.x, w.z);
+        if (w.animal) { W.Flee(w, 9); return; } fx.Thud(w.x, w.y + 1.2f, w.z); audio.At("blow" + U.R.Next(4), w.x, w.y, w.z, 0.5f, 1.3f); bool cop = w.cop, was = w.hp > 0; W.Shot(w, sure && w.foe && g.name == "rifle" ? 9999 : dmg, dx, dz, g.pellets > 1 ? 1.4f : g.name == "rifle" ? 3.4f : 1.1f); if (was && w.hp <= 0) { onDown?.Invoke(w); police.Crime(cop ? "officer" : w.foe ? "shots" : "killing", foot.active ? foot.x : car.v.x, foot.active ? foot.z : car.v.z); } else if (cop) police.Crime("officer", w.x, w.z);
     }
     public Action<Veh> onBore; void Bore(Veh b, Vector3 at, float yaw, GunKind g, bool loud)
     {
