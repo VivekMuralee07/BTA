@@ -223,7 +223,7 @@ def outbench(x, y): [slab(x - 1.0, y - 0.22 + k * 0.15, 0.42, x + 1.0, y - 0.1 +
 import rooms, rooms2
 rooms.setup(globals()); rooms2.setup(globals()); rooms.ROOMS.update(rooms2.ROOMS)
 import sites
-if NAME.split('_')[0] in ('palace', 'base', 'port', 'hotel', 'lab', 'fort'): rooms.ROOMS.update(sites.all_(globals()))
+if NAME.split('_')[0] in sites.BIG: rooms.ROOMS.update(sites.all_(globals()))
 if NAME in rooms.ROOMS: common.WELD = True; LITE.update(rooms.LITTLE); SMALL.update({k: v for k, v in rooms.LITTLE.items() if k in ('boombox', 'ceramic_vase_01', 'brass_vase_01')})
 info = dict(pub=pub, mall=mall, shack=shack, stall=stall, **rooms.ROOMS)[NAME]()
 if os.environ.get('PLAN'): json.dump(dict(info=info, solid=SOLID, spots=SPOTS, arch=len(ARCH), glass=len(GLASS)), open(os.environ['PLAN'], 'w'), default=float); sys.exit()
@@ -322,7 +322,7 @@ Image.fromarray(np.uint8(np.clip(atlas, 0, 1) * 255)).save(f'{OUT}/{NAME}_props.
 chunks, pos = [], 0
 def put(a):
     global pos; b = a.tobytes(); pad = -len(b) % 4; chunks.append(b + b'\0' * pad); r = [pos, a.size]; pos += len(b) + pad; return r
-three = lambda v: (v[0], v[2], -v[1])
+three = lambda v: (v[0], v[2], -v[1]); UNIT = 250 if NAME.split('_')[0] in sites.BIG else 500  # steps in a metre: the big places need the reach
 def flat(which):
     groups = []
     for n in dict.fromkeys(ARCH[i][1] for i in which):
@@ -332,10 +332,12 @@ def flat(which):
             q = [V(a) for a in ARCH[i][0]]; m = (q[1] - q[0]).cross(q[2] - q[0]).normalized(); k = len(p); ax = max(range(3), key=lambda j: abs(m[j]))
             for j, a in enumerate(q): p.append(three(a)); nn.append(three(m)); uvw = (a.y, a.z) if ax == 0 else (a.x, a.z) if ax == 1 else (a.x, a.y); u0.append((uvw[0] / s['scale'], uvw[1] / s['scale'])); u1.append(uv1.get(i, [(0, 0)] * 4)[j])
             ix += [k, k + 1, k + 2, k, k + 2, k + 3]
-        groups.append(dict(mat=n, **{k: s[k] for k in ('tex', 'col', 'shine', 'ext', 'lift', 'grey')}, pos=put(np.round(np.array(p) * 500).astype('<i2')), nor=put(np.round(np.array(nn) * 127).astype('i1')), uv=put(np.array(u0, '<f4')), uv1=put(np.round(np.array(u1) * 65535).astype('<u2')), idx=put(np.array(ix, '<u4' if len(p) > 65535 else '<u2')), big=len(p) > 65535))
+        groups.append(dict(mat=n, **{k: s[k] for k in ('tex', 'col', 'shine', 'ext', 'lift', 'grey')}, pos=put(np.round(np.array(p) * UNIT).astype('<i2')), nor=put(np.round(np.array(nn) * 127).astype('i1')), uv=put(np.array(u0, '<f4')), uv1=put(np.round(np.array(u1) * 65535).astype('<u2')), idx=put(np.array(ix, '<u4' if len(p) > 65535 else '<u2')), big=len(p) > 65535))
     return groups
-head = dict(name=NAME, info=info, arch=flat(inner), ext=flat(outer), light=scale, plight=S2)
-if len(P): head['props'] = dict(parts=[len(PART[k]) * 3 for k in sorted(PART)], pos=put(np.round(np.array([three(q) for q in P]) * 500).astype('<i2')), nor=put(np.round(np.array([three(q) for q in N]) * 127).astype('i1')), uv=put(np.round(puv * 65535).astype('<u2')), col=put(np.round(np.sqrt(np.clip(colr, 0, 1)) * 255).astype('u1')), idx=put(np.diff(np.array(T, '<i4').ravel(), prepend=0).astype('<i4')))
+if NAME in sites.BIG and inner:  # the same brightness in all of the big places, whatever their lamps
+    m = enc.max(2); m = np.where(m < 0.04045, m / 12.92, ((m + 0.055) / 1.055) ** 2.4) * scale; k = 0.7 / float(m[m > 0.01].mean()); print('light tuned by', round(k, 2)); scale *= k; S2 *= k
+head = dict(name=NAME, unit=UNIT, info=info, arch=flat(inner), ext=flat(outer), light=scale, plight=S2)
+if len(P): head['props'] = dict(parts=[len(PART[k]) * 3 for k in sorted(PART)], pos=put(np.round(np.array([three(q) for q in P]) * UNIT).astype('<i2')), nor=put(np.round(np.array([three(q) for q in N]) * 127).astype('i1')), uv=put(np.round(puv * 65535).astype('<u2')), col=put(np.round(np.sqrt(np.clip(colr, 0, 1)) * 255).astype('u1')), idx=put(np.diff(np.array(T, '<i4').ravel(), prepend=0).astype('<i4')))
 g = [[three(a) for a in q] for q in GLASS]; head.update(glass=g, solid=SOLID, spots=SPOTS, folk=FOLK, signs=SIGNS); j = json.dumps(head, default=float, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
 raw = gzip.compress(struct.pack('<I', len(j)) + j + b''.join(chunks), 9); open(f'{OUT}/{NAME}.bin', 'wb').write(raw); print('wrote', NAME, len(raw) // 1000, 'kB', 'light', round(scale, 2), round(S2, 2), flush=True)
 if os.environ.get('LOOK'):  # test pictures

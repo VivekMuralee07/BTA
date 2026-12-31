@@ -34,7 +34,7 @@ for f in glob.glob(f'{root}/assets/godot_people/*.webp') + glob.glob(f'{root}/pu
 for f in glob.glob(f'{root}/public/venues/*.webp'): # the rooms behind the doors
     n = os.path.basename(f)
     if not n.endswith('_pano.webp'): put(f, f'{g}/rooms/{n}', normal=1 if n[:-5].endswith('_n') else 2, mips=not n[:-5].endswith('_light'))
-for f in glob.glob(f'{root}/assets/godot_rooms/*.webp'): put(f, f'{g}/rooms/{os.path.basename(f)}', normal=2, mips=not f.endswith('_light.webp'), most=1024) # rooms only the app has
+for f in glob.glob(f'{root}/assets/godot_rooms/*.webp'): put(f, f'{g}/rooms/{os.path.basename(f)}', normal=2, mips=not f.endswith('_light.webp'), most=0 if os.path.basename(f).split('_')[0] in ('palace', 'base', 'port', 'hotel', 'lab', 'fort') else 1024) # rooms only the app has
 for f in glob.glob(f'{root}/public/venues/*.bin') + glob.glob(f'{root}/assets/godot_rooms/*.bin'):
     b = open(f, 'rb').read(); b = gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b
     open(f'{g}/data/room_{os.path.basename(f)}.gz', 'wb').write(gzip.compress(b, 9))
@@ -44,3 +44,4 @@ for f in glob.glob(f'{root}/assets/godot_guns/*'):
     else: shutil.copy2(f, f'{g}/data/')
 for f in glob.glob(f'{src}/*.bin.gz'): shutil.copy2(f, f'{g}/data/')
 print(len(os.listdir(f'{g}/tex')), len(os.listdir(f'{g}/people')))
+import subprocess; subprocess.run([sys.executable, os.path.join(root, 'tools/godot/sites.py')], check=True)

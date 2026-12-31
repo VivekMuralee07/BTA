@@ -110,7 +110,9 @@ def build(xwall='xwall', xtrim='xtrim', xroof='xroof', frame='frame', bars=False
                         if cornice: k0, k1 = sorted((c + o * E, c + o * (E + 0.12))); (slab(a - 0.15, k0, h[2] - 0.12, b + 0.15, k1, h[2], xtrim) if ax == 'y' else slab(k0, a - 0.15, h[2] - 0.12, k1, b + 0.15, h[2], xtrim))
                 else:
                     for h in holes: jamb(ax, c - T, c + T, h, frame)
-                for a, b in cut(u0, u1, [(h[0], h[1]) for h in holes]): w0, w1 = (c - T, c + T) if not outer else sorted((c - look_out * T, c + look_out * E)); solidl(*((a, w0, b, w1) if ax == 'y' else (w0, a, w1, b)), 6, lv)
+                for a, b in cut(u0, u1, [(h[0], h[1]) for h in holes]): 
+                    w0, w1 = (c - T, c + T) if not outer else sorted((c - look_out * T, c + look_out * E)); part = [(g[0], g[1], g[2] - Z) for g in wins if a <= g[0] and g[1] <= b]
+                    for g0, g1, hh in part + [(p_, q_, 6) for p_, q_ in cut(a, b, [(g[0], g[1]) for g in part])]: solidl(*((g0, w0, g1, w1) if ax == 'y' else (w0, g0, w1, g1)), hh, lv)  # you can see, and shoot, through a window
                 for d in my:
                     if d['lock']: LOCKS.append(dict(id=d['id'], lock=d['lock'], ax=ax, c=c, u0=d['at'] - d['w'] / 2, u1=d['at'] + d['w'] / 2, h=d['h'], lv=lv, name=ROOMS[d['a']]['name']))
     # --- floors, ceilings, roofs, lamps

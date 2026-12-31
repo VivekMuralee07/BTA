@@ -4,6 +4,7 @@ Used by venue.py. x to the right and y inwards as seen from the gate, metres."""
 import math, plan, rooms, rooms2
 from rooms import WOOD, DARK, CREAM, STEEL, BLACK, BRASS
 from plan import room, door, stairs2, pt, yard, build, info, z, PTS, solidl, fencel, roundl, P, TREES, CAMS, CARS, rects
+BIG = ('palace', 'base', 'port', 'hotel', 'lab', 'fort')
 def setup(g):
     plan.setup(vars(rooms)); globals().update({k: v for k, v in list(vars(rooms2).items()) + list(vars(rooms).items()) + list(g.items()) if not k.startswith('__') and k not in globals()})
 def start(L, **k): plan.clear(); P.clear(); P.update(L=L, **k); rooms.UP = L; rooms2.UP = L
@@ -74,7 +75,7 @@ def bar(x0, x1, y, lv=0, front=1):  # a drinks bar along x; the barman stands be
     pbox(x0, y - 0.3, z(lv), x1, y + 0.3, z(lv) + 1.05, WOOD); pbox(x0 - 0.06, y - 0.38, z(lv) + 1.05, x1 + 0.06, y + 0.36, z(lv) + 1.11, DARK); solidl(x0, y - 0.35, x1, y + 0.35, 1.1, lv); b = y + 1.55 * front; pbox(x0, b - 0.18, z(lv), x1, b + 0.18, z(lv) + 0.95, WOOD); [pbox(x0, b - 0.15, z(lv) + q, x1, b + 0.15, z(lv) + q + 0.03, DARK) for q in (1.4, 1.85)]; solidl(x0, b - 0.2, x1, b + 0.2, 2, lv)
     for k in range(int((x1 - x0) / 0.62)): [model('wine_bottles_01', x0 + 0.35 + k * 0.62, b, z(lv) + q, 0) for q in (0.95, 1.43)]
     [M('bar_chair_round_01', x0 + 0.5 + i * 1.05, y - 0.85 * front, 0, lv, 0.2, 0.7) for i in range(int((x1 - x0) / 1.05))]
-def rug(x0, y0, x1, y1, lv=0, c=(0.5, 0.1, 0.09)): flat(x0, y0, x1, y1, c, z=z(lv) + 0.002)
+def rug(x0, y0, x1, y1, lv=0, c=(0.5, 0.1, 0.09)): flat(x0, y0, x1, y1, c, z=z(lv) + 0.012)
 def boxes(x, y, n=4, lv=0):
     for i in range(n): M('cardboard_box_01', x + R.uniform(-0.35, 0.35) + (i % 2) * 0.5, y + (i // 2 % 2) * 0.5, R.uniform(0, 90), lv, up=(i // 4) * 0.38)
     solidl(x - 0.5, y - 0.4, x + 1.0, y + 0.9, 0.7, lv)
@@ -82,10 +83,10 @@ def drum(x, y, lv=0, c=(0.7, 0.16, 0.1)): pcyl(x, y, z(lv), z(lv) + 0.9, 0.3, c,
 def cam(x, y, zz, face, lv=0): CAMS.append([x, -y, round(z(lv) + zz, 2), round(math.radians(face), 3), lv])
 def bath(x, y, face, lv): at(x, y, face, z(lv), lambda: (pbox(-0.42, -0.9, 0, 0.42, 0.9, 0.55, (0.93, 0.93, 0.92)), pbox(-0.33, -0.8, 0.4, 0.33, 0.8, 0.565, (0.55, 0.75, 0.8)), pcyl(0, 0.82, 0.55, 0.85, 0.02, STEEL, 8))); foot(x, y, face, 0.86, 1.8, 0.6, lv)
 def basin(x, y, face, lv): at(x, y, face, z(lv), lambda: (pbox(-0.6, -0.25, 0.75, 0.6, 0.27, 0.87, (0.93, 0.93, 0.92)), pbox(-0.55, -0.2, 0, 0.55, 0.25, 0.75, WOOD), pcyl(0, 0, 0.872, 0.88, 0.17, (0.7, 0.75, 0.78), 16), pbox(-0.5, 0.24, 1.15, 0.5, 0.26, 2.0, (0.75, 0.82, 0.86)))); foot(x, y, face, 1.2, 0.55, 0.9, lv)
-def common_surfs(wall=(0.93, 0.9, 0.84), out=(0.95, 0.9, 0.78), outtex='white_plaster_02'):
+def common_surfs(wall=(0.93, 0.9, 0.84), out=(0.95, 0.9, 0.78), outtex='white_plaster_02', lift=1.35):
     surf('white', 'white_plaster_02', 4, (0.93, 0.92, 0.89), lift=1.7, grey=0.6); surf('ceil', 'white_plaster_02', 5, (0.95, 0.94, 0.91), lift=1.75, grey=0.6); surf('cream', 'white_plaster_02', 4, wall, lift=1.6, grey=0.5); surf('frame', 'wood_table_001', 1.2, (0.75, 0.6, 0.5), shine=0.1); surf('tread', 'marble_01', 1.4, (0.95, 0.9, 0.84), shine=0.4, lift=1.4, grey=0.3)
     surf('marble', 'marble_01', 1.8, (1.0, 0.97, 0.92), shine=0.8, lift=1.5, grey=0.3); surf('check', 'large_floor_tiles_02', 2.2, (0.95, 0.9, 0.85), shine=0.6, lift=1.3); surf('wood', 'herringbone_parquet', 1.8, (1.1, 0.95, 0.8), shine=0.3); surf('tiles', 'interior_tiles', 1.4, (1, 1, 1), shine=0.4); surf('conc', 'concrete_floor_worn_02', 3.2, (1.1, 1.1, 1.08), shine=0.08); surf('cupboard', 'white_plaster_02', 3, (0.82, 0.8, 0.74), lift=1.5, grey=0.5); surf('counter', 'marble_01', 1.4, (0.55, 0.54, 0.52), shine=0.4); surf('panel', 'wooden_panels', 1.8, (0.85, 0.7, 0.55), shine=0.1)
-    surf('xwall', outtex, 3.2, out, ext=True, lift=1.35, grey=0.4); surf('xtrim', 'white_plaster_02', 3, (0.98, 0.96, 0.9), ext=True, lift=1.5, grey=0.5); surf('xroof', 'terracotta_floor_tiles', 2.4, (0.95, 0.85, 0.75), ext=True); surf('xpave', 'concrete_pavement', 3, (1.05, 1.0, 0.92), ext=True); surf('xstone', 'plastered_wall_04', 3, (1, 1, 1), ext=True)
+    surf('xwall', outtex, 3.2, out, ext=True, lift=lift, grey=0.4); surf('xtrim', 'white_plaster_02', 3, (0.98, 0.96, 0.9), ext=True, lift=2.3, grey=0.5); surf('xroof', 'terracotta_floor_tiles', 2.4, (0.95, 0.85, 0.75), ext=True); surf('xpave', 'concrete_pavement', 3, (1.05, 1.0, 0.92), ext=True); surf('xstone', 'plastered_wall_04', 3, (1, 1, 1), ext=True)
 def ground_surfs(): surf('grass', 'aerial_grass_rock', 7, (0.62, 0.82, 0.42), ext=True, lift=1.3); surf('gravel', 'concrete_pavement', 3.4, (1.05, 0.98, 0.86), ext=True, lift=1.2); surf('asph', 'asphalt_02', 5, (0.9, 0.9, 0.92), ext=True); surf('gwall', 'plastered_wall_02', 3, (1.0, 0.94, 0.8), ext=True, lift=1.2); surf('gtrim', 'white_plaster_02', 3, (0.95, 0.93, 0.86), ext=True, lift=1.4, grey=0.5); surf('hedge', 'aerial_grass_rock', 1.6, (0.3, 0.55, 0.2), ext=True, lift=1.15); surf('gconc', 'concrete_wall_008', 3, (0.95, 0.95, 0.94), ext=True, lift=1.2); surf('gwood', 'roof_planks', 2, (1.1, 0.95, 0.8), ext=True); surf('groof', 'terracotta_floor_tiles', 2, (0.95, 0.85, 0.75), ext=True)
 def lawn(x0, y0, x1, y1, m='grass', zz=0.05, holes=()):
     for q in rects((x0, y0, x1, y1), holes): plan.up(q, zz, m)
