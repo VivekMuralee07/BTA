@@ -223,6 +223,7 @@ def outbench(x, y): [slab(x - 1.0, y - 0.22 + k * 0.15, 0.42, x + 1.0, y - 0.1 +
 import rooms, rooms2
 rooms.setup(globals()); rooms2.setup(globals()); rooms.ROOMS.update(rooms2.ROOMS)
 import sites
+rooms.BIG = NAME in sites.BIG
 if NAME in sites.BIG: LITE.update(potted_plant_02=2200, potted_plant_01=2600, Lantern_01=700, wicker_basket_01=700)
 if NAME.split('_')[0] in sites.BIG: rooms.ROOMS.update(sites.all_(globals()))
 if NAME in rooms.ROOMS: common.WELD = True; LITE.update(rooms.LITTLE); SMALL.update({k: v for k, v in rooms.LITTLE.items() if k in ('boombox', 'ceramic_vase_01', 'brass_vase_01')})

@@ -45,10 +45,12 @@ def window(x0, x1, z0, z1, D, col=(0.7, 0.45, 0.3), watts=70, side=0, w=0):
 def lit(x, y, z, watts=60, size=0.5, col=(1, 0.86, 0.68), disc=0.16): pcyl(x, y, z - 0.03, z, disc, (1, 0.94, 0.82), 20, emit=5); lamp(x, y, z - 0.06, watts, size, col)
 def tube(x0, y0, x1, y1, z, watts=90): pbox(min(x0, x1) - 0.03, min(y0, y1) - 0.03, z - 0.05, max(x0, x1) + 0.03, max(y0, y1) + 0.03, z - 0.015, (0.94, 0.97, 1), 6); lamp((x0 + x1) / 2, (y0 + y1) / 2, z - 0.1, watts, 1.0, (0.93, 0.97, 1))
 ART = [((0.12, 0.32, 0.42), (0.9, 0.62, 0.2), (0.75, 0.25, 0.15)), ((0.85, 0.75, 0.55), (0.2, 0.4, 0.3), (0.55, 0.15, 0.2)), ((0.7, 0.3, 0.25), (0.95, 0.85, 0.6), (0.15, 0.2, 0.35))]
+BIG = False
 def picture_(n, x, y, z, face, want=0.5):
     """A framed print: hills under a sun, in three colour schemes"""
-    n0 = set(bpy.data.objects); a, b, c = ART[n - 1]; h = want / 2; w = h * (0.78 if n != 3 else 1.35); pbox(-w - 0.03, 0.0, -h - 0.03, w + 0.03, 0.03, h + 0.03, DARK); pbox(-w, -0.004, -h, w, 0.0, h, (0.93, 0.9, 0.82)); q = 0.82; pbox(-w * q, -0.007, -h * q, w * q, -0.004, h * q, a); d = pcyl(w * 0.2, -h * 0.25, -0.0095, -0.007, w * 0.3, b, 20); d.matrix_basis = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1))) @ d.matrix_basis
-    for k, (m, t) in enumerate(((c, 0.1), (tuple(v * 0.55 for v in c), -0.25))): mesh('art', [(-w * q, -0.0105 - k * 0.002, -h * q), (w * q, -0.0105 - k * 0.002, -h * q), (w * q, -0.0105 - k * 0.002, h * (t - 0.2 + k * 0.35)), (w * 0.1, -0.0105 - k * 0.002, h * (t - 0.35)), (-w * 0.45, -0.0105 - k * 0.002, h * (t + 0.12 - k * 0.3)), (-w * q, -0.0105 - k * 0.002, h * (t - 0.15))], [(0, 1, 2, 3, 4, 5)], mat(f'p{_c(m)}None', col=_c(m), rough=0.5))
+    e = (-0.012, -0.024, -0.036, -0.048, -0.06) if BIG else (-0.004, -0.007, -0.0095, -0.0105, -0.0125) # the big places are stored in coarser steps
+    n0 = set(bpy.data.objects); a, b, c = ART[n - 1]; h = want / 2; w = h * (0.78 if n != 3 else 1.35); pbox(-w - 0.03, 0.0, -h - 0.03, w + 0.03, 0.03, h + 0.03, DARK); pbox(-w, e[0], -h, w, 0.0, h, (0.93, 0.9, 0.82)); q = 0.82; pbox(-w * q, e[1], -h * q, w * q, e[0], h * q, a); d = pcyl(w * 0.2, -h * 0.25, e[2], e[1], w * 0.3, b, 20); d.matrix_basis = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1))) @ d.matrix_basis
+    for k, (m, t) in enumerate(((c, 0.1), (tuple(v * 0.55 for v in c), -0.25))): mesh('art', [(-w * q, e[3 + k], -h * q), (w * q, e[3 + k], -h * q), (w * q, e[3 + k], h * (t - 0.2 + k * 0.35)), (w * 0.1, e[3 + k], h * (t - 0.35)), (-w * 0.45, e[3 + k], h * (t + 0.12 - k * 0.3)), (-w * q, e[3 + k], h * (t - 0.15))], [(0, 1, 2, 3, 4, 5)], mat(f'p{_c(m)}None', col=_c(m), rough=0.5))
     M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(face), 4, 'Z'); [setattr(o, 'matrix_basis', M @ o.matrix_basis) for o in bpy.data.objects if o not in n0]
 def bed(x, y, z, face, col=(0.55, 0.16, 0.14), w=1.5):
     """Head against the wall behind; face is the way the feet point"""

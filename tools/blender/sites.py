@@ -74,7 +74,7 @@ def labbench(x, y, w, face=0, lv=0):
         while u < w / 2 - 0.2: c = R.choice(((0.2, 0.6, 0.75), (0.85, 0.5, 0.15), (0.35, 0.7, 0.35), (0.85, 0.87, 0.9))); hh = R.uniform(0.12, 0.34); pcyl(u, R.uniform(-0.2, 0.2), 0.9, 0.9 + hh, R.uniform(0.04, 0.08), c, 12, 0.03); u += R.uniform(0.2, 0.5)
     at(x, y, face, z(lv), f); foot(x, y, face, w, 0.86, 0.95, lv)
 def plant(x, y, lv=0, want=1.7, n='potted_plant_02'): M(n, x, y, 37 * x, lv, 0.35, 1, want=want)
-def pillar(x, y, h, r=0.32, lv=0, c=(0.88, 0.84, 0.74)): pcyl(x, y, z(lv), z(lv) + 0.25, r * 1.4, c, 20); pcyl(x, y, z(lv) + 0.25, z(lv) + h - 0.35, r, c, 20, r * 0.88); pcyl(x, y, z(lv) + h - 0.35, z(lv) + h, r * 0.95, c, 20, r * 1.5); roundl(x, y, r * 1.2, 5, lv)
+def pillar(x, y, h, r=0.32, lv=0, c=(0.7, 0.66, 0.57)): pcyl(x, y, z(lv), z(lv) + 0.25, r * 1.4, c, 20); pcyl(x, y, z(lv) + 0.25, z(lv) + h - 0.35, r, c, 20, r * 0.88); pcyl(x, y, z(lv) + h - 0.35, z(lv) + h, r * 0.95, c, 20, r * 1.5); roundl(x, y, r * 1.2, 5, lv)
 def bar(x0, x1, y, lv=0, front=1):  # a drinks bar along x; the barman stands behind (further in when front is 1)
     pbox(x0, y - 0.3, z(lv), x1, y + 0.3, z(lv) + 1.05, WOOD); pbox(x0 - 0.06, y - 0.38, z(lv) + 1.05, x1 + 0.06, y + 0.36, z(lv) + 1.11, DARK); solidl(x0, y - 0.35, x1, y + 0.35, 1.1, lv); b = y + 1.55 * front; pbox(x0, b - 0.18, z(lv), x1, b + 0.18, z(lv) + 0.95, WOOD); [pbox(x0, b - 0.15, z(lv) + q, x1, b + 0.15, z(lv) + q + 0.03, DARK) for q in (1.4, 1.85)]; solidl(x0, b - 0.2, x1, b + 0.2, 2, lv)
     for k in range(int((x1 - x0) / 0.62)): [bottles(x0 + 0.35 + k * 0.62, b, z(lv) + q) for q in (0.95, 1.43)]

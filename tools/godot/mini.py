@@ -10,4 +10,4 @@ L.append((64, 'white', Image.new('RGBA', (64, 64), (255, 255, 255, 255)))); L.so
 for s, n, im in L:
     if x + s > W: x = 0; y += row; row = 0
     P.append((im, x, y)); at[n] = [x, y, s]; x += s; row = max(row, s)
-H = (y + row + 3) // 4 * 4; o = Image.new('RGBA', (W, H)); [o.paste(im, (a, b)) for im, a, b in P]; o.save(f'{g}/tex/mini.webp', quality=88, method=6, exact=True); json.dump(dict(w=W, h=H, at=at), open(f'{g}/data/mini.json', 'w'), separators=(',', ':')); print('mini', len(L), 'pictures', W, H)
+H = (y + row + 3) // 4 * 4; o = Image.new('RGBA', (W, H)); [o.paste(im, (a, b)) for im, a, b in P]; o.save(f'{g}/tex/mini.webp', quality=88, method=6, exact=True); p = f'{g}/tex/mini.webp.import'; os.path.exists(p) or open(p, 'w').write('[remap]\nimporter="texture"\ntype="CompressedTexture2D"\n[deps]\nsource_file="res://tex/mini.webp"\n[params]\ncompress/mode=1\ncompress/lossy_quality=0.8\nmipmaps/generate=false\ndetect_3d/compress_to=0\n'); json.dump(dict(w=W, h=H, at=at), open(f'{g}/data/mini.json', 'w'), separators=(',', ':')); print('mini', len(L), 'pictures', W, H)
