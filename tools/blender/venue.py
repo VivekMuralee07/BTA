@@ -222,8 +222,11 @@ def outbench(x, y): [slab(x - 1.0, y - 0.22 + k * 0.15, 0.42, x + 1.0, y - 0.1 +
 
 import rooms, rooms2
 rooms.setup(globals()); rooms2.setup(globals()); rooms.ROOMS.update(rooms2.ROOMS)
+import sites
+if NAME.split('_')[0] in ('palace', 'base', 'port', 'hotel', 'lab', 'fort'): rooms.ROOMS.update(sites.all_(globals()))
 if NAME in rooms.ROOMS: common.WELD = True; LITE.update(rooms.LITTLE); SMALL.update({k: v for k, v in rooms.LITTLE.items() if k in ('boombox', 'ceramic_vase_01', 'brass_vase_01')})
 info = dict(pub=pub, mall=mall, shack=shack, stall=stall, **rooms.ROOMS)[NAME]()
+if os.environ.get('PLAN'): json.dump(dict(info=info, solid=SOLID, spots=SPOTS, arch=len(ARCH), glass=len(GLASS)), open(os.environ['PLAN'], 'w'), default=float); sys.exit()
 world(info['light'] * (0.35 if not info.get('open') else 1), (0.8, 0.88, 1))
 
 # --- Light map: every flat face gets its own patch at an even number of dots per metre

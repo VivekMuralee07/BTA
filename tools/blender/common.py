@@ -46,7 +46,8 @@ def box(x0, y0, z0, x1, y1, z1, m, bevel=0.0, name='box'):
     return o
 
 def cyl(x, y, z0, z1, r, m, seg=24, r2=None, axis='z', name='cyl'):
-    bpy.ops.mesh.primitive_cone_add(vertices=seg, radius1=r, radius2=r if r2 is None else r2, depth=z1 - z0); o = bpy.context.object; o.name = name; o.data.materials.append(m)
+    q = r if r2 is None else r2; h = (z1 - z0) / 2; c = [(math.cos(i * 6.283185 / seg), math.sin(i * 6.283185 / seg)) for i in range(seg)]
+    o = mesh(name, [(a * r, b * r, -h) for a, b in c] + [(a * q, b * q, h) for a, b in c], [(i, (i + 1) % seg, (i + 1) % seg + seg, i + seg) for i in range(seg)] + [tuple(range(seg))[::-1], tuple(range(seg, seg * 2))], m)
     for p in o.data.polygons: p.use_smooth = len(p.vertices) == 4
     if axis == 'z': o.location = (x, y, (z0 + z1) / 2)
     elif axis == 'y': o.rotation_euler = (math.pi / 2, 0, 0); o.location = (x, (z0 + z1) / 2, y)  # y is then the height
@@ -74,6 +75,11 @@ def model(name, x, y, z, turn=0, size=1.0, part=None, tris=None, tint=None, want
     for d in ds: o = link(bpy.data.objects.new(name, d)); o.location = (x, y, z); o.rotation_euler = (0, 0, math.radians(turn)); o.scale = (k,) * 3; obs.append(o)
     return obs
 
+if os.environ.get('PLAN'):  # only the plan is wanted: nothing is really made
+    class Nothing:
+        def __init__(s): s.__dict__.update(location=V((0, 0, 0)), rotation_euler=V((0, 0, 0)), scale=V((1, 1, 1)), matrix_basis=Matrix(), data=s, polygons=[], modifiers=s, materials=[])
+        def __getattr__(s, k): return lambda *a, **q: Nothing()
+    mesh = lambda *a, **k: Nothing(); model = lambda *a, **k: [Nothing()]
 def lamp(x, y, z, watts, size=0.3, col=(1, 0.82, 0.6)):
     d = bpy.data.lights.new('l', 'AREA'); d.energy = watts; d.size = size; d.color = col; o = link(bpy.data.objects.new('l', d)); o.location = (x, y, z); return o
 
