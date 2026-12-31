@@ -14,7 +14,7 @@ public sealed class City
     float Reach(bool fine) => fine ? near + 75 : far + 110;
     public void Update(float x, float z, float dt)
     {
-        int put = 0; while (put < (sync ? 9999 : 1) && done.TryDequeue(out var d)) { if (d.stamp != d.s.stamp) { d.n?.Free(); continue; } if (d.n != null) { Range(d.n); root.AddChild(d.n); Loaded++; } if (d.fine) { d.s.fineN = d.n; d.s.fine = S.Here; } else { d.s.cellN = d.n; d.s.cell = S.Here; } put++; }
+        int put = 0; while (put < (sync ? 9999 : 1) && done.TryDequeue(out var d)) { if (d.stamp != d.s.stamp) { if (d.n != null) shade.TryRemove(d.n, out _); d.n?.Free(); continue; } if (d.n != null) { Veil(d.n); Range(d.n); root.AddChild(d.n); Loaded++; } if (d.fine) { d.s.fineN = d.n; d.s.fine = S.Here; } else { d.s.cellN = d.n; d.s.cell = S.Here; } put++; }
         if ((wait -= dt) > 0) return; wait = 0.15f; var want = new List<(float d, Spot s, bool fine)>(); int r = (int)(Reach(false) / Wide.T) + 1, ci = (int)MathF.Floor(x / Wide.T), cj = (int)MathF.Floor(z / Wide.T);
         for (int i = ci - r; i <= ci + r; i++) for (int j = cj - r; j <= cj + r; j++) if (spots.TryGetValue((i, j), out var s)) { float d = U.Hyp(s.x - x, s.z - z); if (s.cell == S.None && d < Reach(false)) want.Add((d + 25, s, false)); if (s.fine == S.None && d < Reach(true)) want.Add((d + 40, s, true)); }
         if (want.Count > 0) { want.Sort((a, b) => a.d.CompareTo(b.d)); foreach (var (_, s, fine) in want.Take(Math.Max(0, CORES * 2 - busy))) Start(s, fine); if (want.Count > CORES * 2) wait = 0.03f; }
@@ -28,7 +28,7 @@ public sealed class City
 
     void Add(Node3D into, string name, Mesh m, bool cast) { if (m == null) return; Put(into, name, new MeshInstance3D { Mesh = m }, cast); }
     static void Put(Node3D into, string name, GeometryInstance3D g, bool cast) { if (g == null) return; g.Name = name; g.CastShadow = cast ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off; into.AddChild(g); }
-    MultiMeshInstance3D Many(Spots s, string shape, string mat = null) { var n = s.Node(shapes[shape]); if (n != null && mat != null) n.MaterialOverride = mats[mat]; return n; }
+    MultiMeshInstance3D Many(Spots s, string shape, string mat = null) { var n = Maker.Alone(() => s.Node(shapes[shape])); if (n != null && mat != null) n.MaterialOverride = mats[mat]; return n; }
     // The big shapes: ground, walls, signs, far trees
     Node3D Cell(Wide.Square q)
     {
@@ -55,17 +55,20 @@ public sealed class City
         foreach (var (k, s) in side) Put(o, "side" + id++, Many(s, "side" + k.Item1, k.Item2 ? "blossom_far" : null), false);
     }
     // Houses hide what is behind them, and what is hidden is not drawn
-    static void Hide(Wide.Square q, Node3D o) { var v = new List<Vector3>(); var ix = new List<int>(); foreach (var b in q.house) { if (b.f < 2) continue; int n = b.p.Length / 2, k = v.Count; float h = b.f * 3.2f - 0.5f; for (int i = 0; i < n; i++) { v.Add(new(b.p[i * 2], 0, b.p[i * 2 + 1])); v.Add(new(b.p[i * 2], h, b.p[i * 2 + 1])); } for (int i = 0; i < n; i++) { int j = (i + 1) % n; ix.AddRange(new[] { k + i * 2, k + j * 2, k + i * 2 + 1, k + j * 2, k + j * 2 + 1, k + i * 2 + 1 }); } } if (ix.Count == 0) return; var a = new ArrayOccluder3D(); a.SetArrays(v.ToArray(), ix.ToArray()); o.AddChild(new OccluderInstance3D { Occluder = a }); }
+    static void Hide(Wide.Square q, Node3D o) { var v = new List<Vector3>(); var ix = new List<int>(); foreach (var b in q.house) { if (b.f < 2) continue; int n = b.p.Length / 2, k = v.Count; float h = b.f * 3.2f - 0.5f; for (int i = 0; i < n; i++) { v.Add(new(b.p[i * 2], 0, b.p[i * 2 + 1])); v.Add(new(b.p[i * 2], h, b.p[i * 2 + 1])); } for (int i = 0; i < n; i++) { int j = (i + 1) % n; ix.AddRange(new[] { k + i * 2, k + j * 2, k + i * 2 + 1, k + j * 2, k + j * 2 + 1, k + i * 2 + 1 }); } } if (ix.Count == 0) return; shade[o] = (v.ToArray(), ix.ToArray()); }
+    // The engine takes these from one thread only, so the last step waits until the square is put in place
+    static readonly ConcurrentDictionary<Node3D, (Vector3[], int[])> shade = new(); static void Veil(Node3D n) { if (!shade.TryRemove(n, out var g)) return; using var a = new ArrayOccluder3D(); a.SetArrays(g.Item1, g.Item2); n.AddChild(new OccluderInstance3D { Occluder = a }); }
 
     // ---- What is always there: the shape of every building against the sky, the land, the water and the country roads
     public sealed class Always { public readonly List<(string mat, Mesh m, float x, float from, float to, bool cast)> parts = new(); }
-    public static Always Far(Wide w)
+    public static Always Far(Wide w, Metro metro)
     {
-        var o = new Always(); var mats = new Dictionary<string, Material>(); Material M(string n) { lock (mats) { if (!mats.TryGetValue(n, out var m)) mats[n] = m = Skin(n); return m; } } foreach (var n in new[] { "land", "skyline", "sea", "asphalt", "plot", "marks", "rail", "foot", "median" }) M(n); void Put(string mat, Mesh m, float from, float to, bool cast = false) { if (m != null) lock (o) o.parts.Add((mat, m, 0, from, to, cast)); }
+        var o = new Always(); var mats = new Dictionary<string, Material>(); Material M(string n) { lock (mats) { if (!mats.TryGetValue(n, out var m)) mats[n] = m = Skin(n); return m; } } foreach (var n in new[] { "land", "skyline", "sea", "asphalt", "plot", "marks", "rail", "foot", "median", "wall", "facade" }) M(n); void Put(string mat, Mesh m, float from, float to, bool cast = false) { if (m != null) lock (o) o.parts.Add((mat, m, 0, from, to, cast)); }
         var tint = Wide.Sky; Parallel.ForEach(w.squares.Values.SelectMany(q => q.house.Select(b => (q, b))).GroupBy(t => ((int)MathF.Floor(t.q.i / 4f), (int)MathF.Floor(t.q.j / 4f), t.b.f > 7)), g =>
         {
             var k = new Maker(false, true); foreach (var (_, b) in g) { int n = b.p.Length / 2; float h = b.f * 3.2f + 0.13f; var c = tint[(b.s & 0x7fffffff) % tint.Length]; for (int i = 0; i < n; i++) { int j = (i + 1) % n; float ax = b.p[i * 2], az = b.p[i * 2 + 1], bx = b.p[j * 2], bz = b.p[j * 2 + 1], L = U.Hyp(bx - ax, bz - az); if (L < 0.8f) continue; k.Quad(new(bx, 0, bz), new(ax, 0, az), new(ax, h, az), new(bx, h, bz), new((bz - az) / L, 0, -(bx - ax) / L), col: c); } int v = k.v.Count; for (int i = 0; i < n; i++) { k.v.Add(new(b.p[i * 2], h, b.p[i * 2 + 1])); k.n.Add(Vector3.Up); k.c.Add(c); } foreach (int t in b.t) k.i.Add(v + t); } Put("skyline", k.Mesh_(M("skyline")), 0, g.Key.Item3 ? 0 : 1700);
         });
+        { var (a, b) = Marks.Raise(w, null); Put("wall", a.Mesh_(M("wall")), 0, 0, true); Put("facade", b.Mesh_(M("facade")), 0, 0); } foreach (var (a, b) in metro.Build()) { Put("wall", a.Mesh_(M("wall")), 0, 1500, true); Put("facade", b.Mesh_(M("facade")), 0, 600); }
         // Land: fine near the player, coarse far away; deep in town it lies under the streets and only the coarse kind is needed
         const int N = 32; float X0 = Land.X0, Z0 = Land.Z0; int NX = w.NX, NZ = w.NZ; Parallel.For(0, (NX - 1 + N - 1) / N * ((NZ - 1 + N - 1) / N), q =>
         {
@@ -75,7 +78,7 @@ public sealed class City
                 var v = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var ix = new List<int>(); int cx = 0; float H(int i, int j) => w.H[Math.Clamp(j, 0, NZ - 1) * NX + Math.Clamp(i, 0, NX - 1)] / 100f; void V(int i, int j, float down) { v.Add(new(X0 + i * 10, H(i, j) - down, Z0 + j * 10)); n.Add(new Vector3(H(i - step, j) - H(i + step, j), 20 * step, H(i, j - step) - H(i, j + step)).Normalized()); int o = (j * NX + i) * 3; c.Add(new(w.K[o] / 255f, w.K[o + 1] / 255f, w.K[o + 2] / 255f)); }
                 var I = Enumerable.Range(0, (i1 - i0 + step - 1) / step + 1).Select(k => Math.Min(i1, i0 + k * step)).ToArray(); var J = Enumerable.Range(0, (j1 - j0 + step - 1) / step + 1).Select(k => Math.Min(j1, j0 + k * step)).ToArray(); cx = I.Length; foreach (int j in J) foreach (int i in I) V(i, j, 0); for (int b = 0; b + 1 < J.Length; b++) for (int a = 0; a + 1 < cx; a++) { int k = b * cx + a; ix.AddRange(new[] { k, k + 1, k + cx, k + 1, k + cx + 1, k + cx }); }
                 if (skirt) { void Edge(IEnumerable<(int i, int j)> e, bool flip) { int k = v.Count, m = 0; foreach (var (i, j) in e) { V(i, j, 0); V(i, j, 9); m++; } for (int a = 0; a + 1 < m; a++) { int t = k + a * 2; ix.AddRange(flip ? new[] { t, t + 1, t + 2, t + 1, t + 3, t + 2 } : new[] { t, t + 2, t + 1, t + 1, t + 2, t + 3 }); } } Edge(I.Select(i => (i, j0)), true); Edge(I.Select(i => (i, j1)), false); Edge(J.Select(j => (i0, j)), false); Edge(J.Select(j => (i1, j)), true); }
-                var a2 = new Godot.Collections.Array(); a2.Resize((int)Mesh.ArrayType.Max); a2[(int)Mesh.ArrayType.Vertex] = v.ToArray(); a2[(int)Mesh.ArrayType.Normal] = n.ToArray(); a2[(int)Mesh.ArrayType.Color] = c.ToArray(); a2[(int)Mesh.ArrayType.Index] = ix.ToArray(); var o = new ArrayMesh(); o.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a2); o.SurfaceSetMaterial(0, M("land")); return o;
+                var a2 = new Godot.Collections.Array(); a2.Resize((int)Mesh.ArrayType.Max); a2[(int)Mesh.ArrayType.Vertex] = v.ToArray(); a2[(int)Mesh.ArrayType.Normal] = n.ToArray(); a2[(int)Mesh.ArrayType.Color] = c.ToArray(); a2[(int)Mesh.ArrayType.Index] = ix.ToArray(); return Maker.Alone(() => { var o = new ArrayMesh(); o.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a2); o.SurfaceSetMaterial(0, M("land")); return o; });
             }
             if (town) Put("land", Grid(8, false), 0, 0); else { Put("land", Grid(1, false), 0, 620); Put("land", Grid(4, true), 620, 0); }
         });

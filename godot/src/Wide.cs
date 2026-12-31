@@ -60,7 +60,10 @@ public sealed class Maker
         Quad(new(x0, y0, z1), new(x1, y0, z1), new(x1, y1, z1), new(x0, y1, z1), Vector3.Back, col: col); Quad(new(x1, y0, z0), new(x0, y0, z0), new(x0, y1, z0), new(x1, y1, z0), Vector3.Forward, col: col); Quad(new(x1, y0, z1), new(x1, y0, z0), new(x1, y1, z0), new(x1, y1, z1), Vector3.Right, col: col); Quad(new(x0, y0, z0), new(x0, y0, z1), new(x0, y1, z1), new(x0, y1, z0), Vector3.Left, col: col); Quad(new(x0, y1, z1), new(x1, y1, z1), new(x1, y1, z0), new(x0, y1, z0), Vector3.Up, col: col);
     }
     static readonly ulong SMALL = (ulong)Mesh.ArrayFormat.FlagCompressAttributes;
-    public ArrayMesh Mesh_(Material mat)
+    // Checks without a screen use a stand-in for the graphics driver that only takes one thread at a time
+    static readonly object gate = new(); static readonly bool blind = DisplayServer.GetName() == "headless"; public static T Alone<T>(Func<T> f) { if (!blind) return f(); lock (gate) return f(); }
+    public ArrayMesh Mesh_(Material mat) => Alone(() => Commit(mat));
+    ArrayMesh Commit(Material mat)
     {
         if (i.Count == 0) return null; var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = v.ToArray(); a[(int)Mesh.ArrayType.Normal] = n.ToArray(); if (map) a[(int)Mesh.ArrayType.TexUV] = u.ToArray(); if (paint) a[(int)Mesh.ArrayType.Color] = c.ToArray(); a[(int)Mesh.ArrayType.Index] = i.ToArray();
         var tg = new float[v.Count * 4]; for (int k = 0; k < v.Count; k++) { var nn = n[k]; var t = MathF.Abs(nn.Y) > 0.9f ? Vector3.Right : Vector3.Up.Cross(nn).Normalized(); t = (t - nn * t.Dot(nn)).Normalized(); tg[k * 4] = t.X; tg[k * 4 + 1] = t.Y; tg[k * 4 + 2] = t.Z; tg[k * 4 + 3] = 1; } a[(int)Mesh.ArrayType.Tangent] = tg;

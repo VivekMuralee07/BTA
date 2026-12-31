@@ -144,6 +144,10 @@ while d < M.length - 3:
     if best: pillars.append(best[:6]); d += best[6]
     d += 27
 print('pillars', sum(p[0] == 1 for p in pillars), 'gates', sum(p[0] == 2 for p in pillars), 'of', int(M.length / 27)); stops_ = [(n or 'Indiranagar', round(M.project(Point(x, z)), 1)) for n, x, z in W['stations'] if M.distance(Point(x, z)) < 60]; say('stations on the line', stops_, 'length', round(M.length))
+# Trees and houses that would stand in the bridge go; the first neighbourhood's own trees are dealt with in Bake.cs and Ground.cs
+for t in W['tiles']: t['tree'] = [q for q in t['tree'] if M.distance(Point(q[0] / 100, q[1] / 100)) > 7]; t['build'] = [b for b in t['build'] if b['f'] < 3 or M.distance(Polygon(pl(b['p'])).buffer(0)) > 5]
+for name, x, z in (('Swami Vivekananda Road', -67, -1262), ('Indiranagar', -250, -898)): stops_.append((name, round(M.project(Point(x, z)), 1)))
+stops_ = [({'Mahatma Gandhi Road': 'MG Road'}.get(n, n), d) for n, d in stops_]
 # --- The light of the streets
 def light():
     LX, LZ, w, h, K = -5960, -2080, 2700, 1350, 2; hi = Image.new('F', (w, h)); g = ImageDraw.Draw(hi); sh = Image.new('F', (w, h)); gs = ImageDraw.Draw(sh); tr = Image.new('F', (w, h)); gt = ImageDraw.Draw(tr); lm = np.zeros((h, w), np.float32); P = lambda l: [((l[i] / 100 - LX) / K, (l[i + 1] / 100 - LZ) / K) for i in range(0, len(l), 2)]
@@ -215,5 +219,11 @@ border = [[X0 + 70, Z0 + 70], [X0 + 70, 1700]]
 head = dict(X0=X0, Z0=Z0, NX=NX, NZ=NZ, H=add(np.clip(H * 100, -32768, 32767).round().astype(np.int16)), D=add((D * 100).round().astype(np.int16)), K=add((np.sqrt(np.clip(kind, 0, 1)) * 255).round().astype(np.uint8)), tiles=[add(np.array(table, np.int32)), len(table)], stream=[add(np.array(stream, np.int16)), len(stream)], strips=[dict(half=l['half'], line=flat(l['line']), y=l['y'], road=True, two=len(l['r']) > 0, wide=l['half'] > 6, hill=i == HILL, lanes=[*l['f'], *l['r']]) for i, l in enumerate(lines_)], pads=[view],
     roads=[[a, b, c, f, r_, l] for a, b, c, f, r_, l in W['roads']] + [[l['a'], l['b'], l['cls'], l['f'], l['r'], [round(v * 100) for q in l['line'] for v in q]] for l in lines_], names=W['names'] + ['Coast Road' if l['half'] == 4.4 else 'Hill Road' if i == HILL else '' for i, l in enumerate(lines_)], narrow=W['narrow'], walks=[[w[0], (len(w) - 1) // 2] for w in walk], walkpts=[add(wf), len(wf)], poles=runs,
     metro=dict(line=flat(mid), pillars=[[round(v, 3) for v in p] for p in pillars], stops=stops_), marks=W['marks'], water=[[r_ for r_ in p] for p in W['water']])
+# What the big map shows: grass, water, the famous buildings, as whole metres
+def rough(g, a, e): return [[round(v) for q in p.exterior.coords[:-1] for v in q] for p in polys_(shapely.simplify(g, e)) if p.area > a]
+def polys_(g): return [p for p in (g.geoms if hasattr(g, 'geoms') else [g]) if p.geom_type == 'Polygon' and not p.is_empty]
+def whole(k): return shapely.unary_union([Polygon(r[0], r[1:]).buffer(.3) for t in W['tiles'] for r in ring_sets(t[k])])
+def ring_sets(l): return [[pl(r) for r in (g if isinstance(g[0], list) else [g])] for g in l if len(g)]
+head['chart'] = dict(green=rough(whole('green').buffer(-3).buffer(3), 1500, 4), water=rough(whole('water'), 400, 3))
 j = json.dumps(head, separators=(',', ':'), ensure_ascii=False).encode(); j += b' ' * (-len(j) % 4); data = struct.pack('<I', len(j)) + j + b''.join(parts); (G / 'wide.bin.gz').write_bytes(gzip.compress(data, 9, mtime=0)); say('packed', round(len(data) / 1e6, 1), 'MB,', round((G / 'wide.bin.gz').stat().st_size / 1e6, 1), 'MB small')
 if len(sys.argv) > 1: q = np.clip((H + 12) / 160, 0, 1) * 255; Image.fromarray(np.where(D < 45, 255, q).astype(np.uint8)).save(sys.argv[1])

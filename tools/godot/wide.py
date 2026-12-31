@@ -1,6 +1,6 @@
 """The rest of the city, for the app only: Ulsoor, MG Road, Cubbon Park and Vidhana Soudha, west of
 Indiranagar, from data/wide.json.gz (OpenStreetMap and Google Open Buildings through Overture Maps).
-Writes godot/data/wide.json in the shape of map.json. pack_wide.py turns that into what the app reads.
+Writes godot/data/wide.json in the shape of map.json. country.py turns that into what the app reads.
 Roads carry on with the numbers the town already uses, so that traffic and the way-finder see one city.
 Needs: pip install shapely numpy"""
 import gzip, json, math, random, time
@@ -90,7 +90,10 @@ btree = STRtree([g for _, g in B]); all_b = unary_union([g for _, g in B]); HB =
 foot = unary_union([r['g'].buffer(r['w'] / 2 + FOOT[r['cls']], 5) for r in near]).buffer(.8, 3).buffer(-.8, 3).difference(asphalt).difference(all_b.buffer(.05)).difference(lake.buffer(1)).buffer(-.15).buffer(.15, 2).simplify(.06); foot = foot.intersection(land); FT = Fast(foot.buffer(.3)); say('footpaths')
 GREEN = {'park', 'pitch', 'playground', 'recreation_ground', 'garden', 'grass', 'cemetery', 'grave_yard', 'scrub', 'golf_course', 'wood', 'forest', 'meadow', 'military', 'orchard', 'nature_reserve', 'stadium'}
 zones = [(r.get('class'), r['name'] or '', p) for k in ('land_use', 'land') for r in RAW[k] if r.get('class') in GREEN and 'POLYGON' in r['wkt'] for p in polys(geom(r).buffer(0)) if p.area < 4e6 and p.intersects(land)]
-green = unary_union([p for _, _, p in zones]).intersection(land).difference(asphalt.buffer(.1)).difference(foot).difference(lake); plots = land.difference(asphalt).difference(foot).difference(green).difference(lake); say('green', round(green.area / 1e4), 'ha')
+green = unary_union([p for _, _, p in zones]).intersection(land).difference(asphalt.buffer(.1)).difference(foot).difference(lake); plots = land.difference(asphalt).difference(foot).difference(green).difference(lake); 
+# Open ground with nothing on it is not paved in this city: grass and rain trees. Forecourts of the famous buildings stay paved
+wild = plots.intersection(land.buffer(-3)).difference(unary_union([all_b.buffer(7), asphalt.buffer(5.5), lake.buffer(2)] + [g.buffer(6 if n in ('cricket', 'track') else 16) for n, g in marked])).buffer(-5).buffer(4.5, 3).simplify(.4)
+wild = [p for p in polys(wild) if p.area > 260]; zones += [('wild', '', p) for p in wild]; green = green.union(unary_union(wild)); plots = plots.difference(green); say('open ground', len(wild), 'pieces', round(sum(p.area for p in wild) / 1e4), 'ha; green', round(green.area / 1e4), 'ha')
 # --- Buildings: which walls face a road, how many floors
 main_g = [r['g'] for r in near if r['cls'] in MAIN]; mt = STRtree(main_g); ht = STRtree([r['g'] for r in near if r['cls'] in BIG]); out_b = []
 def gap_to(t, g): return t.geometries[t.nearest(g)].distance(g)
@@ -164,7 +167,7 @@ for r in near:
 open_ = [p for c, n, p in zones if c in ('pitch', 'golf_course', 'stadium') or 'Parade' in n]; bare = Fast(unary_union(open_)) if open_ else Fast(Polygon())
 for c, n, p in zones:
     if c == 'pitch' or 'Parade' in n: continue
-    gap = 100 if c in ('park', 'garden', 'wood', 'forest') else 420 if c == 'golf_course' else 260; x0, z0, x1, z1 = p.bounds; shapely.prepare(p)
+    gap = 100 if c in ('park', 'garden', 'wood', 'forest') else 420 if c == 'golf_course' else 300 if c == 'wild' else 260; x0, z0, x1, z1 = p.bounds; shapely.prepare(p)
     for _ in range(int((x1 - x0) * (z1 - z0) / gap)):
         x, z = rnd.uniform(x0, x1), rnd.uniform(z0, z1)
         if p.contains(Point(x, z)) and rnd.random() < .65 and not (c != 'golf_course' and bare.hits(Point(x, z))): plant(x, z, rnd.uniform(.95, 1.7), 7)

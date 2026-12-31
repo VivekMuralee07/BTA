@@ -71,3 +71,15 @@ public partial class Main
         GD.Print($"trouble: hits landed {hitN}, taken {hurtN}, police near {100f * near / Math.Max(1, frames):0}% seen {100f * seen / Math.Max(1, frames):0}% closest {close0:0.0} m, units in walls {wall}, busted {busted}, escaped {escaped}, people in walls {walkers.list.Count(p => land.walls.Blocked(p.x, p.z, 0.12f, 0.4f))}, {watch.Elapsed.TotalMilliseconds / (seconds * 60):0.00} ms a step, worst {worst:0.0}"); GetTree().Quit();
     }
 }
+public partial class Main
+{
+    // The wider city: every station has a way in, a ride ends at the right door, every place on the map can be reached by road, and a drive across the new streets finds them built in time
+    void Tour()
+    {
+        ready = false; const float dt = 1 / 60f; int bad = 0; void Say(string t, bool ok) { if (!ok) bad++; GD.Print((ok ? "ok   " : "BAD  ") + t); } var M = land.metro;
+        for (int i = 0; i < M.stops.Count; i++) { var g = Gate(i); var (p, _) = M.At(M.stops[i].d); float off = U.Hyp(g.x - p.X, g.z - p.Y); Say($"{M.stops[i].name}: door {off:0} m from the line at {g.x:0},{g.z:0}", off < 40 && !land.walls.Blocked(g.x, g.z, 0.4f)); }
+        foreach (var (a, b) in new[] { (0, M.stops.Count - 1), (3, 1) }) { Put(Gate(a).x, Gate(a).z, 0); Board(a, b); int n = 0; float top = 0; var was = trip?.at ?? default; while (trip != null && n++ < 60 * 600) { if (n % 20 == 0) Rules(dt); else Travel(dt); if (trip != null) { top = MathF.Max(top, trip.at.DistanceTo(was) / dt); was = trip.at; } } var g = Gate(b); Say($"ride {M.stops[a].name} to {M.stops[b].name}: {n / 60} s, top {top * 3.6f:0} km/h, out at {foot.x:0},{foot.z:0}", trip == null && foot.active && U.Hyp(foot.x - g.x, foot.z - g.z) < 3 && top < 45); }
+        foreach (var q in atlas.places) { nav.sync = true; nav.held = false; nav.Set(q.x, q.z, q.name); var t = Time.GetTicksMsec(); nav.Update(1, foot.x, foot.z, 0, false); while (nav.line == null && Time.GetTicksMsec() - t < 4000) { System.Threading.Thread.Sleep(5); nav.Update(1, foot.x, foot.z, 0, false); } var e = nav.line?.LastOrDefault() ?? new(1e6f, 0); float end = U.Hyp(e.X - q.x, e.Y - q.z); Say($"way to {q.name}: {(nav.line == null ? "none" : $"{nav.left:0} m, ends {end:0} m away")}, {Time.GetTicksMsec() - t} ms", nav.line != null && end < 90); nav.Clear(); }
+        GD.Print($"tour: {bad} bad"); GetTree().Quit(bad > 0 ? 1 : 0);
+    }
+}
