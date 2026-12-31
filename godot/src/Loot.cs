@@ -2,7 +2,7 @@ using Godot; using System; using System.Collections.Generic; using System.Linq;
 namespace Namma;
 
 // Something the player can do with their hands, where they stand.
-public sealed class Thing { public string label, shape; public float x, y, z, yaw, r = 1.7f, time, turn; public int lv; public bool gone, glow; public object of; public Func<string> say; public Action then; }
+public sealed class Thing { public string label, shape; public float x, y, z, yaw, r = 1.7f, time, turn, pull; public int lv; public bool gone, glow; public object of; public Func<string> say; public Action then; }
 public sealed class Dial { public float t, a, goal = -1, wide, pause; public int n, pins = 3, bad; public Spot at; public Action win, miss; public float x, z; }
 
 // Money and what it is in: tills, crates, pockets, the bank and its vault. What is stolen is only yours once the police have lost you.
@@ -62,7 +62,7 @@ public sealed class Loot
         foreach (var w in W.list) if (w.beaten && !w.searched && w.rag != null && w.rag.rise < 0 && w.rag.still > 0.1f && !w.animal) { var v = w; near.Add(new Thing { label = "Search", x = w.x, z = w.z, y = w.y, lv = w.lv, time = 1.1f, r = 1.5f, then = () => { v.searched = true; int n = v.foe ? U.R.Next(30, 120) * 10 : v.cop ? 300 : U.R.Next(8, 90) * 10; if (v.foe) Pay(n); else Steal(n); string g = v.gun; if (g != null) { var k = Guns.Kind(g); bool fresh = !guns.Has(g); guns.Give(g, k.mag * 2, false); say?.Invoke(fresh ? $"{Save.Rs(n)} and a {k.title.ToLower()}" : $"{Save.Rs(n)} and {k.mag * 2} rounds", 3); } else if (v == keeper && !key && rooms.bank != null) { key = true; say?.Invoke("You took the key card from the guard", 4); } else say?.Invoke($"{Save.Rs(n)} in the pocket", 2.5f); if (!v.foe) police.Crime("theft", v.x, v.z); audio.Play("cash", 0.5f); } }); }
         if (U.Hyp(x - SHOP.X, z - SHOP.Y) < 30) near.Add(new Thing { label = "Shop", shape = "ammo_box", x = SHOP.X, z = SHOP.Y, y = land.Foot(SHOP.X, SHOP.Y), r = 2.4f, then = () => onShop?.Invoke() });
     }
-    public Thing At() { if (!foot.active || foot.rag != null || foot.busy != null || foot.swim) return null; Thing best = null; float bd = 1e9f; foreach (var t in extra.Concat(near)) { if (t.gone || t.label == null || t.lv != foot.lv && MathF.Abs(t.y - foot.y) > 1.6f) continue; float d = U.Hyp(t.x - foot.x, t.z - foot.z) / t.r - (extra.Contains(t) ? 0.4f : 0); if (d < (extra.Contains(t) ? 0.6f : 1) && d < bd) { bd = d; best = t; } } return best; }
+    public Thing At() { if (!foot.active || foot.rag != null || foot.busy != null || foot.swim) return null; Thing best = null; float bd = 1e9f; foreach (var t in extra.Concat(near)) { if (t.gone || t.label == null || t.lv != foot.lv && MathF.Abs(t.y - foot.y) > 1.6f) continue; float d = U.Hyp(t.x - foot.x, t.z - foot.z) / t.r - (extra.Contains(t) ? 0.4f : 0); if (d < (extra.Contains(t) ? 0.6f : 1) && d - t.pull < bd) { bd = d - t.pull; best = t; } } return best; }
     public bool Use() { if (dial != null) { Pin(); return true; } var t = At(); if (t == null) return false; if (t.time <= 0) { t.then?.Invoke(); scan = 0; return true; } foot.fistsDown(); foot.busy = new Foot.Busy { end = t.time, yaw = MathF.Atan2(t.x - foot.x, t.z - foot.z), then = () => { t.gone = true; t.then?.Invoke(); scan = 0; } }; return true; }
     public void Update(float dt, float x, float z)
     {

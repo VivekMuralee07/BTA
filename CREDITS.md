@@ -41,6 +41,8 @@ Objects: [gaming_console](https://polyhaven.com/a/gaming_console), [BarberShopCh
 
 Android app, guns and crates: [service_pistol](https://polyhaven.com/a/service_pistol), [bolt_action_rifle_7_62](https://polyhaven.com/a/bolt_action_rifle_7_62), [ammo_box](https://polyhaven.com/a/ammo_box); the other two guns are made by code.
 
+Android app, the six great places: [Camera_01](https://polyhaven.com/a/Camera_01), [Lantern_01](https://polyhaven.com/a/Lantern_01), [Television_01](https://polyhaven.com/a/Television_01), [book_encyclopedia_set_01](https://polyhaven.com/a/book_encyclopedia_set_01), [ceramic_vase_02](https://polyhaven.com/a/ceramic_vase_02), [ceramic_vase_03](https://polyhaven.com/a/ceramic_vase_03), [electric_stove](https://polyhaven.com/a/electric_stove), [fancy_picture_frame_01](https://polyhaven.com/a/fancy_picture_frame_01), [hanging_picture_frame_01](https://polyhaven.com/a/hanging_picture_frame_01), [hanging_picture_frame_02](https://polyhaven.com/a/hanging_picture_frame_02), [hanging_picture_frame_03](https://polyhaven.com/a/hanging_picture_frame_03), [mantel_clock_01](https://polyhaven.com/a/mantel_clock_01), [modern_ceiling_lamp_01](https://polyhaven.com/a/modern_ceiling_lamp_01), [painted_wooden_shelves](https://polyhaven.com/a/painted_wooden_shelves), [pot_enamel_01](https://polyhaven.com/a/pot_enamel_01), [standing_picture_frame_01](https://polyhaven.com/a/standing_picture_frame_01), [throw_pillows_01](https://polyhaven.com/a/throw_pillows_01), [vintage_microwave](https://polyhaven.com/a/vintage_microwave), [vintage_wooden_drawer_01](https://polyhaven.com/a/vintage_wooden_drawer_01), [wicker_basket_01](https://polyhaven.com/a/wicker_basket_01), [wicker_basket_02](https://polyhaven.com/a/wicker_basket_02), [wooden_display_shelves_01](https://polyhaven.com/a/wooden_display_shelves_01), [wooden_stool_01](https://polyhaven.com/a/wooden_stool_01), [wooden_table_02](https://polyhaven.com/a/wooden_table_02)
+
 ## People and animals: Microsoft Rocketbox, MIT
 `public/people.bin`, `public/people/*` and `assets/godot_people/*` are adapted from the
 [Microsoft Rocketbox avatar library](https://github.com/microsoft/microsoft-rocketbox): models simplified,
@@ -96,3 +98,7 @@ Baloo Tamma 2 and Poppins, both under the [SIL Open Font License 1.1](https://op
 ## Android app
 Made with [Godot Engine](https://godotengine.org/license), MIT licence, © 2014-present Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel Manzur.
 Includes the [.NET runtime](https://github.com/dotnet/runtime), MIT licence. It uses the same map data, pictures and models as listed above.
+
+## Voices: Kokoro 82M and sherpa-onnx, Apache License 2.0
+Every line of the story (`assets/godot_voices/voices.bin`) was spoken by a computer with [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M)
+run through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), by `tools/godot/voices.py`. The voices are made up and belong to no real person. The model itself is not in the game.

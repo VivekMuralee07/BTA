@@ -71,7 +71,8 @@ elif __name__ == '__main__':
     tts = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(model=D + 'model.onnx', voices=D + 'voices.bin', tokens=D + 'tokens.txt', data_dir=D + 'espeak-ng-data', dict_dir=D + 'dict', lexicon=f'{w}/names{part}.txt,' + D + 'lexicon-gb-en.txt,' + D + 'lexicon-zh.txt'), num_threads=max(1, 4 // parts))))
     todo = [(k, q) for i, (k, q) in enumerate(sorted(lines().items())) if i % parts == part and not os.path.exists(f'{w}/{k}.ogg')]
     for n, (k, (who, text)) in enumerate(todo):
-        sid, speed, pitch = voice(who); a = tts.generate(speak(text), sid=sid, speed=speed / pitch); x = np.array(a.samples, np.float32)
+        sid, speed, pitch = voice(who); speed *= 0.86 if len(text) < 16 else 1; # one word on its own comes out rushed
+        a = tts.generate(speak(text), sid=sid, speed=speed / pitch); x = np.array(a.samples, np.float32)
         loud = np.where(np.abs(x) > 0.012)[0]; x = x[max(0, loud[0] - 600):loud[-1] + 2400] if len(loud) else x; r = np.sqrt(np.mean(x[np.abs(x) > 0.02] ** 2)) if (np.abs(x) > 0.02).any() else 1; x = np.tanh(x * 0.13 / max(r, 1e-4)) * 0.95
         tmp = f'{w}/{k}.wav'; sf.write(tmp, x, a.sample_rate); fx = f'asetrate={int(a.sample_rate * pitch)},aresample=24000' + (',highpass=f=420,lowpass=f=2900' if who == 'radio' else '')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp, '-af', fx, '-ac', '1', '-c:a', 'libvorbis', '-q:a', '1', f'{w}/{k}.part.ogg'], check=True); os.rename(f'{w}/{k}.part.ogg', f'{w}/{k}.ogg'); os.remove(tmp)

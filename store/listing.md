@@ -21,8 +21,10 @@ WALK IN
 • Buy a home, sleep, change clothes and train
 
 LIVE THE STORY
-• 30 contracts, each on the leader of a different gang of the Table, an invented crime ring. Every one is harder than the last
-• Creep in unseen, shoot once from far away, or walk in through the front door
+• 12 big missions in six great places: a palace, an army camp, a harbour, a hotel, a laboratory and a fort
+• Plan first: study the map and the target’s day, choose your way in and what you carry
+• Borrow a uniform, set a trap, hide what you did and walk out. Every place has several ways to do it
+• A full story, with a voice for every character
 • Six heists that you plan yourself: the crew, the way in, the way out
 • 14 side jobs with five levels each
 • Easy, Normal and Hard
