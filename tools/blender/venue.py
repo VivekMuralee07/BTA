@@ -220,9 +220,10 @@ def stall():
     return dict(w=6, d=4, h=3, eye=(0, -2, 1.7), px=0, light=1, music='', open=1)
 def outbench(x, y): [slab(x - 1.0, y - 0.22 + k * 0.15, 0.42, x + 1.0, y - 0.1 + k * 0.15, 0.46, 'top') for k in range(3)]; [slab(x + s * 0.8 - 0.06, y - 0.2, 0, x + s * 0.8 + 0.06, y + 0.2, 0.42, 'bamboo', 'du') for s in (-1, 1)]; block(x - 1, y - 0.22, x + 1, y + 0.22, 0.45); spot('sit', x - 0.4, y, 0)
 
-import rooms
+import rooms, rooms2
+rooms.setup(globals()); rooms2.setup(globals()); rooms.ROOMS.update(rooms2.ROOMS)
 if NAME in rooms.ROOMS: common.WELD = True; LITE.update(rooms.LITTLE); SMALL.update({k: v for k, v in rooms.LITTLE.items() if k in ('boombox', 'ceramic_vase_01', 'brass_vase_01')})
-rooms.setup(globals()); info = dict(pub=pub, mall=mall, shack=shack, stall=stall, **rooms.ROOMS)[NAME]()
+info = dict(pub=pub, mall=mall, shack=shack, stall=stall, **rooms.ROOMS)[NAME]()
 world(info['light'] * (0.35 if not info.get('open') else 1), (0.8, 0.88, 1))
 
 # --- Light map: every flat face gets its own patch at an even number of dots per metre

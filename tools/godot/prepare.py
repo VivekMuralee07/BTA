@@ -3,7 +3,7 @@ import os, shutil, sys, glob, gzip
 root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')); g = os.path.join(root, 'godot'); src = sys.argv[1]
 for d in ('tex', 'people', 'data', 'fonts', 'rooms', 'faces', 'guns'): os.makedirs(os.path.join(g, d), exist_ok=True)
 PEOPLE = {}
-def put(f, to, normal=0, mode=2, mips=True, hq=True):
+def put(f, to, normal=0, mode=2, mips=True, hq=True, most=0):
     if not os.path.exists(to) or os.path.getmtime(f) > os.path.getmtime(to): shutil.copy2(f, to)
     name = os.path.relpath(to, g); imp = f'''[remap]
 importer="texture"
@@ -21,7 +21,7 @@ mipmaps/limit=-1
 roughness/mode=0
 process/fix_alpha_border=true
 process/premult_alpha=false
-process/size_limit=0
+process/size_limit={most}
 detect_3d/compress_to=0
 '''
     p = to + '.import'
@@ -34,7 +34,8 @@ for f in glob.glob(f'{root}/assets/godot_people/*.webp') + glob.glob(f'{root}/pu
 for f in glob.glob(f'{root}/public/venues/*.webp'): # the rooms behind the doors
     n = os.path.basename(f)
     if not n.endswith('_pano.webp'): put(f, f'{g}/rooms/{n}', normal=1 if n[:-5].endswith('_n') else 2, mips=not n[:-5].endswith('_light'))
-for f in glob.glob(f'{root}/public/venues/*.bin'):
+for f in glob.glob(f'{root}/assets/godot_rooms/*.webp'): put(f, f'{g}/rooms/{os.path.basename(f)}', normal=2, mips=not f.endswith('_light.webp'), most=1024) # rooms only the app has
+for f in glob.glob(f'{root}/public/venues/*.bin') + glob.glob(f'{root}/assets/godot_rooms/*.bin'):
     b = open(f, 'rb').read(); b = gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b
     open(f'{g}/data/room_{os.path.basename(f)}.gz', 'wb').write(gzip.compress(b, 9))
 for f in glob.glob(f'{root}/public/story/*.webp'): put(f, f'{g}/faces/{os.path.basename(f)}', normal=2, mode=0, mips=False)

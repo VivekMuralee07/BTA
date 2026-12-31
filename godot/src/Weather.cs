@@ -29,6 +29,7 @@ public sealed class Weather
         into.AddChild(Sun); into.AddChild(new WorldEnvironment { Environment = Env });
     }
     public void Set(string time, string weather, bool sharp = false) { if (time != null) { Time = time; if (sharp && Goal(time) >= 0) At = Goal(time); } if (weather != null) { Sky = weather; if (sharp) Rain = Wet = weather == "rain" ? 1 : 0; } key = ""; }
+    public void Skip(string to) { if (Goal(Time) < 0) At = Goal(to); }
     public void Step(float dt)
     {
         Clock += dt; float to = Goal(Time); if (to < 0) At = (At + dt / LONG) % 1; else { float d = (to - At + 1.5f) % 1 - 0.5f; At = Mathf.Abs(d) < 0.002f ? to : (At + Mathf.Sign(d) * Mathf.Min(Mathf.Abs(d), dt * 0.09f) + 1) % 1; }

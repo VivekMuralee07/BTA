@@ -118,7 +118,7 @@ public sealed class Guns
     public void Spit(float x, float y, float z, GunKind g, bool hit) { float px = foot.active ? foot.x : car.v.x, pz = foot.active ? foot.z : car.v.z, py = (foot.active ? foot.y : car.v.y) + 1.1f, d = MathF.Max(1, U.Hyp(px - x, pz - z)), dx = (px - x) / d, dz = (pz - z) / d; var a = new Vector3(x + dx * 1.2f, y, z + dz * 1.2f); Burst(a, 1); audio.At("shot_" + g.name, x, y, z, 2.4f); var to = new Vector3(px, py, pz); if (!hit) to += new Vector3(U.Rnd() * 3 - 1.5f, U.Rnd() * 1.2f - 0.9f, U.Rnd() * 3 - 1.5f); Trace(a, to); if (hit) Harm(g.foe, dx, dz); else fx.Chip(to, false); }
     public void Harm(float dmg, float dx, float dz) // the player is hit by a bullet
     {
-        dmg *= power; if (!foot.active) { car.health = MathF.Max(0, car.health - dmg * 0.42f); car.v.dmg = 100 - car.health; audio.Play("ping", 0.7f); foot.hp -= dmg * 0.12f; return; } if (save.armour > 0) { float s = MathF.Min(save.armour, dmg * 0.65f); save.armour -= s; dmg -= s; } foot.Shot(dmg, dx, dz);
+        dmg *= power; if (!foot.active) { car.health = MathF.Max(0, car.health - dmg * 0.42f * (car.v.own?.Take ?? 1)); car.v.dmg = 100 - car.health; audio.Play("ping", 0.7f); foot.hp -= dmg * 0.12f; return; } if (save.armour > 0) { float s = MathF.Min(save.armour, dmg * 0.65f); save.armour -= s; dmg -= s; } foot.Shot(dmg, dx, dz);
     }
     // --- Tins on a line
     public int Tins => cans.Count(c => !c.down); public void Line(float x, float z, float yaw, int n) { Clear(); for (int i = 0; i < n; i++) { float o = (i - (n - 1) / 2f) * 0.75f, px = x + MathF.Cos(yaw) * o, pz = z - MathF.Sin(yaw) * o; cans.Add(new Tin { p = new(px, land.Height(px, pz) + 1.06f + i % 2 * 0.22f, pz), yaw = U.Rnd() }); } } public void Clear() => cans.Clear();

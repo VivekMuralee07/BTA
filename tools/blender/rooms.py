@@ -23,7 +23,7 @@ def shell(W, D, H, wall, holes, dado=None, back=None, ceil='ceil'):
     """Floor, walls and ceiling. holes: openings in the front, metres from the left [from, to, bottom, top]"""
     holes = sorted(holes); w = W / 2 - 0.06; quad([(-w, 0.2, 0), (w, 0.2, 0), (w, D, 0), (-w, D, 0)], 'floor'); quad([(-w, D, H), (w, D, H), (w, 0.2, H), (-w, 0.2, H)], ceil)
     k = 1.1 if dado else 0; hs = [[a - 0.06, b - 0.06, c, d] for a, b, c, d in holes]
-    if dado: wallrun(-w, 0.2, w, 0.2, 0, k, dado, [h for h in hs if h[2] < k]); wallrun(w, 0.2, w, D, 0, k, dado); wallrun(w, D, -w, D, 0, k, dado); wallrun(-w, D, -w, 0.2, 0, k, dado)
+    if dado: wallrun(-w, 0.2, w, 0.2, 0, k, dado, [[h[0], h[1], h[2], min(h[3], k)] for h in hs if h[2] < k]); wallrun(w, 0.2, w, D, 0, k, dado); wallrun(w, D, -w, D, 0, k, dado); wallrun(-w, D, -w, 0.2, 0, k, dado)
     wallrun(-w, 0.2, w, 0.2, k, H, wall, [[a, b, max(c, k), d] for a, b, c, d in hs]); wallrun(w, 0.2, w, D, k, H, wall); wallrun(w, D, -w, D, k, H, back or wall); wallrun(-w, D, -w, 0.2, k, H, wall)
     for h in holes: reveal(*h, wall, W)
     at = -W / 2  # the front is solid but for the way in

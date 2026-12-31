@@ -6,6 +6,7 @@
 //   go/any hunters with armed: true       shoot from their cars
 const room = (kind, x, z) => (...at) => ({ room: [kind, x, z], ...(at.length ? { in: at } : {}) }), venue = (n) => (...at) => ({ venue: n, ...(at.length ? { in: at } : {}) });
 const cafe = room('cafe', -17, 60), crown = room('office', -28, -214), law = room('office', 513, -1383), hill = venue('stall'), sea = venue('shack');
+const darshini = room('darshini', -22, -32), arcade = room('arcade', -22, -38), jewels = room('jewels', 28, 9), gadgets = room('gadgets', 285, -24);
 const PARK = [306, -76], YARD = [59, -437], HILL = [850, -2236], BEACH = [196, 1270], GARAGE = [250, -72];
 
 // after: the mission each one follows
@@ -100,9 +101,73 @@ export const EXTRA = [
       { do: 'fight', at: [842, -2226], heal: 45, foes: [{ n: 1, hp: 170, gun: 'shotgun', power: 1.2 }, { n: 1, hp: 95, gun: 'pistol' }], wake: 60, text: 'The man with the chair', title: 'The hill road', shout: [['guard', 'You made me stand up.']] },
       { do: 'call', lines: [['basha', 'He is down? The chair as well?'], ['you', 'The chair is fine.'], ['basha', 'Then nothing is between you and Bhoopal except Kencha, a tea stall, and good manners.']] },
     ] },
+  { after: 'c5m4', id: 'c6m1', ch: 6, level: 3, title: 'Six months later', giver: 'murthy', at: [-13, 60], pay: 20000, par: 200, bonus: { k: 'health', text: 'Never drop below half health' },
+    brief: 'Crown Nest is gone. The loans it gave out are not. Somebody has bought them, and he wants his money.',
+    steps: () => [
+      { do: 'talk', cast: [['murthy', [-13, 62]]], lines: [['murthy', 'Read this. My eyes are bad when I am angry.'], ['you', '“Alva Finance has purchased your debt.” What debt?'], ['murthy', 'In 2009 the roof fell in. I borrowed eight thousand rupees. From a man who borrowed from a man, who turns out to have been Crown Nest.'], ['you', 'It says you owe six lakh.'], ['murthy', 'It is a very old eight thousand. They have gone to the darshini first. Go and see, before they get to us.']] },
+      { do: 'go', to: darshini(), by: 'any', r: 16, private: darshini(), text: 'Go to Namma Darshini', title: 'Namma Darshini' },
+      { do: 'fight', private: darshini(), at: darshini(0, -3), exact: true, foes: [{ n: 3, hp: 90, power: 1.05, at: darshini(0, -3.2) }], wake: 26, text: 'Throw the collectors out', shout: [['guard', 'The dosas now belong to Alva Finance!'], ['you', 'Then you can wash the plates.']] },
+      { do: 'pick', private: darshini(), items: [{ at: darshini(0.4, -3.6), label: 'Take notebook', t: 1.6, say: 'Names, sums, and the days they will call' }], text: 'Take the notebook they dropped' },
+      { do: 'fight', at: darshini(), rush: true, foes: [{ n: 2, hp: 90, gun: 'pistol' }], wake: 60, text: 'Two more, outside, with guns' },
+      { do: 'go', to: cafe(), by: 'any', r: 14, text: 'Take the notebook to Murthy mama', title: 'Banyan Coffee' },
+      { do: 'talk', lines: [['murthy', 'How many names?'], ['you', 'Two hundred and twelve. Half the town borrowed from somebody who borrowed from him.'], ['murthy', 'So. They could not take the land, and now they will take everything that stands on it. Drink your coffee. It is a long list.']] },
+    ] },
+  { after: 'c5m4', id: 'c6m2', ch: 6, level: 4, title: 'Game over', giver: 'zoya', at: [283, -30], pay: 24000, par: 260, bonus: { k: 'once', text: 'Do it at the first attempt' },
+    brief: 'Two hundred thousand rupees a day goes into a games arcade, and nobody there is any good at games.',
+    steps: () => [
+      { do: 'talk', cast: [['zoya', [283, -32]]], lines: [['zoya', 'I followed the money. It is all in coins. Do you know who takes that many coins?'], ['you', 'A temple?'], ['zoya', 'Game Adda. The collectors bring it in, the machines count it. There is a box in the back with today’s, and the whole list of loans.'], ['you', 'How many are inside?'], ['zoya', 'Four people have been playing the same game since Tuesday. They are losing.']] },
+      { do: 'gun', give: 'smg', ammo: 60 },
+      { do: 'go', to: arcade(), by: 'any', r: 14, private: arcade(), text: 'Go to Game Adda', title: 'Game Adda' },
+      { do: 'fight', private: arcade(), at: arcade(-0.4, -3), exact: true, foes: [{ n: 1, hp: 90, gun: 'pistol', at: arcade(-1, -4.6) }, { n: 1, hp: 95, gun: 'smg', at: arcade(0, -4.8) }, { n: 1, hp: 90, at: arcade(-0.6, -3) }], wake: 24, text: 'Clear the arcade', title: 'Game Adda', shout: [['guard', 'You need a token for this!']] },
+      { do: 'crack', at: arcade(1.35, -4.5), private: arcade(), pins: 4, label: 'Open cash box', say: 'A great many coins, and the list of loans', money: 26000, text: 'Open the box by the counter', title: 'The cash box' },
+      { do: 'lose', level: 2, cry: 'Shots fired near 100 Feet Road', law: true, text: 'Lose the police' },
+      { do: 'go', to: gadgets(), by: 'any', r: 16, text: 'Take the list to Zoya', title: 'Zoya’s shop' },
+      { do: 'talk', cast: [['zoya', gadgets()]], lines: [['zoya', 'Every loan has two papers. One says what was borrowed. The other says what was already paid back.'], ['you', 'And the second paper?'], ['zoya', 'Missing. Two hundred and twelve times. But somebody typed them, Arjun. There is a clerk’s name at the bottom of every page.']] },
+    ] },
+  { after: 'c5m4', id: 'c6m3', ch: 6, level: 4, title: 'The clerk', giver: 'nalini', at: [12, -48], pay: 28000, par: 240, bonus: { k: 'clean', text: 'Arrive with the car in one piece' },
+    brief: 'One man typed all two hundred and twelve papers. He is in the clinic with a broken arm, and he has visitors coming.',
+    steps: (S) => [
+      { do: 'talk', cast: [['nalini', [12, -50]], ['clerk', [14, -47]]], rides: [{ tag: 'van', kind: 'suv', color: '#5a6b4a', at: [8, -58] }], lines: [['nalini', 'This is Mr Prabhu. He typed every receipt. Yesterday somebody closed a drawer on his arm.'], ['clerk', 'Several times. I kept copies. A clerk always keeps copies.'], ['you', 'Where?'], ['clerk', 'I will say it once, to a policeman, with a cup of tea. I have thought about it. Those are my terms.'], ['nalini', 'There are two cars at the corner that were not there before. Take him by the long road, and do not stop.']] },
+      { do: 'gun', give: 'smg', ammo: 90, say: 'Hold FIRE from the driver’s seat too' },
+      { do: 'ride', tag: 'van', text: 'Get in the green jeep' }, { do: 'board', who: 'clerk', mine: 'van', text: 'Let Mr Prabhu get in' },
+      { do: 'go', to: PARK, mine: 'van', hunters: 3, armed: true, time: true, pace: 8, late: 'Devaiah’s shift is over', r: 20, text: 'Drive the clerk to Devaiah at the park. They will shoot, so shoot back', title: 'SI Devaiah', broke: 'The jeep is finished', cast: [['devaiah', PARK]] },
+      { do: 'fight', at: PARK, rush: true, foes: [{ n: 2, hp: 90, gun: 'pistol' }, { n: 1, hp: 100, gun: 'smg' }], wake: 60, text: 'Keep them away from the clerk', shout: [['guard', 'We only want to finish the filing!']] },
+      { do: 'talk', cast: [['devaiah', 'here'], ['clerk', PARK]], lines: [['devaiah', 'I have brought tea. Two sugars. Please begin.'], ['clerk', 'The copies are in the safe at Suvarna Jewellers. Alva pawns the loans there. He borrows on them, at two per cent, and collects at forty.'], ['devaiah', 'Is that legal?'], ['clerk', 'It is arithmetic. The drawer was not legal.'], ...(S.flag('end') === 'money' ? [['clerk', 'Forty lanes signed because nobody came to help them. I always wondered why it was only Banyan Lane that got its paper back.'], ['you', '...So do I.']] : [['clerk', 'You are the one from the hilltop. I typed that story out for my wife. She keeps it on the refrigerator.']])] },
+    ] },
+  { after: 'c5m4', id: 'c6m4', ch: 6, level: 5, title: 'Two per cent', giver: 'meera', at: [34, 16], pay: 32000, par: 300, bonus: { k: 'health', text: 'Never drop below half health' },
+    brief: 'The receipts are in the jeweller’s safe until tonight. Get there before they are moved.',
+    steps: () => [
+      { do: 'talk', cast: [['meera', [34, 18]]], private: jewels(), lines: [['meera', 'He has shut the shop to customers. Two men at the door who have never bought a ring in their lives.'], ['you', 'Do you want a photograph?'], ['meera', 'I want a front page. But I will take a photograph.']] },
+      { do: 'gun', give: 'pistol', ammo: 60 },
+      { do: 'go', to: jewels(0, -1.4), by: 'foot', private: jewels(), text: 'Go into Suvarna Jewellers', title: 'Suvarna Jewellers' },
+      { do: 'fight', private: jewels(), at: jewels(0, -4), exact: true, foes: [{ n: 2, hp: 95, gun: 'pistol', at: jewels(0, -6.4) }], wake: 40, text: 'Get past the guards. The cases are good cover', title: 'Suvarna Jewellers', shout: [['guard', 'We are closed for polishing!']] },
+      { do: 'crack', at: jewels(0, -7.2), private: jewels(), pins: 4, label: 'Open safe', say: 'Empty. Except for a receipt: “moved to the yard”', text: 'Open the safe', title: 'The safe' },
+      { do: 'call', lines: [['meera', 'A lorry has just left from the back! It turned towards the yard!']] },
+      { do: 'go', to: YARD, by: 'drive', r: 40, law: true, text: 'Drive to the yard off 100 Feet Road', title: 'The yard' },
+      { do: 'fight', at: YARD, foes: [{ n: 2, hp: 95, gun: 'smg' }, { n: 1, hp: 100, gun: 'rifle' }], wake: 34, heal: 35, law: true, text: 'Clear the yard', title: 'The yard' },
+      { do: 'pick', items: [{ at: [57, -440], label: 'Open crate', t: 2.2, say: 'Receipts. 1998 to 2009', box: true }, { at: [62, -434], label: 'Open crate', t: 2.2, say: 'Receipts. 2010 to last week', box: true, loot: ['ammo'] }], law: true, text: 'Find the receipts', title: 'A crate' },
+      { do: 'call', lines: [['meera', 'You have them? All of them?'], ['you', 'Two hundred and twelve. Every one says “paid in full”.'], ['meera', 'Then he is finished. And Arjun, he knows it. His car just went past me. It was going to the beach, and it was not slowing down for anybody.']] },
+    ] },
+  { after: 'c5m4', id: 'c6m5', ch: 6, level: 5, title: 'Paid in full', giver: 'kavya', at: [252, -76], pay: 60000, par: 420, bonus: { k: 'once', text: 'Finish it at the first attempt' }, last: true,
+    brief: 'Alva has a boat, a bag and a head start. Kavya has an opinion about his car.',
+    steps: () => [
+      { do: 'talk', cast: [['kavya', [252, -78]]], lines: [['kavya', 'He drives a black SUV with four hundred kilos of armour and the original brakes. I serviced it. I told him. He said brakes are for people who stop.'], ['you', 'Can you catch it?'], ['kavya', 'I can catch it. You can shoot it. We will meet him in the middle.']] },
+      { do: 'gun', give: 'smg', ammo: 120 }, { do: 'gun', give: 'rifle', ammo: 20 },
+      { do: 'chase', kind: 'suv', color: '#101215', from: [-6, -205], to: [[-4, -560], [60, -440], [-4, -200], [60, -6]], speed: 11, dmg: 70, law: true, text: 'Stop Alva’s car. Ram it or shoot it', title: 'Alva’s car' },
+      { do: 'fight', at: 'last', foes: [{ n: 2, hp: 95, gun: 'pistol' }], exact: true, wake: 40, law: true, text: 'Deal with his guards' },
+      { do: 'call', lines: [['kavya', 'He is not in there! It was his driver! He went by the other road, Arjun, he is at the beach already!']] },
+      { do: 'go', to: BEACH, by: 'drive', r: 40, hunters: 2, armed: true, law: true, text: 'Get to the beach', title: 'The beach' },
+      { do: 'fight', at: sea(0, 14), foes: [{ n: 2, hp: 95, gun: 'smg' }, { n: 1, hp: 100, gun: 'rifle' }], wake: 60, heal: 45, text: 'Get through his men', title: 'The beach', shout: [['guard', 'The boat leaves with him or with you!']] },
+      { do: 'fight', at: sea(0, 16), rush: true, heal: 40, foes: [{ n: 2, hp: 100, gun: 'pistol' }, { id: 'alva', hp: 170, gun: 'smg', power: 1.1 }], wake: 90, text: 'Stop Alva', title: 'Girish Alva', shout: [['alva', 'I bought you fairly!']] },
+      { do: 'talk', cast: [['alva', sea(0, 14)], ['nalini', sea(1.6, 13)]], lines: [['alva', 'I broke no law. I bought paper. If people cannot read what they sign, that is not a crime.'], ['nalini', 'No. But hiding two hundred and twelve receipts is, and I have them in my handbag.'], ['alva', 'Then what do you want?'], ['nalini', 'It is for Arjun to say. We can take this to court, properly, and every family gets a judgement with a stamp on it. In a few years. Or.'], ['you', 'Or?'], ['nalini', 'Or there is a fire over there, somebody is roasting corn, and these loan papers are very dry.']], choice: { key: 'loans', options: [
+        { v: 'court', text: 'Take it to court', note: 'Slow, and written down for ever', lines: [['you', 'With a stamp on it. So that nobody can buy it again.'], ['nalini', 'You would have made a very boring lawyer. That is a compliment.'], ['alva', 'I will appeal.'], ['nalini', 'I was hoping you would say that.']] },
+        { v: 'burn', text: 'Burn the loans', note: 'Everybody is free tonight', lines: [['you', 'All of them. Tonight.'], ['nalini', 'As a lawyer I must tell you that I am looking at the sea.'], ['alva', 'That is eleven crore rupees!'], ['you', 'It is good corn.']] }] } },
+      { do: 'call', lines: [['murthy', 'Arjun? The whole lane is outside my shop. They say they owe nobody anything. They want to celebrate.'], ['you', 'So let them.'], ['murthy', 'They want to celebrate on credit.']] },
+    ] },
 ];
 
-export const PEOPLE2 = { guard: { name: 'Crown Nest', who: 5, colour: '#d47a6a' }, forger: { name: 'The forger', who: 2, colour: '#cfc6b0' } };
+export const PEOPLE2 = { guard: { name: 'Crown Nest', who: 5, colour: '#d47a6a' }, forger: { name: 'The forger', who: 2, colour: '#cfc6b0' }, clerk: { name: 'Mr Prabhu', who: 18, role: 'Typed every receipt', colour: '#b9c7a8' }, alva: { name: 'Girish Alva', who: 20, role: 'Buys other people’s debts', colour: '#b79be0' } };
+export const CHAPTERS2 = [{ title: 'Chapter 6 · Paid in full', text: 'The land is safe. Then the letters start to come.' }], PICKS2 = { loans: 'The loans' }, FLAGS2 = { loans: ['court', 'burn'] };
 // Side jobs with guns: five levels each
 const up = (l, a, b) => a + (b - a) * (l - 1) / 4;
 export const JOBS2 = [
