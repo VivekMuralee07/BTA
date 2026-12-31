@@ -1,5 +1,6 @@
 // The light every surface shares: the baked town light, rain, haze. Texture v runs upwards, as in the exported data.
-global uniform sampler2D g_grid : filter_linear, repeat_disable;
+global uniform sampler2D g_grid : filter_linear, repeat_disable; global uniform sampler2D g_west : filter_linear, repeat_disable; // the first neighbourhood, and the city west of it
+vec3 grid(vec2 p) { return p.x < -590. ? texture(g_west, (p + vec2(5960., 2080.)) / vec2(5400., 2700.)).rgb : texture(g_grid, (p + vec2(620., 1720.)) / vec2(1440., 2340.)).rgb; }
 global uniform vec3 g_sun; global uniform float g_sunamt; global uniform vec3 g_haze; global uniform vec4 g_hazesun; global uniform vec2 g_fog;
 global uniform float g_rich; // how far off the fine details reach: 0 on Low, 1 on Ultra
 global uniform float g_night; global uniform float g_wet; global uniform float g_rain; global uniform float g_clock;
@@ -25,10 +26,10 @@ void wetten(vec3 p, vec3 flat_, float dist, float metal, inout vec3 n, inout vec
 }
 // What the town adds to the light: how open the sky is above (returned), sun thrown back by the street, lamps and shop windows
 float town_light(vec3 p, vec3 n, out vec3 extra) {
-	vec2 cell = vec2(1. / 1440., 1. / 2340.), gu = (p.xz - vec2(-620., -1720.)) * cell; vec3 gl = texture(g_grid, gu + n.xz * .9 * cell).rgb; float gh = max(p.y, 0.);
+	vec3 gl = grid(p.xz + n.xz * .9); float gh = max(p.y, 0.);
 	float open = mix(1., mix(gl.b, 1., smoothstep(0., 15., gh)), .9);
 	extra = g_bounce * (.62 - .38 * n.y) * exp(-gh * .11) * gl.b * smoothstep(.12, .5, gl.b);
-	if (g_night > .001) { float lm = texture(g_grid, gu + n.xz * 2.4 * cell).r, side = .42 + .58 * max(n.y, 0.) - .3 * max(-n.y, 0.); extra += g_lamp * lm * side * smoothstep(9.5, 5.5, gh) * (.75 + .5 * smoothstep(0., 6., gh)) + g_shop * gl.g * (.55 + .45 * abs(n.y)) * exp(-gh * .5); }
+	if (g_night > .001) { float lm = grid(p.xz + n.xz * 2.4).r, side = .42 + .58 * max(n.y, 0.) - .3 * max(-n.y, 0.); extra += g_lamp * lm * side * smoothstep(9.5, 5.5, gh) * (.75 + .5 * smoothstep(0., 6., gh)) + g_shop * gl.g * (.55 + .45 * abs(n.y)) * exp(-gh * .5); }
 	if (g_indoor.w > 0.) extra += vec3(1., .93, .82) * g_indoor.w * smoothstep(g_indoor.z + 1., g_indoor.z - 1., max(abs(p.x - g_indoor.x), abs(p.z - g_indoor.y)));
 	extra *= .318; return open;
 }

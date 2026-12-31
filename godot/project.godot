@@ -40,6 +40,10 @@ g_grid={
 "type": "sampler2D",
 "value": "res://tex/grid.webp"
 }
+g_west={
+"type": "sampler2D",
+"value": "res://tex/west.webp"
+}
 g_sun={
 "type": "vec3",
 "value": Vector3(0.556, 0.745, 0.368)

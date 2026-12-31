@@ -37,10 +37,10 @@ public sealed class Signals
         var line = new StandardMaterial3D { AlbedoColor = new("#d9d9d2"), Roughness = 0.8f, RenderPriority = 5, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = false }; Fixed(new PlaneMesh { Size = new(1, 0.4f), Material = line }, h => new(new Basis(Vector3.Up, h.arm.yaw) * Basis.FromScale(new(h.arm.half * 2, 1, 1)), new(h.arm.mid.X + MathF.Sin(h.arm.yaw) * 0.5f, 0.03f, h.arm.mid.Y + MathF.Cos(h.arm.yaw) * 0.5f)));
     }
     Func<Head, float, float, float, float, Transform3D> put;
-    public void Update(float dt)
+    public Vector3 eye; public void Update(float dt)
     {
         t += dt; if ((next -= dt) > 0) return; next = 0.2f; lamps.Count = digits.Count = 0;
-        foreach (var h in heads) { var (s, left) = State(h.site, h.arm); int on = "rag".IndexOf(s), sec = Math.Min(99, (int)MathF.Ceiling(left)); var c = LIT[on]; foreach (var (r, y, dy) in new[] { (0f, 3.47f, 3.96f), (h.reach, 5.22f, 5.7f) }) { lamps.Add(put(h, r, y - on * 0.37f, -0.235f, 1), new(c.R, c.G, c.B, 0)); for (int l = 0; l < 2; l++) digits.Add(put(h, r + (l > 0 ? 0.1f : -0.1f), dy, -0.235f, 1), new(c.R, c.G, c.B, l > 0 ? sec % 10 : sec >= 10 ? sec / 10 : 10)); } } lamps.Send(); digits.Send();
+        foreach (var h in heads) { if (MathF.Abs(h.x - eye.X) > 420 || MathF.Abs(h.z - eye.Z) > 420) continue; var (s, left) = State(h.site, h.arm); int on = "rag".IndexOf(s), sec = Math.Min(99, (int)MathF.Ceiling(left)); var c = LIT[on]; foreach (var (r, y, dy) in new[] { (0f, 3.47f, 3.96f), (h.reach, 5.22f, 5.7f) }) { lamps.Add(put(h, r, y - on * 0.37f, -0.235f, 1), new(c.R, c.G, c.B, 0)); for (int l = 0; l < 2; l++) digits.Add(put(h, r + (l > 0 ? 0.1f : -0.1f), dy, -0.235f, 1), new(c.R, c.G, c.B, l > 0 ? sec % 10 : sec >= 10 ? sec / 10 : 10)); } } lamps.Send(); digits.Send();
     }
 }
 
@@ -52,11 +52,11 @@ public sealed partial class Traffic
     public Traffic(Land land, Fleet fleet, Node3D into)
     {
         this.land = land; this.fleet = fleet; foreach (var p in land.parked) { var k = fleet.kinds[p.kind]; Store(new Veh { k = k, mode = Mode.Parked, paint = Fleet.Lin(p.color), x = p.x, z = p.z, yaw = p.yaw, tilt = k.two ? 0.12f : 0 }); }
-        Lanes(land.net.GetProperty("roads")); good = lanes.Where(l => !l.isShort && l.L > 16).ToList(); signals = new Signals(lanes, land, into);
+        Lanes(land.net.GetProperty("roads").EnumerateArray().Concat(land.wide.Head.GetProperty("roads").EnumerateArray())); good = lanes.Where(l => !l.isShort && l.L > 16).ToList(); signals = new Signals(lanes, land, into);
     }
-    void Lanes(JsonElement roads)
+    void Lanes(IEnumerable<JsonElement> roads)
     {
-        var root = new Dictionary<int, int>(); int Find(int i) { while (root.TryGetValue(i, out int r) && r != i) i = r; return i; } var ids = new Dictionary<string, int>(); int Id(JsonElement e) { if (e.ValueKind == JsonValueKind.Number) return e.GetInt32(); string s = e.GetString(); if (!ids.TryGetValue(s, out int i)) ids[s] = i = 1000000 + ids.Count; return i; } var list = roads.EnumerateArray().Select(r => (a: Id(r[0]), b: Id(r[1]), cls: r[2].GetInt32(), f: Land.Nums(r[3]), r: Land.Nums(r[4]), p: Pts(Land.Nums(r[5])))).ToList(); static Vector2[] Pts(float[] f) { var o = new Vector2[f.Length / 2]; for (int i = 0; i < o.Length; i++) o[i] = new(f[i * 2] / 100, f[i * 2 + 1] / 100); return o; } static float Len(Vector2[] p) { float s = 0; for (int i = 1; i < p.Length; i++) s += p[i].DistanceTo(p[i - 1]); return s; }
+        var root = new Dictionary<int, int>(); int Find(int i) { while (root.TryGetValue(i, out int r) && r != i) i = r; return i; } var ids = new Dictionary<string, int>(); int Id(JsonElement e) { if (e.ValueKind == JsonValueKind.Number) return e.GetInt32(); string s = e.GetString(); if (!ids.TryGetValue(s, out int i)) ids[s] = i = 1000000 + ids.Count; return i; } var list = roads.Select(r => (a: Id(r[0]), b: Id(r[1]), cls: r[2].GetInt32(), f: Land.Nums(r[3]), r: Land.Nums(r[4]), p: Pts(Land.Nums(r[5])))).ToList(); static Vector2[] Pts(float[] f) { var o = new Vector2[f.Length / 2]; for (int i = 0; i < o.Length; i++) o[i] = new(f[i * 2] / 100, f[i * 2 + 1] / 100); return o; } static float Len(Vector2[] p) { float s = 0; for (int i = 1; i < p.Length; i++) s += p[i].DistanceTo(p[i - 1]); return s; }
         foreach (var r in list) if (Len(r.p) < 15) root[Find(r.a)] = Find(r.b); var arms = new Dictionary<int, int>();
         foreach (var r in list)
         {
