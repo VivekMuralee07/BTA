@@ -7,8 +7,9 @@ public partial class Main
     JsonElement InfilOf(Def m) { var l = m.steps; if (l == null && m.ways.ValueKind == JsonValueKind.Array) l = m.ways[0].GetProperty("steps").EnumerateArray().ToList(); return l == null ? default : l.FirstOrDefault(s => Str(s, "do") == "infil"); }
     static readonly Color[] ZONE = { new("#3d8f6a"), new("#3f77b5"), new("#c98a2b"), new("#b5443a") };
     // Both storeys side by side, seen from above with the gate at the bottom
-    Row Chart(Site s, float tall, List<(string at, Color c, string t)> pins, bool live)
+    Row Chart(Site s, float tall, List<(string at, Color c, string t)> pins, bool live, int[] remap)
     {
+        Color[] ZONE = Main.ZONE; if (remap != null) ZONE = remap.Select(k => Main.ZONE[k]).ToArray();
         return new Row { tall = tall, draw = (b, r, font) =>
         {
             for (int lv = 0; lv < 2; lv++)
@@ -28,7 +29,7 @@ public partial class Main
     Page Plan(Def m, JsonElement q, string tab)
     {
         planFor = m.id; var s = sites.Find(Str(q, "site")); var g = Person(m.mark); void Set(string k, string v) { save.plan[$"{m.id}.{k}"] = v; save.Write(); } var p = new Page { title = m.title, sub = $"Mission {m.rank} of {tale.Count}   {s.title}   Level {Dots5(m.level)}   {save.diff}", wide = 940 }; foreach (var (k, t) in new[] { ("map", "The place"), ("target", "The target"), ("ways", "Ways in"), ("gear", "Carry") }) p.tabs.Add((t, () => board.Open(() => Plan(m, q, k)), tab == k)); string way = Plan_(m.id, "way", "");
-        if (tab == "map") { p.rows.Add(Chart(s, 330, Pins(q, way, true), false)); p.rows.Add(Legend()); foreach (var t in Each(q, "intel")) p.rows.Add(new Row { text = true, name = "•  " + t.GetString() }); }
+        if (tab == "map") { p.rows.Add(Chart(s, 330, Pins(q, way, true), false, Remap(q))); p.rows.Add(Legend()); foreach (var t in Each(q, "intel")) p.rows.Add(new Row { text = true, name = "•  " + t.GetString() }); }
         else if (tab == "target") { p.body = m.brief; p.pic = g.pic; foreach (var f in Each(q, "folk")) if (Str(f, "role") == "target") { var t = Person(Str(f, "id")); p.rows.Add(new Row { name = t.name, note = t.role, pic = t.pic, tint = t.tint, right = "Target" }); } foreach (var a in Each(q, "also")) p.rows.Add(new Row { name = Str(a, "text"), right = "Also" }); p.rows.Add(new Row { name = "Pays", right = Save.Rs(Pays(m)) }); int seen = save.flags.Keys.Count(k => k.StartsWith(m.id + ".") && !k.Contains(".tip.")); p.rows.Add(new Row { name = "Different ways you have done it", right = seen.ToString() }); int st = save.stars.GetValueOrDefault(m.id); if (st > 0) p.rows.Add(new Row { name = "Best so far", right = new string('★', st) + new string('☆', 5 - Math.Min(5, st)) }); }
         else if (tab == "ways") { p.rows.Add(new Row { head = true, name = "Where you begin" }); string now = Str(StartOf(q, m.id), "id"); foreach (var o in Each(q, "starts")) { string id = Str(o, "id"); bool open = Open_(o); p.rows.Add(new Row { name = Str(o, "name"), note = open ? Str(o, "note", "") : "Finish this mission once to begin here", on = id == now, off = !open, act = () => Set("start", id) }); } p.rows.Add(new Row { head = true, name = "Opportunities. Choose one, and the game points the way. Or find your own" }); Ways(p, q, m.id, way, v => Set("way", v)); }
         else { p.rows.Add(new Row { head = true, name = "Two things fit in your pockets. Tap to take or leave" }); var have = GearOf(q, m.id); foreach (var (id, name, note) in GEAR) p.rows.Add(new Row { name = name, note = note, on = have.Contains(id), right = have.Contains(id) ? "Taken" : "", act = () => { var l = GearOf(q, m.id); if (!l.Remove(id)) { if (l.Count > 1) l.RemoveAt(0); l.Add(id); } Set("gear1", l.Count > 0 ? l[0] : ""); Set("gear2", l.Count > 1 ? l[1] : ""); } }); }
@@ -42,7 +43,7 @@ public partial class Main
     Page Inside(string tab)
     {
         var I = inf; var q = I.q; var p = new Page { title = run.d.title, sub = $"{I.site.title}   dressed as {WEARS[I.wear].name}", wide = 940 }; foreach (var (k, t) in new[] { ("map", "The place"), ("ways", "Opportunities"), ("bag", "Pockets") }) p.tabs.Add((t, () => board.Open(() => Inside(k)), tab == k));
-        if (tab == "map") { p.rows.Add(Chart(I.site, 330, Pins(q, I.track, I.souls.Where(e => e.target).All(e => e.down)), true)); p.rows.Add(Legend()); }
+        if (tab == "map") { p.rows.Add(Chart(I.site, 330, Pins(q, I.track, I.souls.Where(e => e.target).All(e => e.down)), true, Remap(q))); p.rows.Add(Legend()); }
         else if (tab == "ways") Ways(p, q, run.d.id, I.track, v => I.track = v);
         else { p.rows.Add(new Row { name = "Coins", right = I.coins.ToString() }); foreach (var b in I.bag) p.rows.Add(new Row { name = GEAR.Where(g => g.id == b).Select(g => g.name).FirstOrDefault() ?? char.ToUpper(ItemName(b)[0]) + ItemName(b)[1..] }); foreach (var b in I.burnt) p.rows.Add(new Row { name = int.TryParse(b, out int wn) ? $"They are looking for: {WEARS.GetValueOrDefault(wn)?.name}" : b, off = true }); }
         p.buttons.Add(("Go on", () => board.Shut(), true)); int left = SavesLeft; if (left > 0) p.buttons.Add(($"Save here ({left} left)", () => { if (I.state == 2 || foot.rag != null || I.warner != null) { board.Shut(); hud.Say("Not while they are after you", 3); return; } board.Shut(); Snapshot(); }, false)); p.buttons.Add((run.snap != null ? "Last save" : "Start again", Retry, false)); p.buttons.Add(("Leave", Quit, false)); p.back = () => board.Shut(); return p;

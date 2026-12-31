@@ -27,6 +27,8 @@ public sealed class Walls
         int n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)) / (r * 0.5f)), 1, 40); float dx = (bx - ax) / n, dz = (bz - az) / n, x = ax, z = az;
         for (int i = 0; i < n; i++) { float px = x + dx, pz = z + dz; for (int k = 0; k < 3; k++) { bool hit = false; foreach (var h in Circle(px, pz, r, min)) if (h.depth >= 0.002f) { hit = true; px += h.nx * h.depth; pz += h.nz * h.depth; } if (!hit) break; } if ((px != x || pz != z) && Clear(x, z, px, pz, min) < 1) break; x = px; z = pz; } return (x, z);
     }
+    // Is there anything round, a pillar or a tree, within r of the way?
+    public bool Round(float ax, float az, float bx, float bz, float r, float min) { float ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez; foreach (var s in Near(MathF.Min(ax, bx) - r, MathF.Min(az, bz) - r, MathF.Max(ax, bx) + r, MathF.Max(az, bz) + r)) { if (s.r <= 0 || s.height < min) continue; float t = l2 > 0 ? Math.Clamp(((s.ax - ax) * ex + (s.az - az) * ez) / l2, 0, 1) : 0, dx = ax + ex * t - s.ax, dz = az + ez * t - s.az; if (dx * dx + dz * dz < (s.r + r) * (s.r + r)) return true; } return false; }
     // How much of the way from a to b is free of walls taller than min (0 to 1)
     public float Clear(float ax, float az, float bx, float bz, float min)
     {

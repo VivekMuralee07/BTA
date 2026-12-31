@@ -45,7 +45,7 @@ public partial class Main
     }
     // --- Heists: a way in, who comes along, what to fetch first
     System.Text.Json.JsonElement HeistOf(string id) => Book.GetProperty("heists").EnumerateArray().First(h => Str(h, "id") == id); string Plan_(string id, string k, string d) => save.plan.GetValueOrDefault($"{id}.{k}", d); static readonly string[] SEATS = { "eyes", "muscle", "inside" };
-    bool Willing(string who) => who switch { "kencha" => save.stars.ContainsKey("k05"), "anita" => save.stars.ContainsKey("k13"), _ => true }; string Seat_(string id, string k) { var v = Plan_(id, k, "none"); return Willing(v) ? v : "none"; } System.Text.Json.JsonElement Mate(string k, string id) => Book.GetProperty("crew").GetProperty(k).GetProperty("list").EnumerateArray().First(c => Str(c, "id") == id);
+    bool Willing(string who) => who switch { "kencha" => save.stars.ContainsKey("a03"), "anita" => save.stars.ContainsKey("a04"), _ => true }; string Seat_(string id, string k) { var v = Plan_(id, k, "none"); return Willing(v) ? v : "none"; } System.Text.Json.JsonElement Mate(string k, string id) => Book.GetProperty("crew").GetProperty(k).GetProperty("list").EnumerateArray().First(c => Str(c, "id") == id);
     Page HeistPage(string id)
     {
         var h = HeistOf(id); string way = Plan_(id, "way", "quiet"), kit = Plan_(id, "kit", ""), extra = Plan_(id, "extra", ""); void Set(string k, string v) { save.plan[$"{id}.{k}"] = v; save.Write(); } var p = new Page { title = Str(h, "title"), body = Str(h, "brief"), pic = Person(Str(h, "pic")).pic, wide = 860 }; p.rows.Add(new Row { head = true, name = "1. The way in" }); int take = 0;

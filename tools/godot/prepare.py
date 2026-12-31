@@ -42,6 +42,7 @@ for f in glob.glob(f'{root}/public/story/*.webp') + glob.glob(f'{root}/assets/go
 for f in glob.glob(f'{root}/assets/godot_guns/*'):
     if f.endswith('.webp'): put(f, f'{g}/guns/{os.path.basename(f)}', normal=2)
     else: shutil.copy2(f, f'{g}/data/')
+if os.path.exists(f'{root}/assets/godot_voices/voices.bin'): shutil.copy2(f'{root}/assets/godot_voices/voices.bin', f'{g}/data/')
 for f in glob.glob(f'{src}/*.bin.gz'): shutil.copy2(f, f'{g}/data/')
 print(len(os.listdir(f'{g}/tex')), len(os.listdir(f'{g}/people')))
 import subprocess; subprocess.run([sys.executable, os.path.join(root, 'tools/godot/sites.py')], check=True)

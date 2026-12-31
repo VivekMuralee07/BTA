@@ -1,7 +1,7 @@
 // The story as plain data for the app: every mission's steps, written out once for each way earlier choices can
 // change them. node tools/godot/story.mjs  ->  godot/data/story.json
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { CONTRACTS, MARKS, CHAPTERS4 } from './contracts.mjs'; import { PEOPLE2, JOBS2 } from './extra.mjs'; import { HEISTS2 } from './heists2.mjs'; import { PEOPLE3, JOBS3 } from './city.mjs';
+import { CONTRACTS, MARKS, CHAPTERS4, BARKS } from './campaign.mjs'; import { PEOPLE2, JOBS2 } from './extra.mjs'; import { HEISTS2 } from './heists2.mjs'; import { PEOPLE3, JOBS3 } from './city.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), tmp = fs.mkdtempSync(path.join(root, 'node_modules/.story-'));
 // three.js is only asked for by name in life.js; the missions themselves need nothing from it
 for (const f of ['missions.js', 'heists.js', 'life.js']) fs.writeFileSync(path.join(tmp, f.replace('.js', '.mjs')), fs.readFileSync(path.join(root, 'src/story', f), 'utf8').replace(/from '\.\/(\w+)\.js'/g, "from './$1.mjs'"));
@@ -26,7 +26,7 @@ const heists = H.HEISTS.map((h) => {
   const plans = []; for (const way of ['quiet', 'loud']) for (const eyes of ['none', 'manja', 'zoya']) for (const muscle of ['none', 'basha', 'kencha']) for (const car of [0, 1]) { P({ way, eyes, muscle, inside: 'none', car }); if (h.id === 'h3') life.heist[h.id].prep.car = !!car; const f = H.finaleOf(S, h); plans.push({ when: { way, eyes, muscle, car: String(car) }, at: f.at, might: f.might, hide: f.hide, title: f.title, steps: flat(f.steps()) }); }
   return { ...h, prep, plans };
 }).concat(HEISTS2);
-const crew = Object.fromEntries(Object.entries(H.CREW).map(([k, c]) => [k, { name: c.name, list: c.list.map(({ need, ...q }) => ({ ...q, ...(q.id === 'kencha' ? { why: 'Only when the Corners have no leader left: contract 5' } : q.id === 'anita' ? { why: 'Only when the forger is gone: contract 13' } : {}) })) }]));
-const people = { ...M.PEOPLE, ...PEOPLE2, ...PEOPLE3, ...MARKS }, data = { people, chapters: CHAPTERS4, missions, jobs, heists, crew }; const text = JSON.stringify(data); fs.writeFileSync(path.join(root, 'godot/data/story.json'), text);
+const crew = Object.fromEntries(Object.entries(H.CREW).map(([k, c]) => [k, { name: c.name, list: c.list.map(({ need, ...q }) => ({ ...q, ...(q.id === 'kencha' ? { why: 'Only when The guest list is finished: mission 3' } : q.id === 'anita' ? { why: 'Only when the Major is gone: mission 4' } : {}) })) }]));
+const people = { ...M.PEOPLE, ...PEOPLE2, ...PEOPLE3, ...MARKS }, data = { people, barks: BARKS, chapters: CHAPTERS4, missions, jobs, heists, crew }; const text = JSON.stringify(data); fs.writeFileSync(path.join(root, 'godot/data/story.json'), text);
 const kinds = {}, keys = {}; const count = (l) => { for (const s of l) { kinds[s.do] = (kinds[s.do] || 0) + 1; for (const k in s) (keys[s.do] ??= new Set()).add(k); } }; for (const m of missions) m.ways.forEach((w) => count(w.steps)); for (const j of jobs) j.levels.forEach((l) => l.steps && count(l.steps)); for (const h of heists) { h.plans.forEach((p) => count(p.steps)); Object.values(h.prep).forEach((p) => count(p.steps)); }
 console.log(`${missions.length} missions (${missions.map((m) => m.ways.length).join(' ')}), ${jobs.length} side jobs, ${heists.length} heists, ${(text.length / 1024).toFixed(0)} kB`); if (process.argv[2]) for (const k in keys) console.log(k, kinds[k], [...keys[k]].join(' '));
