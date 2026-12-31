@@ -6,7 +6,7 @@ TWIN = dict(pharmacy='kirana', arcade='gadgets', darshini='cafe', jewels='cafe',
 def moved(fn, x, y, z=0, face=0):
     n0 = set(bpy.data.objects); fn(); M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(face), 4, 'Z'); [setattr(o, 'matrix_basis', M @ o.matrix_basis) for o in bpy.data.objects if o not in n0]
 def board(text, W, col, style=3):  # the name over the door
-    surf('xboard', 'plastered_wall_02', 3, _c(col), ext=True, grey=1, lift=1.6); slab(-W / 2 + 0.12, -0.16, 2.6, W / 2 - 0.12, -0.03, 3.12, 'xboard'); sign(text, 0, -0.17, 2.86, W - 0.7, 0.42, style=style)
+    surf('xboard', 'plastered_wall_02', 3, _c(col), ext=True, grey=1, lift=1.6); slab(-W / 2 + 0.05, -0.36, 2.62, W / 2 - 0.05, -0.03, 3.62, 'xboard'); sign(text, 0, -0.37, 3.12, W - 0.8, 0.72, style=style)
 def screen(x0, x1, z0, z1, y, c, e=1.2): mesh('scr', [(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], [(0, 1, 2, 3)], mat(f'p{c}{e}', col=c, emit=e))
 def deskset(x, y, face, paper=True):  # a clerk's desk with a computer and files
     def f():
