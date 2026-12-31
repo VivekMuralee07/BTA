@@ -6,7 +6,7 @@ Needs: pip install shapely numpy"""
 import gzip, json, math, random, time
 from collections import defaultdict
 from pathlib import Path
-import shapely
+import shapely, lanes
 from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import substring, unary_union
@@ -68,7 +68,7 @@ for r in roads:
     g = r['g'].intersection(W); g = max(lines(g), key=lambda l: l.length, default=None)
     if g is None: continue
     r['g'] = g; want = (ONEWAY if r['one'] else WIDTH).get(r['cls'], WIDTH[r['cls']]); n = max(3, int(g.length / 6)); room = sorted(btree.geometries[btree.nearest(p)].distance(p) for p in (g.interpolate((i + .5) / n, normalized=True) for i in range(n)))
-    r['w'] = max(3.4 if r['cls'] != 'service' else 2.8, min(want, 2 * room[len(room) // 6] - 1.4)); r['shape'] = g.buffer(r['w'] / 2, 5); near.append(r)
+    r['w'] = max(min(want, 7) if r['cls'] in BIG else 5.8 if r['cls'] == 'tertiary' else 3.4 if r['cls'] != 'service' else 2.8, min(want, 2 * room[len(room) // 6] - 1.4)); r['shape'] = g.buffer(r['w'] / 2, 5); near.append(r)
 say('roads', len(near)); raw_a = unary_union([r['shape'] for r in near]); closed = raw_a.buffer(3.2, 3).buffer(-3.2, 3); medians, fill = [], []
 major = Fast(unary_union([r['g'] for r in near if r['one'] and r['cls'] in MAIN]).buffer(6)); gaps = polys(closed.difference(raw_a))
 for p in gaps:
@@ -255,6 +255,7 @@ for r in near:
             if l.length <= 1 or old_region.contains(l): continue
             e = (node(l.coords[0]), node(l.coords[-1]))
             if e not in have: narrow.append((*e, 0 if not r['one'] else 1 if r['ban'] == 'backward' else -1, flat(l.coords))); names_n = names_; have.add(e)
+edges, names_, narrow = lanes.mend(OLD['roads'], edges, names_, narrow)
 say('lanes', len(edges), 'narrow', len(narrow), 'parked', len(parked))
 # --- Footpath routes and what stands there
 blocked = unary_union([asphalt.buffer(.3), all_b.buffer(.4), lake.buffer(1.2), *[w.buffer(.35) for w, _ in walls]]); BL = Fast(blocked); posts = STRtree([Point(t[0], t[1]).buffer(.35) for t in trees] + [Point(p[0], p[1]).buffer(.3) for run, _ in runs for p in run]); NR, NH = Fast(asphalt.buffer(.2)), Fast(all_b.buffer(.8)); walks, props, placed = [], [], defaultdict(list)

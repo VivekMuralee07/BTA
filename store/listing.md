@@ -9,7 +9,7 @@ Namma Indiranagar
 Drive, walk and pull off heists on the real streets of Indiranagar, Bengaluru.
 
 ## Full description (4000)
-Explore an open 3D town built on the real street map of Indiranagar, Bengaluru. Cruise down 100 Feet Road, turn into 12th Main, find the Freedom Wall, then leave the city for the hills, the beach and the mall.
+Explore an open 3D town built on the real street map of Indiranagar, Bengaluru. Cruise down 100 Feet Road, turn into 12th Main, find the Freedom Wall, ride the metro to MG Road, pass Ulsoor Lake and Cubbon Park to Vidhana Soudha, then leave the city for the hills, the beach and the mall.
 
 DRIVE
 • Cars, autos, bikes, vans and buses, each with its own weight, grip and damage

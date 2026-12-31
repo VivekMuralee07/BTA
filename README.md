@@ -65,6 +65,8 @@ map with pins and directions, open country and places to enter, story and side j
 ```
 npm run build && npx vite preview --port 4173 &   # the browser game, which the exporter opens
 node tools/godot/export.mjs out                   # writes the town, vehicles and ground
+python3 tools/godot/wide.py                       # the wider city from data/wide.json.gz (about 4 minutes; pip install shapely numpy)
+python3 tools/godot/country.py                    # land, country roads, metro, street light; packs godot/data/wide.bin.gz (pip install scipy pillow mapbox_earcut)
 node tools/godot/people.mjs                       # works out how the people move
 python3 tools/godot/prepare.py out                # copies them and the pictures into godot/
 node tools/godot/story.mjs                        # missions, side jobs and heists into godot/data/story.json
@@ -79,4 +81,6 @@ Only in the app: chapter 6 and the gun missions (`tools/godot/extra.mjs`), heist
 
 What the picture costs: `godot -- --shot x.png --eye x,y,z,yaw,pitch --bench noshadow,no:tree,rich=0` prints the graphics time with one part after another switched off.
 
-Checks without a screen (`godot --headless -- --bare 1 …`): `--own 1` homes, garage and the new shops, `--sim 240` traffic, `--trouble 75` a fight and a chase, `--teach 1` the first lesson, `--pace 24,45,8` how the picture eases off on a pretend phone (ms for the picture, ms later on, ms for the game), `--steal 1` taking every kind of vehicle, `--wavs dir` writes the sounds, `--tale c1` plays missions whose id starts with c1 to the end (`--diff Hard`), `--duel c4g1` fights the gunfights with a plain player and says what they cost, `--reach 1` walks somebody to every spot in every kind of room.
+The wider city (14 km² more, west to Vidhana Soudha) is not baked: `godot/src/City.cs` builds the streets round the player on spare processor cores from `wide.bin.gz` and drops them again behind. `tools/godot/lanes.py` makes sure no lane ends in nothing.
+
+Checks without a screen (`godot --headless -- --bare 1 …`): `--tour 1` metro rides and the way to every place, `--own 1` homes, garage and the new shops, `--sim 240` traffic, `--trouble 75` a fight and a chase, `--teach 1` the first lesson, `--pace 24,45,8` how the picture eases off on a pretend phone (ms for the picture, ms later on, ms for the game), `--steal 1` taking every kind of vehicle, `--wavs dir` writes the sounds, `--tale c1` plays missions whose id starts with c1 to the end (`--diff Hard`), `--duel c4g1` fights the gunfights with a plain player and says what they cost, `--reach 1` walks somebody to every spot in every kind of room.
