@@ -44,5 +44,11 @@ for f in glob.glob(f'{root}/assets/godot_guns/*'):
     else: shutil.copy2(f, f'{g}/data/')
 if os.path.exists(f'{root}/assets/godot_voices/voices.bin'): shutil.copy2(f'{root}/assets/godot_voices/voices.bin', f'{g}/data/')
 for f in glob.glob(f'{src}/*.bin.gz'): shutil.copy2(f, f'{g}/data/')
+# Everybody shares the same movements, megabytes apart: a packer that remembers that far back makes a sixth of it (pip install brotli)
+f = f'{g}/data/people.bin.gz'
+if os.path.exists(f):
+    import brotli, gzip, struct # slow, about two minutes, so only when the people have changed
+    if not os.path.exists(f[:-3] + '.br') or os.path.getmtime(f[:-3] + '.br') < os.path.getmtime(f): b = gzip.open(f).read(); open(f[:-3] + '.br', 'wb').write(struct.pack('<I', len(b)) + brotli.compress(b, quality=11, lgwin=24))
+    os.remove(f)
 print(len(os.listdir(f'{g}/tex')), len(os.listdir(f'{g}/people')))
 import subprocess; subprocess.run([sys.executable, os.path.join(root, 'tools/godot/sites.py')], check=True)

@@ -7,8 +7,12 @@ public sealed class Pack
     public readonly JsonElement Head; readonly byte[] d; readonly int at;
     public Pack(string name)
     {
-        var raw = Godot.FileAccess.GetFileAsBytes($"res://data/{name}.bin.gz"); if (raw.Length == 0) throw new Exception($"{name} is missing");
-        int size = BitConverter.ToInt32(raw, raw.Length - 4); d = new byte[size]; using (var z = new GZipStream(new MemoryStream(raw), CompressionMode.Decompress)) z.ReadExactly(d);
+        if (Godot.FileAccess.FileExists($"res://data/{name}.bin.br")) { var tight = Godot.FileAccess.GetFileAsBytes($"res://data/{name}.bin.br"); d = new byte[BitConverter.ToInt32(tight, 0)]; using var b = new BrotliStream(new MemoryStream(tight, 4, tight.Length - 4), CompressionMode.Decompress); b.ReadExactly(d); }
+        else
+        {
+            var raw = Godot.FileAccess.GetFileAsBytes($"res://data/{name}.bin.gz"); if (raw.Length == 0) throw new Exception($"{name} is missing");
+            int size = BitConverter.ToInt32(raw, raw.Length - 4); d = new byte[size]; using (var z = new GZipStream(new MemoryStream(raw), CompressionMode.Decompress)) z.ReadExactly(d);
+        }
         int n = BitConverter.ToInt32(d, 0); at = 4 + n; Head = JsonDocument.Parse(new ReadOnlyMemory<byte>(d, 4, n)).RootElement;
     }
     public ReadOnlySpan<T> Get<T>(int off, int count) where T : unmanaged => MemoryMarshal.Cast<byte, T>(d.AsSpan(at + off, count * Marshal.SizeOf<T>()));
