@@ -187,7 +187,10 @@ def tri(rs):
         A, B, C = v[a], v[b], v[c]; k = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])
         if k: o += [int(a), int(b), int(c)] if k > 0 else [int(a), int(c), int(b)]
     return o
-T = {(t['i'], t['j']): t for t in W['tiles']}; blank = {k: [] for k in ('asphalt', 'foot', 'plot', 'green', 'water', 'median', 'kerb', 'bank', 'dash', 'solid', 'fence', 'door', 'wall', 'build', 'zebra', 'hump', 'tree', 'park', 'prop', 'scar')}
+T = {(t['i'], t['j']): t for t in W['tiles']}
+import rooms
+rooms.choose(T, dict(poles=[(q[0], q[1]) for _, *l in W['poles'] for q in l], posts=[(p_[1] * 100, p_[2] * 100) for p_ in pillars], lines=[m[3] + m[3][:2] for m in W['marks']]), say)
+blank = {k: [] for k in ('asphalt', 'foot', 'plot', 'green', 'water', 'median', 'kerb', 'bank', 'dash', 'solid', 'fence', 'door', 'wall', 'build', 'zebra', 'hump', 'tree', 'park', 'prop', 'scar')}
 for k in sorted(set(T) | set(country)):
     t = {**blank, **T.get(k, {})}; s = []; ox, oz = k[0] * 10000, k[1] * 10000; xy = lambda l: [near_(v - (oz if i % 2 else ox)) for i, v in enumerate(l)]
     for name in ('asphalt', 'foot', 'plot', 'green', 'water', 'median'):
@@ -202,7 +205,7 @@ for k in sorted(set(T) | set(country)):
     s.append(len(t['wall']))
     for c, *l in t['wall']: s += [c, len(l) // 2, *xy(l)]
     s.append(len(t['build']))
-    for b in t['build']: q = tri([b['p']]); s += [len(b['p']) // 2, b['f'], b['k'], b['s'] & 1023, b['s'] >> 10, *xy(b['p']), *b['e'], len(q) // 3, *q]
+    for b in t['build']: q = tri([b['p']]); s += [len(b['p']) // 2, b['f'], b['k'], b['s'] & 1023, b['s'] >> 10, *xy(b['p']), *b['e'], len(q) // 3, *q, len(b.get('r', [])), *[v for r_ in b.get('r', []) for v in r_]]
     for name, f in (('zebra', lambda q: [near_(q[2] * 1e4 % 62832 - 31416), q[3]]), ('hump', lambda q: [near_(q[2] * 1e4 % 62832 - 31416), q[3]]), ('tree', lambda q: [near_(q[2] * 100), q[3]]), ('park', lambda q: [near_(q[2] * 1e4 % 62832 - 31416), KINDS.index(q[3]) * 8 + q[4]]), ('prop', lambda q: [near_(q[2] * 1e4 % 62832 - 31416), PROPS.index(q[3])]), ('scar', lambda q: [near_(q[2] * 1e4 % 62832 - 31416), q[3] * 1000 + near_(q[4] * 100)])):
         s.append(len(t[name]))
         for q in t[name]: s += [*xy(q[:2]), *f(q)]
@@ -216,7 +219,7 @@ flat = lambda l: [round(v, 2) for q in l for v in q]
 runs = [[round(v / 100, 2) if i % 3 < 2 else v for i, v in enumerate(sum(run, []))] for _, *run in W['poles']]
 walk = [w for w in W['walks'] if len(w) > 4]; wf = np.array([v for w in walk for v in w[1:]], np.int32)
 border = [[X0 + 70, Z0 + 70], [X0 + 70, 1700]]
-head = dict(X0=X0, Z0=Z0, NX=NX, NZ=NZ, H=add(np.clip(H * 100, -32768, 32767).round().astype(np.int16)), D=add((D * 100).round().astype(np.int16)), K=add((np.sqrt(np.clip(kind, 0, 1)) * 255).round().astype(np.uint8)), tiles=[add(np.array(table, np.int32)), len(table)], stream=[add(np.array(stream, np.int16)), len(stream)], strips=[dict(half=l['half'], line=flat(l['line']), y=l['y'], road=True, two=len(l['r']) > 0, wide=l['half'] > 6, hill=i == HILL, lanes=[*l['f'], *l['r']]) for i, l in enumerate(lines_)], pads=[view],
+head = dict(rooms=[[n, *[round(v * 100) for v in rooms.BASE[rooms.SAME.get(n, n)][:2]], rooms.BASE[rooms.SAME.get(n, n)][2], *[round(v * 100) for v in rooms.BASE[rooms.SAME.get(n, n)][3:]], rooms.SAME.get(n, n)] for n in rooms.KINDS], X0=X0, Z0=Z0, NX=NX, NZ=NZ, H=add(np.clip(H * 100, -32768, 32767).round().astype(np.int16)), D=add((D * 100).round().astype(np.int16)), K=add((np.sqrt(np.clip(kind, 0, 1)) * 255).round().astype(np.uint8)), tiles=[add(np.array(table, np.int32)), len(table)], stream=[add(np.array(stream, np.int16)), len(stream)], strips=[dict(half=l['half'], line=flat(l['line']), y=l['y'], road=True, two=len(l['r']) > 0, wide=l['half'] > 6, hill=i == HILL, lanes=[*l['f'], *l['r']]) for i, l in enumerate(lines_)], pads=[view],
     roads=[[a, b, c, f, r_, l] for a, b, c, f, r_, l in W['roads']] + [[l['a'], l['b'], l['cls'], l['f'], l['r'], [round(v * 100) for q in l['line'] for v in q]] for l in lines_], names=W['names'] + ['Coast Road' if l['half'] == 4.4 else 'Hill Road' if i == HILL else '' for i, l in enumerate(lines_)], narrow=W['narrow'], walks=[[w[0], (len(w) - 1) // 2] for w in walk], walkpts=[add(wf), len(wf)], poles=runs,
     metro=dict(line=flat(mid), pillars=[[round(v, 3) for v in p] for p in pillars], stops=stops_), marks=W['marks'], water=[[r_ for r_ in p] for p in W['water']])
 # What the big map shows: grass, water, the famous buildings, as whole metres

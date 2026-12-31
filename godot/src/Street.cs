@@ -21,7 +21,7 @@ public sealed partial class Wide
     static float[] Shade(float a, float b, float y) => new[] { a, b, y, y + 0.1f, 0.52f, 0 }; static float[] Sill(float a, float b, float y) => new[] { a, b, y - 0.07f, y, 0.12f, 0 }; static float[] Pipe => new[] { 2.7f, 2.8f, 0, 3.2f, 0.12f, 1 };
     static readonly int[] SHOPS = { 8, 9, 9, 14, 6, 7, 10, 11 }, HOMES = { 12, 13, 11, 13, 15 }, PLAIN = { 0, 1, 4, 2, 1, 0 }, MIXED = { 0, 1, 5, 4, 2, 5 };
     // Everything one square is made of, while it is being made
-    public sealed class Kit { public readonly Maker asphalt = new(true, false), foot = new(true, false), plot = new(true, false), green = new(true, false), kerb = new(true, false), median = new(true, false), marks = new(true, false), facade = new(true, true), wall = new(false, true), trim = new(false, true), fence = new(true, false), signs = new(true, false), wire = new(true, false); public readonly Spots box = new(), tank = new(), dish = new(), bush = new(), gate = new(), pole = new(); public readonly List<(float x, float z, float s, float y)> bushes = new(); }
+    public sealed class Kit { public readonly Maker asphalt = new(true, false), foot = new(true, false), plot = new(true, false), green = new(true, false), kerb = new(true, false), median = new(true, false), marks = new(true, false), facade = new(true, true), cover = new(true, true) { keep = true }, wall = new(false, true), trim = new(false, true), fence = new(true, false), signs = new(true, false), wire = new(true, false); public readonly Spots box = new(), tank = new(), dish = new(), bush = new(), gate = new(), pole = new(), door = new(); public readonly List<(float x, float z, float s, float y)> bushes = new(); }
 
     static bool Inside(float[] r, float x, float z) { bool c = false; for (int i = 0, j = r.Length - 2; i < r.Length; j = i, i += 2) if (r[i + 1] > z != r[j + 1] > z && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; }
     static void Build(House b, Kit B)
@@ -30,7 +30,7 @@ public sealed partial class Wide
         float Glow(int id) { float k = id switch { 8 => 0.95f, 10 or 14 or 16 or 17 => 1, 6 => 0.38f, 19 => 0.5f, _ => 0.42f }; return late.Next() < k ? (80 + MathF.Floor(MathF.Pow(late.Next(), 1.6f) * 175)) / 255 : 0; } Vector2 P(int i) => new(b.p[i % n * 2], b.p[i % n * 2 + 1]);
         for (int i = 0; i < n; i++)
         {
-            Vector2 a = P(i), c = P(i + 1); float L = a.DistanceTo(c); if (L < 0.05f) continue; float nx = (c.Y - a.Y) / L, nz = -(c.X - a.X) / L; var N = new Vector3(nx, 0, nz); Vector2 t2 = (a - c) / L; int face = b.e[i], bays = Math.Max(1, (int)MathF.Round(L / BAY)); bool narrow = L / bays < 1.9f; Vector3 W(float m, float y, float d) => new(c.X + t2.X * m + nx * d, y, c.Y + t2.Y * m + nz * d); // along the wall from its left, up, out
+            Vector2 a = P(i), c = P(i + 1); float L = a.DistanceTo(c); if (L < 0.05f) continue; float nx = (c.Y - a.Y) / L, nz = -(c.X - a.X) / L; var N = new Vector3(nx, 0, nz); Vector2 t2 = (a - c) / L; var mine = b.r.Where(d => d.edge == i).ToArray(); int face = b.e[i], bays = Math.Max(1, (int)MathF.Round(L / BAY)); bool narrow = L / bays < 1.9f; Vector3 W(float m, float y, float d) => new(c.X + t2.X * m + nx * d, y, c.Y + t2.Y * m + nz * d); // along the wall from its left, up, out
             void Box(float m0, float m1, float ya, float yb, float d, Color paint) => B.box.Raw(new(t2.X * (m1 - m0), 0, t2.Y * (m1 - m0)), new(0, yb - ya, 0), new(nx * (d - 0.004f), 0, nz * (d - 0.004f)), W(m0, ya, 0.004f), paint);
             void Quad(Maker to, float m0, float m1, float ya, float yb, float d, float u0, float v0, float u1, float v1, Color paint) => to.Quad(W(m0, ya, d), W(m1, ya, d), W(m1, yb, d), W(m0, yb, d), N, u0, v0, u1, v1, paint);
             void Relief(int id, float m0, float m1, float ya, float yb)
@@ -38,28 +38,50 @@ public sealed partial class Wide
                 if (!RELIEF.TryGetValue(id, out var l)) return; float kx = (m1 - m0) / 3.2f, ky = (yb - ya) / 3.2f; int U = id % 4, V = 4 - id / 4;
                 foreach (var q in l) { float x0 = m0 + q[0] * kx, x1 = m0 + q[1] * kx, y0 = ya + q[2] * ky, y1 = ya + q[3] * ky; Box(x0, x1, y0, y1, q[4], q[5] == 3 ? STONE : q[5] > 0 ? CASING : col); if (q[5] == 2) Quad(B.facade, x0, x1, y0, y1, q[4] + 0.01f, (U + q[0] / 3.2f) / 4, (V + q[2] / 3.2f) / 5, (U + q[1] / 3.2f) / 4, (V + q[3] / 3.2f) / 5, col with { A = 0 }); }
             }
+            bool Made(float m) { foreach (var q in mine) if (MathF.Abs(m - q.s) < q.W / 2 + 0.3f || MathF.Abs(m - q.s - q.dx) < q.hw + 0.5f) return true; return false; }
+            void Piece(Maker to, float m0, float m1, float ya, float yb, int id, float u0 = 0, float u1 = 1, float v0 = 0, float v1 = 1) { const float e = 0.004f; int U = id % 4, V = 4 - id / 4; Quad(to, m0, m1, ya, yb, 0, (U + u0) / 4 + e, (V + v0) / 5 + e, (U + u1) / 4 - e, (V + v1) / 5 - e, col with { A = u1 - u0 < 0.3f && id == 3 ? 0 : Glow(id) }); }
+            void Bare(float m0, float m1, float ya, float yb, Func<int, int> pick) { if (m1 - m0 < 0.02f) return; int k = Math.Max(1, (int)MathF.Round((m1 - m0) / BAY)); float w = (m1 - m0) / k; for (int j = 0; j < k; j++) if (w < 2.2f) Piece(B.facade, m0 + w * j, m0 + w * (j + 1), ya, yb, 3, 0.3f, 0.5f); else { int id = pick(j); Piece(B.facade, m0 + w * j, m0 + w * (j + 1), ya, yb, id); Relief(id, m0 + w * j, m0 + w * (j + 1), ya, yb); } }
+            // The ground floor with rooms behind it is put together piece by piece
+            void Fronted(float ya, float yb)
+            {
+                var q = new Dice(b.s + i * 31); float x = 0; foreach (var m in mine)
+                {
+                    if (m.home) // the picture of a house door has the door cut out; a real one hangs there
+                    {
+                        float d = m.s + m.dx, x0 = MathF.Max(x, d - 0.9f), wide = MathF.Min(3.2f, L - x0), bw = wide < 3 ? MathF.Min(wide, 1.72f) : 3.2f, cut = bw / 3.2f; const float top = 2.6f; float K(float y) => (y - ya) / (yb - ya); Bare(x, x0, ya, yb, j => j > 0 || q.Next() < 0.7f ? 13 : 15); if (bw >= 3) Relief(12, x0, x0 + bw, ya, yb); else Box(x0 + 0.1f, x0 + bw, 2.6f, 2.7f, 0.55f, col);
+                        Piece(B.facade, x0, d - m.hw, ya, yb, 12, 0, 0.105f); Piece(B.facade, d + m.hw, x0 + bw, ya, yb, 12, 0.46f, MathF.Max(0.47f, cut)); Piece(B.facade, d - m.hw, d + m.hw, top, yb, 12, 0.105f, 0.46f, K(top)); Piece(B.facade, d - m.hw, d + m.hw, ya, 0.17f, 12, 0.105f, 0.46f, 0, K(0.17f)); x = x0 + bw;
+                        float s = nx, c = nz, w = m.hw * 2; var g = W(d - m.hw, 0.17f, 0); B.door.Raw(new(c * w, 0, -s * w), new(0, top - 0.17f, 0), new(s, 0, c), g, Colors.White);
+                    }
+                    else // a picture of a shop stands in until the player comes near
+                    {
+                        float m0 = m.s - m.W / 2, m1 = m.s + m.W / 2; int n2 = Math.Max(1, (int)MathF.Round(m.W / BAY)); var look = LOOKS[m.look]; Bare(x, m0, ya, yb, j => j > 0 ? 13 : 15); for (int j = 0; j < n2; j++) Piece(B.cover, m0 + m.W * j / n2, m0 + m.W * (j + 1) / n2, ya, yb, look[j % 2]); x = m1;
+                    }
+                }
+                Bare(x, L, ya, yb, j => shop ? j > 0 ? 13 : 15 : q.Next() < 0.7f ? 13 : 15);
+            }
+            if (mine.Length > 0) Fronted(0, FLOOR + KERB);
             for (int f = 0; f <= floors; f++)
             {
                 float ya = f == 0 ? 0 : f * FLOOR + KERB, yb = f == floors ? h + 0.95f : (f + 1) * FLOOR + KERB;
                 for (int k = 0; k < bays; k++)
                 {
                     float x = r.Next(); int id = 3; if (f == floors || face == 2 || narrow) id = boutique ? 18 : 3; else if (boutique) id = face != 1 ? x < 0.75f ? 18 : 19 : f == 0 ? arched ? 16 : 17 : f == 1 && arched ? 16 : 19; else if (office && tall && f > 0) id = 6; else if (f == 0) id = shop && face == 1 ? SHOPS[(int)(x * 8)] : face == 1 ? HOMES[(int)(x * 5)] : x < 0.55f ? 13 : x < 0.72f ? 15 : 3; else if (upper >= 0 && face == 1) id = upper; else if (face == 1) id = x < 0.62f ? PLAIN[trim] : MIXED[r.Pick(6)]; else id = x < 0.4f ? 3 : x < 0.75f ? 0 : x < 0.88f ? 4 : 5;
-                    int U = id % 4, V = 4 - id / 4; const float e = 0.004f; bool plain = f == floors || face == 2 || narrow || (id == 3 && k % 3 != 1); float u0 = plain ? 0.3f : 0, u1 = plain ? 0.5f : 1, v0 = f == floors ? 0.5f : 0, v1 = f == floors ? 0.75f : 1, m0 = L * k / bays, m1 = L * (k + 1) / bays; Quad(B.facade, m0, m1, ya, yb, 0, (U + u0) / 4 + e, (V + v0) / 5 + e, (U + u1) / 4 - e, (V + v1) / 5 - e, col with { A = plain ? 0 : Glow(id) }); if (!plain) Relief(id, m0, m1, ya, yb);
+                    if (f == 0 && mine.Length > 0) continue; int U = id % 4, V = 4 - id / 4; const float e = 0.004f; bool plain = f == floors || face == 2 || narrow || (id == 3 && k % 3 != 1); float u0 = plain ? 0.3f : 0, u1 = plain ? 0.5f : 1, v0 = f == floors ? 0.5f : 0, v1 = f == floors ? 0.75f : 1, m0 = L * k / bays, m1 = L * (k + 1) / bays; Quad(B.facade, m0, m1, ya, yb, 0, (U + u0) / 4 + e, (V + v0) / 5 + e, (U + u1) / 4 - e, (V + v1) / 5 - e, col with { A = plain ? 0 : Glow(id) }); if (!plain) Relief(id, m0, m1, ya, yb);
                 }
             }
             if (face != 2 && L > 1.5f) Box(0, L, h + 0.9f, h + 1, 0.1f, GREY);
-            if (tall && L > 3 && face != 2) { for (int k = 0; k <= bays; k++) { float m = MathF.Min(L - 0.12f, MathF.Max(0.12f, L * k / bays)); Box(m - 0.1f, m + 0.1f, 0, h + 0.9f, 0.24f, office ? CASING : col); } for (int f = 1; f < floors; f++) Box(0, L, f * FLOOR + KERB - 0.16f, f * FLOOR + KERB + 0.06f, 0.14f, office ? CASING : SLAB); } // tower blocks: ribs from the street to the roof
+            if (tall && L > 3 && face != 2) { for (int k = 0; k <= bays; k++) { float m = MathF.Min(L - 0.12f, MathF.Max(0.12f, L * k / bays)); Box(m - 0.1f, m + 0.1f, Made(m) ? FLOOR + KERB : 0, h + 0.9f, 0.24f, office ? CASING : col); } for (int f = 1; f < floors; f++) Box(0, L, f * FLOOR + KERB - 0.16f, f * FLOOR + KERB + 0.06f, 0.14f, office ? CASING : SLAB); } // tower blocks: ribs from the street to the roof
             else if (face == 1 && L > 3 && !boutique)
             {
-                var deco = new Dice(b.s + i * 97); for (int f = 1; f <= floors; f++) Box(0, L, f * FLOOR + KERB - 0.1f, f * FLOOR + KERB + 0.05f, 0.08f, f == floors ? GREY : col); if (deco.Next() < 0.6f && !office) for (int k = 0; k <= bays; k++) { const float w = 0.17f; float m = MathF.Min(L - w, MathF.Max(w, L * k / bays)); Box(m - w, m + w, 0, deco.Next() < 0.5f && shop ? FLOOR + KERB - 0.1f : h, 0.1f, shop ? STONE : col); }
+                var deco = new Dice(b.s + i * 97); for (int f = 1; f <= floors; f++) Box(0, L, f * FLOOR + KERB - 0.1f, f * FLOOR + KERB + 0.05f, 0.08f, f == floors ? GREY : col); if (deco.Next() < 0.6f && !office) for (int k = 0; k <= bays; k++) { const float w = 0.17f; float m = MathF.Min(L - w, MathF.Max(w, L * k / bays)); if (Made(m)) continue; Box(m - w, m + w, 0, deco.Next() < 0.5f && shop ? FLOOR + KERB - 0.1f : h, 0.1f, shop ? STONE : col); }
                 for (int f = 1; f < floors; f++) for (int k = 0; k < bays; k++) if (deco.Next() < (shop ? 0.3f : 0.12f) && !(balcony && !shop)) { float m = L * (k + 0.5f) / bays + (deco.Next() - 0.5f) * 0.7f, y = f * FLOOR + KERB + 0.16f; Box(m - 0.42f, m + 0.42f, y, y + 0.56f, 0.36f, CASING); Quad(B.facade, m - 0.42f, m + 0.42f, y, y + 0.56f, 0.37f, (1 + 2.03f / 3.2f) / 4, (3 + 1.1f / 3.2f) / 5, (1 + 2.62f / 3.2f) / 4, (3 + 1.52f / 3.2f) / 5, CASING with { A = 0 }); Box(m - 0.36f, m + 0.36f, y - 0.07f, y, 0.34f, DARK); Box(m + 0.36f, m + 0.4f, y - 0.9f, y, 0.05f, CASING); }
             }
-            if (face != 1 || L < 3) continue; void Sign(int cell, float m0, float m1, float ya, float yb, float d) { float cu = cell % 4 / 4f, cv = 1 - (cell / 4 + 1) / 16f; Quad(B.signs, m0, m1, ya, yb, d, cu + 0.002f, cv + 0.001f, cu + 0.248f, cv + 0.0615f, default); }
+            if (face != 1 || L < 3) continue; var told = new HashSet<Door>(); void Sign(int cell, float m0, float m1, float ya, float yb, float d) { float cu = cell % 4 / 4f, cv = 1 - (cell / 4 + 1) / 16f; Quad(B.signs, m0, m1, ya, yb, d, cu + 0.002f, cv + 0.001f, cu + 0.248f, cv + 0.0615f, default); }
             if (shop)
             {
                 int count = Math.Max(1, (int)MathF.Round(L / 5.2f)); for (int k = 0; k < count; k++)
                 {
-                    float w = L / count, sw = MathF.Min(w - 0.3f, 4.6f), mid = L * (k + 0.5f) / count, d = sw / 2, sh = MathF.Min(1.05f, sw / 4); int name = r.Pick(64); Box(mid - d, mid + d, 2.72f, 2.72f + sh, 0.17f, BACK); Sign(name, mid - d, mid + d, 2.72f, 2.72f + sh, 0.18f);
+                    float w = L / count, sw = MathF.Min(w - 0.3f, 4.6f), mid = L * (k + 0.5f) / count, d = sw / 2, sh = MathF.Min(1.05f, sw / 4); int name = r.Pick(64); foreach (var o in mine) if (!told.Contains(o) && MathF.Abs(mid - o.s) < o.W / 2 + 0.6f) { told.Add(o); var set = BOARDS[o.kind]; name = set[name % set.Length] + (name > 31 ? 32 : 0); break; } Box(mid - d, mid + d, 2.72f, 2.72f + sh, 0.17f, BACK); Sign(name, mid - d, mid + d, 2.72f, 2.72f + sh, 0.18f);
                     if (r.Next() < 0.55f) // a cloth awning in stripes
                     {
                         var pair = CLOTH[r.Pick(6)]; const float y1 = 2.68f, y0 = 2.24f, o = 1.25f; int m = Math.Max(4, (int)MathF.Round(sw / 0.42f)); var sl = new Vector3(nx * (y1 - y0), o, nz * (y1 - y0)).Normalized(); for (int j = 0; j < m; j++) { var cl = pair[j % 2]; float q0 = mid - d + 2 * d * j / m, q1 = mid - d + 2 * d * (j + 1) / m; Vector3 a0 = W(q0, y0, o), a1 = W(q1, y0, o), b0 = W(q0, y1, 0.02f), b1 = W(q1, y1, 0.02f), dn = new(0, -0.2f, 0); B.trim.Quad(a0, a1, b1, b0, sl, col: cl); B.trim.Quad(b0, b1, a1, a0, -sl, col: cl); B.trim.Quad(a0 + dn, a1 + dn, a1, a0, N, col: cl); B.trim.Quad(a1 + dn, a0 + dn, a0, a1, -N, col: cl); }
@@ -88,6 +110,9 @@ public sealed partial class Wide
         }
     }
 
+    // Which picture stands in for each kind of shop from far away, and which boards suit it
+    static readonly Dictionary<string, int[]> LOOKS = new() { ["kirana"] = new[] { 10, 10 }, ["salon"] = new[] { 8, 6 }, ["cafe"] = new[] { 14, 14 }, ["boutique"] = new[] { 16, 17 }, ["office"] = new[] { 6, 6 }, ["gadgets"] = new[] { 8, 8 } };
+    static readonly Dictionary<string, int[]> BOARDS = new() { ["kirana"] = new[] { 0, 21 }, ["cafe"] = new[] { 1, 18, 24, 10 }, ["salon"] = new[] { 28, 14 }, ["boutique"] = new[] { 5, 7, 17, 16 }, ["office"] = new[] { 26, 30, 14 }, ["gadgets"] = new[] { 11, 8 }, ["pharmacy"] = new[] { 3 }, ["arcade"] = new[] { 30, 16 }, ["darshini"] = new[] { 4, 9 }, ["jewels"] = new[] { 25 }, ["gym"] = new[] { 22 }, ["clinic"] = new[] { 19 }, ["police"] = new[] { 26 } };
     static float Hump(float d) => MathF.Abs(d) < 1.4f ? 0.05f * (1 + MathF.Cos(MathF.PI * d / 1.4f)) : 0;
     public static Kit Make(Square t)
     {
