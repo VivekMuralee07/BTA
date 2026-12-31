@@ -59,6 +59,8 @@ public sealed class Walkers
     public sealed class Path { public Vector2[] p; public float[] cum; public float L, x0, x1, z0, z1; public int busy; } public enum M { Walk, Stand, Kerb, Cross, Dodge, Down, Flee, Fight, Yield, Stare, Call, Cop, Act }
     public sealed class Person : Fighter
     {
+        public bool den, blind; public float hx, hz, hideT, shy; // a place to hide behind, whether the player is hidden from here and for how long
+
         internal int chat;         public int dir; internal Path path, next; internal bool nextEnd; public float s, off, size, wait, natural, pace, tilt, vx, vz, stuck, bend, sx, sz, temper, cool, think, side = 1, gap = 1.5f, reel, angry, head, jam, way; public int turn = 1; public Color tint; public M mode; public bool animal, brave, tough, beaten, victim, caller, cop, over; public Veh unit; public int lv; public float gate; public bool actor, foe, ally, sees, dead, searched; public float rise; public string gun; public float full = 80, aimed, power = 1, skill, lost, steer; public int shots; internal List<Vector2> trail; internal float trailT; internal Vector2? step; public string tag; public (float x, float z)? face; internal Vector2 to, at; internal List<string> combo = new(); internal Person pal; internal Crowd.Look look = new();
         public bool Fighting => mode == M.Fight || angry > 0; public Person() { clip = "walk"; }
     }

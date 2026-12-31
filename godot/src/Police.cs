@@ -13,7 +13,7 @@ public sealed class Police
     readonly Dictionary<int, List<Lane>> to = new(); Dictionary<int, float> dist = new(); Dictionary<Lane, float> off = new(); HashSet<Lane> goals = new(); readonly List<Veh> solids = new();
     public Police(Traffic t, Walkers w, Land l, Car c, Foot f, Node3D into) { T = t; W = w; land = l; car = c; foot = f; foreach (var q in t.lanes) { if (!to.TryGetValue(q.end, out var o)) to[q.end] = o = new(); o.Add(q); } t.onHunt = Steer; w.onCop = Officer; w.onReport = () => Raise(pending ?? "fight", "A witness has called the police"); Beacons(into); }
     float px => foot.active ? foot.x : car.v.x; float pz => foot.active ? foot.z : car.v.z; float py => foot.active ? foot.y : car.v.y; float pvx => foot.active ? foot.vx : car.v.vx; float pvz => foot.active ? foot.vz : car.v.vz;
-    bool Clear(float x, float z) => land.walls.Clear(x, z, px, pz, 1.5f) > 0.97f;
+    bool Clear(float x, float z) => land.walls.Clear(x, z, px, pz, foot.active && foot.duck ? 0.8f : 1.5f) > 0.97f;
 
     // The player did something. It counts once it has been reported.
     public void Crime(string kind, float x, float z)
@@ -38,7 +38,7 @@ public sealed class Police
         float cx = seen || hidden < 3 ? px : last.X, cz = seen || hidden < 3 ? pz : last.Y; // out of sight, help is sent to where the player was last seen
         if ((call -= dt) <= 0 && units.Count < UNITS[level] && hidden < 15) { call = 2.6f; var b = T.moving.Find(v => v.k.name == "police" && v.mode == Mode.Drive && U.Hyp(v.x - cx, v.z - cz) < 220); if (b != null) T.Engage(b); else b = T.CallPolice(cx, cz, view, l => dist.ContainsKey(l.end) && Away(l)); if (b != null) { b.hunt = new Hunt { head = b.yaw }; units.Add(b); } } // any passing by first, then others from round the corner
         late = met ? 0 : late + dt; if (late > 14) { late = 6; var b = T.CallPolice(cx, cz, view, l => off.GetValueOrDefault(l, 1e9f) < 60 && (met || seen || hidden < 3 || Away(l)), true); if (b != null) { var far = units.OrderByDescending(u => U.Hyp(u.x - px, u.z - pz)).FirstOrDefault(); if (far != null && far.hunt.officer == null) { units.Remove(far); T.Drop(far); } b.hunt = new Hunt { head = b.yaw }; units.Add(b); } }
-        if ((look -= dt) <= 0) { look = 0.25f; bool Sees(float x, float z) { float d = U.Hyp(x - px, z - pz); return d < 10 || (d < 80 && Clear(x, z)); } seen = units.Any(u => Sees(u.x, u.z)) || W.list.Any(w => w.cop && w.rag == null && Sees(w.x, w.z)); if (seen) { last = new(px, pz); lastV = new(pvx, pvz); } }
+        if ((look -= dt) <= 0) { look = 0.25f; bool Sees(float x, float z) { float d = U.Hyp(x - px, z - pz); return d < (foot.active && foot.duck ? 5 : 10) || (d < 80 && Clear(x, z)); } seen = units.Any(u => Sees(u.x, u.z)) || W.list.Any(w => w.cop && w.rag == null && Sees(w.x, w.z)); if (seen) { last = new(px, pz); lastV = new(pvx, pvz); } }
         hidden = seen ? 0 : hidden + dt * (met ? 1 : 0.3f); if (seen && units.Any(b => U.Hyp(b.x - px, b.z - pz) < 40)) met = true; if (hidden > ESCAPE[level] * hide) { Reset(); say?.Invoke("You lost the police", false); onEscape?.Invoke(); return; }
         foreach (var b in units.ToList()) // too far behind: let another car take over
         {

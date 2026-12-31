@@ -31,7 +31,7 @@ public sealed record Move(float hit, float end, float dmg, float push, float rea
 // Anyone who can fight: the player and everybody else.
 public abstract class Fighter
 {
-    public int who; public float x, y, z, yaw, t, st = 100, hp = 100, poise, guard, stun, kx, kz, vf, vl; public string clip = "idle"; public bool speak; public Act act; public Body body; public Ragdoll rag; public int arm; public string gunName = ""; public bool aiming; public float aimYaw, aimUp, recoil; // arm: 0 no gun, 1 one hand, 2 both hands
+    public int who; public float x, y, z, yaw, t, st = 100, hp = 100, poise, guard, stun, kx, kz, vf, vl; public string clip = "idle"; public bool speak; public Act act; public Body body; public Ragdoll rag; public int arm; public string gunName = ""; public bool aiming; public float aimYaw, aimUp, recoil, low; public bool duck; // arm: 0 no gun, 1 one hand, 2 both hands. low: 0 upright, 1 crouched
    
     public static readonly Dictionary<string, Move> MOVES = new()
     {
@@ -43,6 +43,9 @@ public abstract class Fighter
     public bool Strike(Fighter b, string name, float power, Action<float, float, float, float> land) { var m = MOVES[name]; float dx = b.x - x, dz = b.z - z, d = MathF.Max(1e-4f, U.Hyp(dx, dz)), face = (dx * MathF.Sin(yaw) + dz * MathF.Cos(yaw)) / d; if (MathF.Abs(b.y - y) > 1.3f || d > m.reach || face < 0.55f) return false; float tired = 0.55f + 0.45f * MathF.Min(1, st / 35); land(power * m.dmg * tired * (0.85f + U.Rnd() * 0.3f), dx / d, dz / d, m.push * tired); return true; }
     public bool Guarded(float dx, float dz) => guard > 0 && -(dx * MathF.Sin(yaw) + dz * MathF.Cos(yaw)) > 0.35f;
     public void Jolt(float dx, float dz, float power, float high) { float s = MathF.Sin(yaw), c = MathF.Cos(yaw); body?.Jolt(dx * s + dz * c, dx * c - dz * s, power, high); }
+    // Down or up again. Above cover it takes half a rise to shoot over it
+    public void Sink(float to, float dt) => low = MathF.Abs(to - low) < 0.004f ? to : low + (to - low) * U.Damp(9, dt);
+    public float Eye => 1.35f - 0.5f * low;
     public void DropBody() { body?.End(); body = null; }
 }
 
@@ -73,18 +76,25 @@ public sealed class Body
         {
             float off = act.t - act.hit, k = MathF.Max(0, 1 - MathF.Abs(off) / (off < 0 ? 0.11f : 0.1f)); if (k > 0) { float s = MathF.Sin(w.yaw), c = MathF.Cos(w.yaw), dx = foe.x - w.x, dz = foe.z - w.z; var mark = new Vector3(dx * c - dz * s, mv.high + foe.y - w.y, dx * s + dz * c); if (mark.Z > 0.3f) { string p = mv.limb != null ? mv.limb + "_UpperArm" : mv.foot + "_Thigh", q = mv.limb != null ? mv.limb + "_Forearm" : mv.foot + "_Calf", e = mv.limb != null ? mv.limb + "_Hand" : mv.foot + "_Foot"; var d = mark - r.Joints(now)[r.id[p]]; r.Aim(rot, p, q, mv.side ? d + new Vector3(0.35f, 0, 0) : d, k * (mv.side ? 0.6f : 0.8f)); r.Aim(rot, q, e, mark - r.Joints(now)[r.id[q]], k * 0.85f); } }
         }
-        if (w.arm > 0) Hold(now, w, dt); else raise = 0;
+        if (w.low > 0.01f) Crouch(now, w.low, step); if (w.arm > 0) Hold(now, w, dt); else raise = 0;
         float w2 = 1 - MathF.Exp(-(act != null ? 34 : w.arm > 0 ? 26 : 18) * dt); last.hip = last.hip.Lerp(now.hip, w2); for (int i = 0; i < rot.Length; i++) last.rot[i] = last.rot[i].Slerp(rot[i], w2).Normalized(); if (w.arm > 0) grip = r.Joints(last)[r.id["R_Hand"]]; crowd.Write(slot, r, last);
+    }
+    // Knees bent: the hips come down, the feet stay where they were
+    void Crouch(Pose p, float k, float step)
+    {
+        var j = r.Joints(p); float still = 1 - step; var to = new Dictionary<string, Vector3>(); foreach (string s in new[] { "L", "R" }) to[s] = j[r.id[s + "_Foot"]] + new Vector3(s == "L" ? 0.03f : -0.05f, s == "R" ? 0.07f : 0, s == "L" ? 0.17f : -0.2f) * (k * still); p.hip.Y -= 0.43f * k; p.hip.Z -= 0.03f * k;
+        Turn(p.rot, "Spine", 0.42f * k, 0, 0); Turn(p.rot, "Neck", -0.3f * k, 0, 0); foreach (string s in new[] { "L", "R" }) { Quaternion f = p.rot[r.id[s + "_Foot"]], toe = p.rot[r.id[s + "_Toe0"]]; Limb(p, s + "_Thigh", s + "_Calf", s + "_Foot", to[s], new(s == "L" ? 0.18f : -0.18f, 0, 1)); if (s == "R") { var tip = new Quaternion(Vector3.Right, 0.5f * k * still); f = tip * f; } p.rot[r.id[s + "_Foot"]] = f; p.rot[r.id[s + "_Toe0"]] = toe; }
     }
     // Both hands on the gun: raised to the eye when aiming, held low across the body otherwise
     void Hold(Pose p, Fighter w, float dt)
     {
         raise += ((w.aiming ? 1 : 0) - raise) * U.Damp(12, dt); float k = raise * raise * (3 - 2 * raise), up = w.aimUp * k; bool two = w.arm == 2; Vector3 M(Vector3 a, Vector3 b) => a.Lerp(b, k); gunPitch = (1 - k) * (two ? 0.62f : 0.95f) - up - w.recoil * 0.16f; gunYaw = (1 - k) * (two ? 0.62f : 0.18f); float hipY = p.hip.Y - r.at[r.root].Y;
-        r.Turn(p.rot, r.id["Spine2"], new Quaternion(Vector3.Up, two ? -0.32f * k : 0)); r.Turn(p.rot, r.id["Neck"], new Quaternion(Vector3.Up, two ? 0.3f * k : 0)); var lift = new Vector3(0, hipY + up * 0.45f, -w.recoil * 0.05f); var R = two ? M(new(-0.17f, 1.06f, 0.2f), new(-0.11f, 1.39f, 0.2f)) : M(new(-0.2f, 0.98f, 0.24f), new(-0.02f, 1.43f, 0.5f)); var L = two ? M(new(0.1f, 1.02f, 0.4f), new(-0.06f, 1.42f, 0.55f)) : M(new(0.12f, 1, 0.27f), new(0.035f, 1.4f, 0.47f)); Reach(p, "R", R + lift, new(-0.5f, -1, -0.1f)); Reach(p, "L", L + lift, new(0.35f, -1, 0));
+        r.Turn(p.rot, r.id["Spine2"], new Quaternion(Vector3.Up, two ? -0.32f * k : 0)); r.Turn(p.rot, r.id["Neck"], new Quaternion(Vector3.Up, two ? 0.3f * k : 0)); var lift = new Vector3(0, hipY * 1.08f + up * 0.45f, w.low * 0.2f - w.recoil * 0.05f); var R = two ? M(new(-0.17f, 1.06f, 0.2f), new(-0.11f, 1.39f, 0.2f)) : M(new(-0.2f, 0.98f, 0.24f), new(-0.02f, 1.43f, 0.5f)); var L = two ? M(new(0.1f, 1.02f, 0.4f), new(-0.06f, 1.42f, 0.55f)) : M(new(0.12f, 1, 0.27f), new(0.035f, 1.4f, 0.47f)); Reach(p, "R", R + lift, new(-0.5f, -1, -0.1f)); Reach(p, "L", L + lift, new(0.35f, -1, 0));
     }
-    void Reach(Pose p, string s, Vector3 to, Vector3 bend)
+    void Reach(Pose p, string s, Vector3 to, Vector3 bend) => Limb(p, s + "_UpperArm", s + "_Forearm", s + "_Hand", to, bend);
+    void Limb(Pose p, string A, string B, string C, Vector3 to, Vector3 bend)
     {
-        var j = r.Joints(p); Vector3 a = j[r.id[s + "_UpperArm"]], b = j[r.id[s + "_Forearm"]], c = j[r.id[s + "_Hand"]]; float u = a.DistanceTo(b), v = b.DistanceTo(c); var d = to - a; float L = U.Clamp(d.Length(), MathF.Abs(u - v) + 0.02f, u + v - 0.005f); d = d.Normalized(); float x = (u * u - v * v + L * L) / (2 * L), h = MathF.Sqrt(MathF.Max(0, u * u - x * x)); var n = (bend - d * bend.Dot(d)).Normalized(); var e = a + d * x + n * h; r.Aim(p.rot, s + "_UpperArm", s + "_Forearm", e - a); r.Aim(p.rot, s + "_Forearm", s + "_Hand", a + d * L - e);
+        var j = r.Joints(p); Vector3 a = j[r.id[A]], b = j[r.id[B]], c = j[r.id[C]]; float u = a.DistanceTo(b), v = b.DistanceTo(c); var d = to - a; float L = U.Clamp(d.Length(), MathF.Abs(u - v) + 0.02f, u + v - 0.005f); d = d.Normalized(); float x = (u * u - v * v + L * L) / (2 * L), h = MathF.Sqrt(MathF.Max(0, u * u - x * x)); var n = (bend - d * bend.Dot(d)).Normalized(); var e = a + d * x + n * h; r.Aim(p.rot, A, B, e - a); r.Aim(p.rot, B, C, a + d * L - e);
     }
     public void End() => crowd.Give(slot);
 }
