@@ -1,4 +1,5 @@
-// Two more heists, for the app only, in the same shape that story.mjs makes from src/story/heists.js
+import { HEIST3 } from './city.mjs';
+// More heists, for the app only, in the same shape that story.mjs makes from src/story/heists.js
 const room = (kind, x, z) => (...at) => ({ room: [kind, x, z], ...(at.length ? { in: at } : {}) });
 const jewels = room('jewels', 28, 9), station = room('police', 20, -12), arcade = room('arcade', -22, -38), gym = room('gym', 40, 8);
 const GARAGE = [250, -72], TABLE = [243, -79], YARD = [59, -437], TAILOR = [-12, -424], BEACH = [196, 1270], TUNED = { engine: 2, tyres: 2, armour: 1 };
@@ -52,7 +53,7 @@ const LIST = [
       { do: 'talk', cast: [['you', 'here'], ['yusuf', TABLE]], lines: [['yusuf', 'You stole from the police something the police had stolen from a thief.'], ['you', 'Yes.'], ['yusuf', 'I have been trying to work out who should complain. I believe it is nobody.'], ['kavya', quiet ? 'I directed traffic on the way out. I was very good at it.' : 'Ranga’s notebook is on Devaiah’s desk. With a bow on it.'], ['yusuf', 'Then let us count quickly, and never tell me your real names.']] },
     ]; } },
 ];
-export const HEISTS2 = LIST.map(({ job, prep, at, might, ...h }) => {
+export const HEISTS2 = [...LIST, HEIST3].map(({ job, prep, at, might, ...h }) => {
   const kit = (k, q) => ({ id: `${h.id}-${k === 'extra' ? 'extra' : 'kit'}`, of: h.id, prep: k === 'extra' ? 'extra' : 'kit', value: k === 'extra' ? true : k, head: h.title, at: [TABLE[0] + 2, TABLE[1] + 2], might: 0.65, pay: 0, ...q }), plans = [];
   for (const way of ['quiet', 'loud']) for (const eyes of ['none', 'manja', 'zoya']) for (const muscle of ['none', 'basha', 'kencha']) for (const car of [0, 1]) plans.push({ when: { way, eyes, muscle, car: String(car) }, at, might, hide: eyes === 'zoya' ? 0.7 : 1, title: h.ways.find((w) => w.id === way).name, steps: job({ way, eyes, muscle, car }) });
   return { ...h, prep: { quiet: kit('quiet', prep.quiet), loud: kit('loud', prep.loud), extra: kit('extra', CAR) }, plans };

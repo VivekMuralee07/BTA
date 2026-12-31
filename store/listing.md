@@ -3,13 +3,13 @@
 Copy each part into the Play Console. Limits are Google's.
 
 ## App name (30)
-Namma Indiranagar
+Namma Bengaluru
 
 ## Short description (80)
-Drive, walk and pull off heists on the real streets of Indiranagar, Bengaluru.
+Drive, walk, ride the metro and pull off heists on Bengaluru’s real streets.
 
 ## Full description (4000)
-Explore an open 3D town built on the real street map of Indiranagar, Bengaluru. Cruise down 100 Feet Road, turn into 12th Main, find the Freedom Wall, ride the metro to MG Road, pass Ulsoor Lake and Cubbon Park to Vidhana Soudha, then leave the city for the hills, the beach and the mall.
+Explore an open 3D city built on the real street map of Bengaluru, from Indiranagar to Cubbon Park. Cruise down 100 Feet Road, turn into 12th Main, find the Freedom Wall, ride the metro to MG Road, pass Ulsoor Lake and Cubbon Park to Vidhana Soudha, then leave the city for the hills, the beach and the mall.
 
 DRIVE
 • Cars, autos, bikes, vans and buses, each with its own weight, grip and damage
@@ -17,13 +17,13 @@ DRIVE
 • Buy, paint and tune your own rides
 
 WALK IN
-• Cafes, pubs, shops, clinics, homes and a bank, all open inside
+• Cafes, pubs, shops, clinics, arcades, homes and a bank: thousands of doors across the city that open
 • Buy a home, sleep, change clothes and train
 
 LIVE THE STORY
-• 36 missions in six chapters, from a filter coffee run to the last big job
-• Five heists that you plan yourself: the crew, the way in, the way out
-• 11 side jobs with five levels each
+• 48 missions in two stories you can play side by side: the fight for Banyan Lane, and the map somebody wants to burn
+• Six heists that you plan yourself: the crew, the way in, the way out
+• 14 side jobs with five levels each
 • Easy, Normal and Hard
 
 MIND THE POLICE

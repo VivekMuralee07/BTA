@@ -83,7 +83,7 @@ public partial class Hud : Control
     void Title()
     {
         DrawRect(new(Vector2.Zero, S), new Color(0.06f, 0.1f, 0.13f)); title ??= GD.Load<Texture2D>("res://icons/title.webp"); var size = title.GetSize(); float k = MathF.Max(S.X / size.X, S.Y / size.Y) * (1.05f - 0.05f * load); DrawTextureRect(title, new((S - size * k) / 2, size * k), false); var clear = new Color(0.03f, 0.03f, 0.07f, 0); var dark = clear with { A = 0.9f }; DrawPolygon(new Vector2[] { new(0, S.Y * 0.38f), new(S.X, S.Y * 0.38f), S, new(0, S.Y) }, new[] { clear, clear, dark, dark });
-        float x = 60 + inset, y = S.Y - 150; Text("Namma Indiranagar", new(x, y), 52, PAPER); Text(TIPS[tip], new(x, y + 38), 18, PAPER with { A = 0.85f }); DrawRect(new(x, y + 62, S.X - x * 2, 5), DIM); DrawRect(new(x, y + 62, (S.X - x * 2) * load, 5), GOLD); Text(loading, new(x, y + 92), 15, PAPER with { A = 0.7f });
+        float x = 60 + inset, y = S.Y - 150; Text("Namma Bengaluru", new(x, y), 52, PAPER); Text(TIPS[tip], new(x, y + 38), 18, PAPER with { A = 0.85f }); DrawRect(new(x, y + 62, S.X - x * 2, 5), DIM); DrawRect(new(x, y + 62, (S.X - x * 2) * load, 5), GOLD); Text(loading, new(x, y + 92), 15, PAPER with { A = 0.7f });
     }
     // The ring round the control that a beginner should use next
     public (string text, string spot, Vector2 pull, int n, int of)? coach; public Action onSkip, onHelp, onCredits; Rect2 skip; bool CoachOn => coach != null && !menu && !Quiet && dial == null;
@@ -98,7 +98,7 @@ public partial class Hud : Control
     void Credit() => Text("© OpenStreetMap contributors", new(S.X / 2, S.Y - 8), 12, PAPER, HorizontalAlignment.Center, 320);
     void Panel()
     {
-        DrawRect(new(Vector2.Zero, S), new Color(0.02f, 0.04f, 0.06f, 0.72f)); float x = S.X / 2 - 330, y = 34; Text("Namma Indiranagar", new(x, y), 28, PAPER); y += 14;
+        DrawRect(new(Vector2.Zero, S), new Color(0.02f, 0.04f, 0.06f, 0.72f)); float x = S.X / 2 - 330, y = 34; Text("Namma Bengaluru", new(x, y), 28, PAPER); y += 14;
         foreach (var (n, of) in ROWS) { Text(n, new(x, y + 30), 17, PAPER); float bx = x + 190; foreach (var o in of) { var r = new Rect2(bx, y + 4, 108, 39); bool on = opt[n] == o; Pill(r, on ? GOLD : new Color(1, 1, 1, 0.12f)); DrawString(font, r.Position + new Vector2(0, 26), o, HorizontalAlignment.Center, r.Size.X, 16, on ? new Color(0.1f, 0.1f, 0.1f) : PAPER); string name = n, val = o; taps.Add((r, () => { opt[name] = val; Save(); onChange?.Invoke(); })); bx += 118; } y += 47; }
         void B(string t, float bx, float w, Action a) { var r = new Rect2(bx, y + 14, w, 48); Pill(r, new Color(1, 1, 1, 0.18f)); DrawString(font, r.Position + new Vector2(0, 31), t, HorizontalAlignment.Center, w, 17, PAPER); taps.Add((r, a)); } B("Continue", x, 124, () => menu = false); B("Help", x + 134, 100, () => { menu = false; onHelp?.Invoke(); }); B("Credits", x + 244, 100, () => { menu = false; onCredits?.Invoke(); }); B("Back to the start", x + 354, 160, () => { menu = false; onReset?.Invoke(); }); B("Close the game", x + 524, 136, () => GetTree().Quit()); Text(device, new(S.X / 2, S.Y - 26), 12, DIM with { A = 0.7f }, HorizontalAlignment.Center, 900); Credit();
     }

@@ -191,6 +191,17 @@ T = {(t['i'], t['j']): t for t in W['tiles']}
 import rooms
 rooms.choose(T, dict(poles=[(q[0], q[1]) for _, *l in W['poles'] for q in l], posts=[(p_[1] * 100, p_[2] * 100) for p_ in pillars], lines=[m[3] + m[3][:2] for m in W['marks']]), say)
 blank = {k: [] for k in ('asphalt', 'foot', 'plot', 'green', 'water', 'median', 'kerb', 'bank', 'dash', 'solid', 'fence', 'door', 'wall', 'build', 'zebra', 'hump', 'tree', 'park', 'prop', 'scar')}
+# A square can hold points up to 327 m from its corner. Long dividers are cut in halves until they fit
+def halves(p_):
+    x0, z0, x1, z1 = p_.bounds; i, j = math.floor(p_.centroid.x / 100), math.floor(p_.centroid.y / 100)
+    if max(abs(x0 - i * 100), abs(x1 - i * 100), abs(z0 - j * 100), abs(z1 - j * 100)) < 300: return [((i, j), p_)]
+    xm, zm = (x0 + x1) / 2, (z0 + z1) / 2; cut = [shapely.box(x0, z0, xm, z1), shapely.box(xm, z0, x1, z1)] if x1 - x0 > z1 - z0 else [shapely.box(x0, z0, x1, zm), shapely.box(x0, zm, x1, z1)]
+    return [h for c_ in cut for q in polys_(p_.intersection(c_)) if q.area > 2 for h in halves(q)]
+def polys_(g): return [p for p in (g.geoms if hasattr(g, 'geoms') else [g]) if p.geom_type == 'Polygon' and not p.is_empty]
+long_ = [(k, m) for k, t in T.items() for m in t['median'] if max(abs(v - k[i % 2] * 10000) for i, v in enumerate(m[0])) > 32000]
+for k, m in long_:
+    T[k]['median'].remove(m); new = halves(Polygon(list(zip([v / 100 for v in m[0][::2]], [v / 100 for v in m[0][1::2]])), [list(zip([v / 100 for v in h[::2]], [v / 100 for v in h[1::2]])) for h in m[1:]]).buffer(0)); say('long divider cut into', len(new))
+    for q, p_ in new: T.setdefault(q, {**{n: [] for n in blank}, 'i': q[0], 'j': q[1]})['median'].append([[round(v * 100) for c in r.coords[:-1] for v in c] for r in [p_.exterior, *p_.interiors]])
 for k in sorted(set(T) | set(country)):
     t = {**blank, **T.get(k, {})}; s = []; ox, oz = k[0] * 10000, k[1] * 10000; xy = lambda l: [near_(v - (oz if i % 2 else ox)) for i, v in enumerate(l)]
     for name in ('asphalt', 'foot', 'plot', 'green', 'water', 'median'):

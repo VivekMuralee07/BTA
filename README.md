@@ -1,7 +1,7 @@
-# Namma Indiranagar
+# Namma Bengaluru
 
-A 3D open-world game for mobile browsers, set in Indiranagar, Bengaluru.
-Built with Three.js and Vite, installable as a PWA.
+A 3D open-world game set in the real streets of Bengaluru: an Android app (below) and a smaller version for mobile browsers, which covers Indiranagar and still goes by its first name, Namma Indiranagar.
+The browser version is built with Three.js and Vite, installable as a PWA.
 
 `npm install && npm run dev` to run; `npm run build` writes the static site to `dist/`.
 
@@ -77,7 +77,7 @@ cd godot && dotnet build && godot --headless --import && godot --headless -- --b
 
 In the app so far: town, countryside, day, night and rain, driving, walking, traffic, signals, people, fights, taking vehicles, police, dents and smoke, sound (all made by code in `godot/src/Audio.cs`), rooms to enter, the bank, guns, looting, heists, the story with side jobs, and the big map with a pin and directions.
 
-Only in the app: chapter 6 and the gun missions (`tools/godot/extra.mjs`), heists 4 and 5 (`tools/godot/heists2.mjs`), homes, garages and car work (`godot/src/Own.cs`), taking cover, and seven more kinds of room (`tools/blender/rooms2.py`, baked into `assets/godot_rooms/`; `Rooms.cs` decides which doorways lead to them).
+Only in the app: chapter 6 and the gun missions (`tools/godot/extra.mjs`), heists 4 and 5 (`tools/godot/heists2.mjs`), the city story with its 12 missions, three side jobs and heist 6 (`tools/godot/city.mjs`), rooms behind the doors of the wider city (`tools/godot/rooms.py`), homes, garages and car work (`godot/src/Own.cs`), taking cover, and seven more kinds of room (`tools/blender/rooms2.py`, baked into `assets/godot_rooms/`; `Rooms.cs` decides which doorways lead to them).
 
 What the picture costs: `godot -- --shot x.png --eye x,y,z,yaw,pitch --bench noshadow,no:tree,rich=0` prints the graphics time with one part after another switched off.
 

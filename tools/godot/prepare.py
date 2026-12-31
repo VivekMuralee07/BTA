@@ -38,7 +38,7 @@ for f in glob.glob(f'{root}/assets/godot_rooms/*.webp'): put(f, f'{g}/rooms/{os.
 for f in glob.glob(f'{root}/public/venues/*.bin') + glob.glob(f'{root}/assets/godot_rooms/*.bin'):
     b = open(f, 'rb').read(); b = gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b
     open(f'{g}/data/room_{os.path.basename(f)}.gz', 'wb').write(gzip.compress(b, 9))
-for f in glob.glob(f'{root}/public/story/*.webp'): put(f, f'{g}/faces/{os.path.basename(f)}', normal=2, mode=0, mips=False)
+for f in glob.glob(f'{root}/public/story/*.webp') + glob.glob(f'{root}/assets/godot_faces/*.webp'): put(f, f'{g}/faces/{os.path.basename(f)}', normal=2, mode=0, mips=False)
 for f in glob.glob(f'{root}/assets/godot_guns/*'):
     if f.endswith('.webp'): put(f, f'{g}/guns/{os.path.basename(f)}', normal=2)
     else: shutil.copy2(f, f'{g}/data/')

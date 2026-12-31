@@ -1,4 +1,4 @@
-# Privacy policy: Namma Indiranagar
+# Privacy policy: Namma Bengaluru
 
 Last changed: 31 December 2026
 
