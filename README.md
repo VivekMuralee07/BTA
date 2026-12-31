@@ -70,7 +70,9 @@ python3 tools/godot/country.py                    # land, country roads, metro, 
 node tools/godot/people.mjs                       # works out how the people move
 python3 tools/godot/prepare.py out                # copies them and the pictures into godot/
 node tools/godot/story.mjs                        # missions, side jobs and heists into godot/data/story.json
+python3 tools/godot/sites.py && python3 tools/godot/mini.py  # plans of the great places; the small pictures that rays see
 cd godot && dotnet build && godot --headless --import && godot --headless -- --bake
+tools/godot/engine.sh engine; export NAMMA_ENGINE=engine/libgodot_android.so   # once: an engine that can ask for ray tracing
 ../tools/godot/apk.sh namma.apk                   # signed app for arm64 phones
 ../tools/godot/bundle.sh namma.aab                # signed bundle for the Play Store, see store/release.md
 ```
@@ -78,6 +80,10 @@ cd godot && dotnet build && godot --headless --import && godot --headless -- --b
 In the app so far: town, countryside, day, night and rain, driving, walking, traffic, signals, people, fights, taking vehicles, police, dents and smoke, sound (all made by code in `godot/src/Audio.cs`), rooms to enter, the bank, guns, looting, heists, the story with side jobs, and the big map with a pin and directions.
 
 Only in the app: the story, twelve big missions in six great places (`tools/godot/campaign.mjs` holds every word and number; `godot/src/Infil.cs` and `InfilTick.cs` run people’s rounds, what they notice, disguises, traps, bodies and escapes; `Briefing.cs` draws the planning pages; `Site.cs` the places, made by `tools/blender/venue.py`, `sites.py`, `sites1.py`, `sites2.py`; it replaces the browser’s missions), a voice for every line (`tools/godot/voices.py` speaks them once with Kokoro into `assets/godot_voices/voices.bin`, run it again after changing a line; `godot/src/Voices.cs` plays them), the gun side jobs (`tools/godot/extra.mjs`), heists 4 and 5 (`tools/godot/heists2.mjs`), three side jobs in the wider city and heist 6 (`tools/godot/city.mjs`), rooms behind the doors of the wider city (`tools/godot/rooms.py`), homes, garages and car work (`godot/src/Own.cs`), taking cover, and seven more kinds of room (`tools/blender/rooms2.py`, baked into `assets/godot_rooms/`; `Rooms.cs` decides which doorways lead to them).
+
+The great places are drawn on paper in one size and built 1.4 times larger by `tools/blender/bigger.py`, which keeps furniture its own size and prints a CHECK line for every spot or door that ends up inside something. `ornate.py` adds cornices, pilasters, balconies, curtains, beams, pictures and garden things; `denoise.py` cleans the baked light. Eight pictures per place, taken in its largest rooms, are what marble and polished wood mirror (`room.gdshader`).
+
+Ray tracing (`godot/src/Rays.cs`, `godot/rays/`) is an option, off at first and only shown on phones whose graphics driver offers ray queries. It works at half size: one mirror ray and two short shade rays for each dot, against a simple copy of what is within 46 m. Godot 4.7.2 never asks the driver for ray queries, so `tools/godot/rayquery.patch` adds that, as Godot’s later source does. `--rays 2` tries it on a computer; `--raylook 1` shows only the mirrored light and `2` only the shade.
 
 What the picture costs: `godot -- --shot x.png --eye x,y,z,yaw,pitch --bench noshadow,no:tree,rich=0` prints the graphics time with one part after another switched off.
 

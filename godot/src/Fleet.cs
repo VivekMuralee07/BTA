@@ -32,7 +32,7 @@ public sealed class Fleet
         }
     }
     public static Color Lin(string hex) => new Color(hex).SrgbToLinear();
-    public void Begin() { foreach (var m in all) m.Count = 0; foreach (var h in hurt) h.used = false; }
+    public void Begin() { Rays.cars.Clear(); foreach (var m in all) m.Count = 0; foreach (var h in hurt) h.used = false; }
     // Vehicles that have been hit are drawn one by one, each with its own dents
     sealed class Hurt { public MeshInstance3D node; public ShaderMaterial mat; public Veh v; public int n = -1; public bool used; } readonly List<Hurt> hurt = new(); readonly Node3D into; readonly Dictionary<string, Mesh> fine = new();
     public Mesh Fine(string key, Mesh m) { if (!fine.TryGetValue(key, out var f)) fine[key] = f = Split.Mesh(m, 0.2f); return f; }
@@ -43,7 +43,7 @@ public sealed class Fleet
         var h = hurt.Find(q => q.v == b) ?? hurt.Find(q => !q.used && (q.v == null || q.v.far > 80 || q.v.mode == Mode.Mine)); if (h == null) { if (hurt.Count >= 12) return false; hurt.Add(h = new Hurt { node = new MeshInstance3D() }); into.AddChild(h.node); }
         if (h.v != b) { if (h.v?.k != b.k) { h.mat = Mats.Body(b.k.name, false); h.node.Mesh = Fine(b.k.name + "+", b.k.whole); h.node.MaterialOverride = h.mat; } h.v = b; h.n = -1; } if (h.n != b.dentN) { h.n = b.dentN; Dents(h.mat, b); h.node.SetInstanceShaderParameter("paint", b.paint.LinearToSrgb()); h.node.SetInstanceShaderParameter("trim", Trim(b)); } h.used = true; h.node.Visible = true; h.node.Transform = t; h.node.SetInstanceShaderParameter("lamps", new Vector4(0.35f, b.brake ? 1 : 0, 0.001f + b.roll % 1f * 0.998f, b.mode is Mode.Drive or Mode.Hunt ? 1 : 0)); return true;
     }
-    public void Draw(Veh b, in Transform3D t, float d) { if ((b.dents != null || b.own is { stripe: not "" } && b.k.wheel != null) && d < 70 && One(b, t)) return; float a = b.k.mat == "painted" ? 1 : b.roll % 1f * 0.999f + (b.brake ? 2 : 0) + (b.mode is Mode.Drive or Mode.Hunt ? 4 : 0); var c = new Color(b.paint.R, b.paint.G, b.paint.B, a); if (d < View.Full && b.k.close.Count < b.k.close.Cap) { b.k.close.Add(t, c); return; } if (d < View.Shadow) b.k.shade.Add(t, c); if (View.Sees(t.Origin.X, t.Origin.Y + 1, t.Origin.Z, b.k.hl + 2)) (d > 42 || b.k.near.Count >= b.k.near.Cap ? b.k.far : b.k.near).Add(t, c); }
+    public void Draw(Veh b, in Transform3D t, float d) { if ((b.dents != null || b.own is { stripe: not "" } && b.k.wheel != null) && d < 70 && One(b, t)) return; float a = b.k.mat == "painted" ? 1 : b.roll % 1f * 0.999f + (b.brake ? 2 : 0) + (b.mode is Mode.Drive or Mode.Hunt ? 4 : 0); var c = new Color(b.paint.R, b.paint.G, b.paint.B, a); if (Rays.on && d < 46) Rays.cars.Add((b.k.whole, b.k.close.Node.MaterialOverride, t, b.paint)); if (d < View.Full && b.k.close.Count < b.k.close.Cap) { b.k.close.Add(t, c); return; } if (d < View.Shadow) b.k.shade.Add(t, c); if (View.Sees(t.Origin.X, t.Origin.Y + 1, t.Origin.Z, b.k.hl + 2)) (d > 42 || b.k.near.Count >= b.k.near.Cap ? b.k.far : b.k.near).Add(t, c); }
     public void End() { foreach (var m in all) m.Send(); foreach (var h in hurt) if (!h.used) h.node.Visible = false; }
 }
 

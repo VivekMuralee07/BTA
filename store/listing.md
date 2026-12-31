@@ -22,6 +22,7 @@ WALK IN
 
 LIVE THE STORY
 • 12 big missions in six great places: a palace, an army camp, a harbour, a hotel, a laboratory and a fort
+• Marble that mirrors, curtains, balconies and carved stone, with ray tracing as an option on phones that can do it
 • Plan first: study the map and the target’s day, choose your way in and what you carry
 • Borrow a uniform, set a trap, hide what you did and walk out. Every place has several ways to do it
 • A full story, with a voice for every character

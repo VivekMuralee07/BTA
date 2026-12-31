@@ -3,7 +3,7 @@ small file for the game.   python venue.py <pub|mall|shack|stall> <output folder
 Local metres: x to the right and y inwards as seen from the front; the game turns y into -z.
 Three kinds of surface: 'arch' (tiled scans with a light map), 'props' (scanned objects on one
 picture, light stored per corner) and 'ext' (outside, lit by the game's own sun)."""
-import sys, json, struct, gzip; import numpy as np; import common; from common import *
+import time, sys, json, struct, gzip; import numpy as np; import common; from common import *; import denoise
 NAME, OUT = sys.argv[1], sys.argv[2]; SPP = int(sys.argv[3]) if len(sys.argv) > 3 else 96
 reset(); common.FINE = False; common.WELD = NAME == 'mall'
 SURF, ARCH, SOLID, SPOTS, FOLK, SIGNS, GLASS = {}, [], [], [], [], [], []
@@ -223,9 +223,11 @@ def outbench(x, y): [slab(x - 1.0, y - 0.22 + k * 0.15, 0.42, x + 1.0, y - 0.1 +
 import rooms, rooms2
 rooms.setup(globals()); rooms2.setup(globals()); rooms.ROOMS.update(rooms2.ROOMS)
 import sites
+if NAME in sites.BIG: LITE.update(potted_plant_02=2200, potted_plant_01=2600, Lantern_01=700, wicker_basket_01=700)
 if NAME.split('_')[0] in sites.BIG: rooms.ROOMS.update(sites.all_(globals()))
 if NAME in rooms.ROOMS: common.WELD = True; LITE.update(rooms.LITTLE); SMALL.update({k: v for k, v in rooms.LITTLE.items() if k in ('boombox', 'ceramic_vase_01', 'brass_vase_01')})
 info = dict(pub=pub, mall=mall, shack=shack, stall=stall, **rooms.ROOMS)[NAME]()
+if os.environ.get("DRY"): print("faces", len(ARCH), "tris", sum(len(p.vertices) - 2 for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("arch") for p in o.data.polygons)); sys.exit()
 if os.environ.get('PLAN'): json.dump(dict(info=info, solid=SOLID, spots=SPOTS, arch=len(ARCH), glass=len(GLASS)), open(os.environ['PLAN'], 'w'), default=float); sys.exit()
 world(info['light'] * (0.35 if not info.get('open') else 1), (0.8, 0.88, 1))
 
@@ -240,8 +242,7 @@ def pack(size, px):
         rects.append((i, x + 2, y + 2, w, h, flip)); x += w + 4; row = max(row, h + 4)
     return rects
 uv1, img, scale = {}, None, 1.0; sc = cycles(SPP, 256, 128, threads=4, bounces=4)
-for o in list(bpy.data.objects):
-    if o.name.startswith('arch'): bpy.data.objects.remove(o)
+bpy.data.batch_remove([o for o in bpy.data.objects if o.name.startswith('arch')]) # one by one takes minutes
 def archmesh(which, name):
     v, f, mi, names = [], [], [], []; uv = []
     for i in which:
@@ -252,7 +253,7 @@ if inner:
     SIZE = info.get('size', 2048 if NAME == 'mall' else 1024); px = info['px']; rects = None
     while not rects: rects = pack(SIZE, px); px *= 0.96
     for i, x, y, w, h, flip in rects: c = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]; c = [c[0], c[3], c[2], c[1]] if flip else c; uv1[i] = [(a / SIZE, b / SIZE) for a, b in c]
-    print('light map', SIZE, 'dots per metre', round(px / 0.96, 1), 'faces', len(rects), flush=True)
+    print('at', time.strftime('%T')); print('light map', SIZE, 'dots per metre', round(px / 0.96, 1), 'faces', len(rects), flush=True)
 A = archmesh(inner, 'A') if inner else None; X = archmesh(outer, 'X') if outer else None
 if A and A.data.uv_layers: A.data.uv_layers.active_index = 0
 
@@ -281,8 +282,7 @@ for o in list(bpy.data.objects):
             tri.append(seen[k])
         T.append(tri[::-1] if flip else tri)
     o.evaluated_get(dg).to_mesh_clear()
-for o in list(bpy.data.objects):
-    if o.type == 'MESH' and o not in (A, X): bpy.data.objects.remove(o)
+bpy.data.batch_remove([o for o in bpy.data.objects if o.type == 'MESH' and o not in (A, X)])
 print('props', len(T), 'triangles', len(P), 'corners', len(pics), 'pictures', sorted(COUNT.items(), key=lambda q: -q[1])[:22], flush=True)
 if os.environ.get('COUNT'): sys.exit()
 grid = math.ceil(math.sqrt(len(pics) + 1)); cell = 2048 // max(2, grid); atlas = np.ones((cell * max(2, grid), cell * max(2, grid), 3), np.float32); GW = max(2, grid)
@@ -303,18 +303,35 @@ T = [t for k in sorted(PART) for t in PART[k]]; B = mesh('B', P, T, pm); L = B.d
 base = B.data.color_attributes.new('base', 'FLOAT_COLOR', 'POINT'); base.data.foreach_set('color', np.concatenate([np.array(C, np.float32), np.ones((len(C), 1), np.float32)], 1).ravel()); lit = B.data.color_attributes.new('lit', 'FLOAT_COLOR', 'POINT')
 
 def select(o): bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+QUICK = os.environ.get('QUICK') # no light worked out: only for trying the plan in the game
+def strip(r):  # a thin strip is smoothed along its length
+    ax = 0 if r.shape[0] > r.shape[1] else 1; n = min(17, r.shape[ax] // 2 * 2 - 1); m = n // 2; q = np.pad(r, [(m, m) if k == ax else (0, 0) for k in range(3)], 'edge'); c = np.cumsum(np.concatenate([np.zeros_like(np.take(q, [0], ax)), q], ax), ax); L_ = r.shape[ax]; r = (np.take(c, range(n, n + L_), ax) - np.take(c, range(0, L_), ax)) / n; return r * 0.5 + r.mean(1 - ax, keepdims=True) * 0.5
+KEEP = os.environ.get('KEEP') and os.path.exists(f'{OUT}/{NAME}.bin')
 light = None; S2 = 1.0; irr = np.ones((len(P), 3), np.float32)
-if inner:
+if inner and not QUICK:
     img = bpy.data.images.new('lm', SIZE, SIZE, float_buffer=True)
     for s in A.material_slots: n = s.material.node_tree.nodes; t = n.new('ShaderNodeTexImage'); t.image = img; n.active = t
-    select(A); sc.render.bake.margin = 2; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}); a = np.empty(SIZE * SIZE * 4, np.float32); img.pixels.foreach_get(a); a = a.reshape(SIZE, SIZE, 4)[:, :, :3]; out = np.zeros_like(a); print('light map done', flush=True)
+    if KEEP: # the light of the last time, with thin strips and everything else done again
+        h_ = gzip.decompress(open(f'{OUT}/{NAME}.bin', 'rb').read()); h_ = json.loads(h_[4:4 + struct.unpack('<I', h_[:4])[0]]); a = np.asarray(Image.open(f'{OUT}/{NAME}_light.webp').convert('RGB'), np.float32)[::-1] / 255; a = np.where(a < 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4) * h_['light']; out = np.zeros_like(a)
+    else: select(A); sc.render.bake.margin = 2; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}); a = np.empty(SIZE * SIZE * 4, np.float32); img.pixels.foreach_get(a); a = a.reshape(SIZE, SIZE, 4)[:, :, :3]; out = np.zeros_like(a); print('light map done', time.strftime('%T'), flush=True)
     for i, x, y, w, h, _ in rects:  # smooth away the noise inside each patch, so that nothing leaks across
-        r = a[y:y + h, x:x + w]; k = np.array([1, 4, 6, 4, 1], np.float32) / 16; big = np.sort(r.reshape(-1, 3), 0)[int(len(r.reshape(-1, 3)) * 0.998)] if r.size > 60 else r.max((0, 1)); r = np.minimum(r, big + 1e-6); e = np.pad(r, ((2, 2), (2, 2), (0, 0)), 'edge'); r = np.median(np.stack([e[2 + a:2 + a + h, 2 + b:2 + b + w] for a in (-2, -1, 0, 1, 2) for b in (-2, -1, 0, 1, 2) if abs(a) + abs(b) < 4]), 0) if min(w, h) > 8 else r; q = np.pad(r, ((2, 2), (2, 2), (0, 0)), 'edge'); q = sum(k[j] * q[j:j + h] for j in range(5)); q = sum(k[j] * q[:, j:j + w] for j in range(5)); out[y - 2:y + h + 2, x - 2:x + w + 2] = np.pad(q, ((2, 2), (2, 2), (0, 0)), 'edge')
+        r = a[y:y + h, x:x + w]; k = np.array([1, 4, 6, 4, 1], np.float32) / 16; big = np.sort(r.reshape(-1, 3), 0)[int(len(r.reshape(-1, 3)) * 0.998)] if r.size > 60 else r.max((0, 1)); r = np.minimum(r, big + 1e-6); soft = min(w, h) >= 10 and SIZE >= 2048 and NAME in sites.BIG; r = denoise.clean(r) if soft and not KEEP else r; r = strip(r) if min(w, h) < 10 < max(w, h) and SIZE >= 2048 else r; e = np.pad(r, ((2, 2), (2, 2), (0, 0)), 'edge'); r = np.median(np.stack([e[2 + a:2 + a + h, 2 + b:2 + b + w] for a in (-2, -1, 0, 1, 2) for b in (-2, -1, 0, 1, 2) if abs(a) + abs(b) < 4]), 0) if min(w, h) > 8 and not soft and not KEEP else r; q = np.pad(r, ((2, 2), (2, 2), (0, 0)), 'edge'); q = sum(k[j] * q[j:j + h] for j in range(5)); q = sum(k[j] * q[:, j:j + w] for j in range(5)); out[y - 2:y + h + 2, x - 2:x + w + 2] = np.pad(q, ((2, 2), (2, 2), (0, 0)), 'edge')
     scale = float(np.quantile(out[out.max(2) > 0], 0.995)); enc = np.clip(out / scale, 0, 1); enc = np.where(enc < 0.0031308, enc * 12.92, 1.055 * np.maximum(enc, 1e-9) ** (1 / 2.4) - 0.055); Image.fromarray(np.uint8(enc[::-1] * 255 + 0.5)).save(f'{OUT}/{NAME}_light.webp', quality=88, method=6)
+bake = (lambda **k: None) if QUICK else bpy.ops.object.bake
+if QUICK: B.data.color_attributes['lit'].data.foreach_set('color', np.ones(len(P) * 4, np.float32))
+if QUICK and inner: enc = np.full((8, 8, 3), 0.6, np.float32); Image.new('RGB', (64, 64), (150, 150, 150)).save(f'{OUT}/{NAME}_light.webp')
 sc.render.bake.target = 'VERTEX_COLORS'; B.data.color_attributes.active_color = lit; select(B); sc.cycles.samples = max(48, SPP)
-bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}); a = np.empty(len(P) * 4, np.float32); B.data.color_attributes['lit'].data.foreach_get('color', a); irr = a.reshape(-1, 4)[:, :3]; print('props done', flush=True)
+bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}); a = np.empty(len(P) * 4, np.float32); B.data.color_attributes['lit'].data.foreach_get('color', a); irr = a.reshape(-1, 4)[:, :3]; print('props done', time.strftime('%T'), flush=True)
 em = np.array(EM, np.float32); colr = np.array(C, np.float32) * irr; S2 = float(np.quantile(irr, 0.99)); colr = np.where(em[:, None] > 0, np.array(C, np.float32) * S2, colr) / S2
-if not info.get('open'):  # what a shiny floor mirrors: the whole room seen from the middle
+PANOS = []
+if not info.get('open') and NAME in sites.BIG and not QUICK and not (KEEP and h_.get('panos')):  # what shiny floors mirror: a picture from the middle of each of the larger rooms, eight on one sheet
+    import plan; shiny = [r for r in plan.ROOMS.values() if not r.get('open') and SURF.get(r['floor'], {}).get('shine', 0) > 0.2]; shiny = sorted(shiny, key=lambda r: -(r['x1'] - r['x0']) * (r['y1'] - r['y0']) * SURF[r['floor']]['shine'])[:8]; PW, PH = 768, 384; sheet = Image.new('RGB', (PW * 2, PH * 4)); sc.view_settings.exposure = -math.log2(scale); sc.render.resolution_x, sc.render.resolution_y = PW, PH; sc.cycles.samples = 12; sc.cycles.use_denoising = True
+    cam = bpy.data.cameras.new('c'); cam.type = 'PANO'; cam.panorama_type = 'EQUIRECTANGULAR'; o = link(bpy.data.objects.new('c', cam)); o.rotation_euler = (math.pi / 2, 0, 0); sc.camera = o
+    for i, r in enumerate(shiny):
+        zz = plan.z(r['lv']); e = ((r['x0'] + r['x1']) / 2, (r['y0'] + r['y1']) / 2, zz + 1.75); o.location = e; f = f'{OUT}/{NAME}_p.png'; sc.render.filepath = f; bpy.ops.render.render(write_still=True); sheet.paste(Image.open(f).convert('RGB'), (i % 2 * PW, i // 2 * PH)); os.remove(f); h_ = zz + plan.P['L'] * (2 if r.get('tall') else 1) - 0.3; PANOS.append([round(v, 2) for v in (r['x0'], zz, -r['y1'], r['x1'], h_, -r['y0'], e[0], e[2], -e[1])])
+    sheet.save(f'{OUT}/{NAME}_pano.webp', quality=84); print('mirrors', [r['id'] for r in shiny], flush=True)
+elif KEEP and NAME in sites.BIG: PANOS = h_['panos']
+elif not info.get('open') and not QUICK:  # what a shiny floor mirrors: the whole room seen from the middle
     cam = bpy.data.cameras.new('c'); cam.type = 'PANO'; cam.panorama_type = 'EQUIRECTANGULAR'; o = link(bpy.data.objects.new('c', cam)); o.location = info['eye']; o.rotation_euler = (math.pi / 2, 0, 0); sc.camera = o; sc.render.filepath = f'{OUT}/{NAME}_pano.png'; sc.cycles.samples = 64; bpy.ops.render.render(write_still=True); Image.open(f'{OUT}/{NAME}_pano.png').convert('RGB').save(f'{OUT}/{NAME}_pano.webp', quality=80); os.remove(f'{OUT}/{NAME}_pano.png')
 Image.fromarray(np.uint8(np.clip(atlas, 0, 1) * 255)).save(f'{OUT}/{NAME}_props.webp', quality=78, method=6)
 
@@ -322,7 +339,7 @@ Image.fromarray(np.uint8(np.clip(atlas, 0, 1) * 255)).save(f'{OUT}/{NAME}_props.
 chunks, pos = [], 0
 def put(a):
     global pos; b = a.tobytes(); pad = -len(b) % 4; chunks.append(b + b'\0' * pad); r = [pos, a.size]; pos += len(b) + pad; return r
-three = lambda v: (v[0], v[2], -v[1]); UNIT = 250 if NAME.split('_')[0] in sites.BIG else 500  # steps in a metre: the big places need the reach
+three = lambda v: (v[0], v[2], -v[1]); UNIT = 180 if NAME.split('_')[0] in sites.BIG else 500  # steps in a metre: the big places need the reach
 def flat(which):
     groups = []
     for n in dict.fromkeys(ARCH[i][1] for i in which):
@@ -336,7 +353,7 @@ def flat(which):
     return groups
 if NAME in sites.BIG and inner:  # the same brightness in all of the big places, whatever their lamps
     m = enc.max(2); m = np.where(m < 0.04045, m / 12.92, ((m + 0.055) / 1.055) ** 2.4) * scale; k = 0.7 / float(m[m > 0.01].mean()); print('light tuned by', round(k, 2)); scale *= k; S2 *= k
-head = dict(name=NAME, unit=UNIT, info=info, arch=flat(inner), ext=flat(outer), light=scale, plight=S2)
+head = dict(name=NAME, unit=UNIT, info=info, arch=flat(inner), ext=flat(outer), light=scale, plight=S2, panos=PANOS)
 if len(P): head['props'] = dict(parts=[len(PART[k]) * 3 for k in sorted(PART)], pos=put(np.round(np.array([three(q) for q in P]) * UNIT).astype('<i2')), nor=put(np.round(np.array([three(q) for q in N]) * 127).astype('i1')), uv=put(np.round(puv * 65535).astype('<u2')), col=put(np.round(np.sqrt(np.clip(colr, 0, 1)) * 255).astype('u1')), idx=put(np.diff(np.array(T, '<i4').ravel(), prepend=0).astype('<i4')))
 g = [[three(a) for a in q] for q in GLASS]; head.update(glass=g, solid=SOLID, spots=SPOTS, folk=FOLK, signs=SIGNS); j = json.dumps(head, default=float, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
 raw = gzip.compress(struct.pack('<I', len(j)) + j + b''.join(chunks), 9); open(f'{OUT}/{NAME}.bin', 'wb').write(raw); print('wrote', NAME, len(raw) // 1000, 'kB', 'light', round(scale, 2), round(S2, 2), flush=True)

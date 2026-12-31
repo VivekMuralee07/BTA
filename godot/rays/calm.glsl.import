@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bghgomhrycjpw"
+path="res://.godot/imported/calm.glsl-91c5e8ed55f4a06838031d0caa28b423.res"
+
+[deps]
+
+source_file="res://rays/calm.glsl"
+dest_files=["res://.godot/imported/calm.glsl-91c5e8ed55f4a06838031d0caa28b423.res"]
+
+[params]
+

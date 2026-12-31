@@ -11,6 +11,8 @@ public sealed class Skel
         bind = r.GetProperty("bind").EnumerateArray().Select(m => { var e = Land.Nums(m); return new Transform3D(new Basis(new Vector3(e[0], e[1], e[2]), new(e[4], e[5], e[6]), new(e[8], e[9], e[10])).Orthonormalized(), new(e[12], e[13], e[14])); }).ToArray(); inv = bind.Select(b => b.AffineInverse()).ToArray(); at = bind.Select(b => b.Origin).ToArray(); rot = bind.Select(b => b.Basis.GetRotationQuaternion()).ToArray();
         off = up.Select((u, i) => u < 0 ? at[i] : rot[u].Inverse() * (at[i] - at[u])).ToArray(); under = new bool[n * n]; for (int i = 0; i < n; i++) for (int k = i; k >= 0; k = up[k]) under[k * n + i] = true;
     }
+    // How each bone moves its share of the body in one row
+    public Transform3D[] Bones(int f) { var o = new Transform3D[rows.GetWidth() / 3]; for (int i = 0; i < o.Length; i++) { Color a = rows.GetPixel(i * 3, f), b = rows.GetPixel(i * 3 + 1, f), c = rows.GetPixel(i * 3 + 2, f); o[i] = new(new Basis(new Vector3(a.R, b.R, c.R), new(a.G, b.G, c.G), new(a.B, b.B, c.B)), new(a.A, b.A, c.A)); } return o; }
     public bool Under(int i, int k) => under[i * n + k];
     // A ready-made pose, read back from the picture that holds them all
     public Pose Row(int f)

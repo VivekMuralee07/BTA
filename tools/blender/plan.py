@@ -1,6 +1,6 @@
 """Builds a big place from its floor plan: rooms as rectangles on two storeys, with doors, windows, stairs, galleries and
 terraces. Used by sites.py through venue.py. x to the right and y inwards as seen from the gate, metres."""
-import math
+import math, ornate
 def setup(g): globals().update({k: v for k, v in g.items() if not k.startswith('__') and k not in globals()})
 T, E = 0.12, 0.3; ROOMS, PTS, TREES, LOCKS, YARDS, STAIRS, CAMS, CARS = {}, {}, [], [], [], [], [], []; P = dict(L=4.0)
 def z(lv): return P['L'] * lv
@@ -90,6 +90,9 @@ def build(xwall='xwall', xtrim='xtrim', xroof='xroof', frame='frame', bars=False
                         g = u0 + (u1 - u0) * (i + 0.5) / n
                         if any(abs(g - d['at']) < d['w'] / 2 + ww / 2 + 0.35 for d in my) or any(st['b' if lv else 'a'] == r['id'].strip('^') and (st['x0'] if ax == 'y' else st['y0']) - 0.3 < g < (st['x1'] if ax == 'y' else st['y1']) + 0.3 and min(abs((st['y0'] if ax == 'y' else st['x0']) - c), abs((st['y1'] if ax == 'y' else st['x1']) - c)) < 1.2 for st in STAIRS): continue
                         wins.append([g - ww / 2, g + ww / 2, Z + w0, Z + min(w1, H - 0.2)])
+                for q, look in ((A, 1), (B, -1)):
+                    if q and not open_(q[0]): r = q[0]; ornate.inside_(ax, c + look * T, look, u0 + T, u1 - T, r, Z - 0.3 if r.get('void') else Z, Z, H, holes, wins, (r['x1'] - r['x0']) * (r['y1'] - r['y0']))
+                ornate.WINS.extend([(ax, c, lv, h[0], h[1], h in holes) for h in holes + wins])
                 look_out = -1 if A and not open_(A[0]) else 1  # where the outside is, for an outer wall
                 for q, look in ((A, 1), (B, -1)):
                     if not q or open_(q[0]): continue
@@ -104,6 +107,7 @@ def build(xwall='xwall', xtrim='xtrim', xroof='xroof', frame='frame', bars=False
                     face(ax, c + o * E, u0 - ends[0], u1 + ends[1], o, Z - (0.4 if lv == 0 else 0), zt, r.get('xwall', xwall), holes + wins)
                     if not (above and lv == 0): face(ax, c, u0, u1, -o, Z + L, zt, r.get('xwall', xwall)); g = (u0 - ends[0], min(c, c + o * (E + 0.12)), u1 + ends[1], max(c, c + o * (E + 0.12))); g = g if ax == 'y' else (g[1], g[0], g[3], g[2]); slab(g[0], g[1], zt, g[2], g[3], zt + 0.12, xtrim) if cornice else up(g, zt, xtrim)
                     for h in holes + wins: jamb(ax, *sorted((c - o * T, c + o * E)), h, frame)
+                    ornate.outside(ax, c + o * E, o, u0 - ends[0], u1 + ends[1], Z, lv, zt, holes, wins, above, H, L)
                     for h in wins:
                         y = c + o * 0.1; glass(*((h[0], y, h[2], h[1], y, h[3]) if ax == 'y' else (y, h[0], h[2], y, h[1], h[3]))); a, b = h[0], h[1]
                         for v in ([a + 0.03, (a + b) / 2, b - 0.03] if not bars else [a + (b - a) * i / 6 for i in range(7)]): (slab(v - 0.03, y - 0.03, h[2], v + 0.03, y + 0.03, h[3], xtrim, 'ud') if ax == 'y' else slab(y - 0.03, v - 0.03, h[2], y + 0.03, v + 0.03, h[3], xtrim, 'ud'))
@@ -126,7 +130,7 @@ def build(xwall='xwall', xtrim='xtrim', xroof='xroof', frame='frame', bars=False
                     if not u0 < d['at'] < u1: continue
                     a, b = d['at'] - d['w'] / 2, d['at'] + d['w'] / 2; k = sorted((c + look * T, c - look * (T if d['b'] in full and not open_(full[d['b']]) else E))); up((a, k[0], b, k[1]) if ax == 'y' else (k[0], a, k[1], b), Z + 0.001, r['floor'])
         if gal: [down(q, Z - 0.3, 'ceil') for q in [box_]]
-        if not open_(r) and not (r.get('tall') and lv == 0) and not gal: [down(q, Z + H, r.get('ceil', 'ceil')) for q in rects(inn, [s['r'] for s in STAIRS if s['a'] == r['id']] if lv == 0 else [])]
+        if not open_(r) and not (r.get('tall') and lv == 0) and not gal: ornate.beams(r, Z + H); [down(q, Z + H, r.get('ceil', 'ceil')) for q in rects(inn, [s['r'] for s in STAIRS if s['a'] == r['id']] if lv == 0 else [])]
         if not open_(r) and (lv == 1 or not any(q['lv'] == 1 for q in full.values())) or (not open_(r) and lv == 0):
             for q in rects(box_, [(v['x0'], v['y0'], v['x1'], v['y1']) for v in full.values() if v['lv'] == 1] if lv == 0 else []): up(q, Z + L + 0.04, xroof)
         if not open_(r) and not gal and not (r.get('tall') and lv == 0):
@@ -138,7 +142,7 @@ def build(xwall='xwall', xtrim='xtrim', xroof='xroof', frame='frame', bars=False
                     lamp(x, y, Z + H - 0.12, W, min(1.4, wx / nx * 0.4), col)
                     if not r.get('nolamp'): (pbox(x - 0.6, y - 0.09, Z + H - 0.05, x + 0.6, y + 0.09, Z + H - 0.01, (0.94, 0.97, 1), 6) if P.get('tubes') else pcyl(x, y, Z + H - 0.05, Z + H - 0.01, 0.2, (1, 0.94, 0.82), 16, emit=5))
     for s in STAIRS:
-        x0, y0, x1, y1 = s['r']; ns = s['way'] in 'ns'; n = 18; a, b = (y0, y1) if ns else (x0, x1); a, b = (a, b) if s['way'] in 'ne' else (b, a); st = (b - a) / n
+        x0, y0, x1, y1 = s['r']; ns = s['way'] in 'ns'; n = max(18, min(26, round(((y1 - y0) if ns else (x1 - x0)) / 0.36))); a, b = (y0, y1) if ns else (x0, x1); a, b = (a, b) if s['way'] in 'ne' else (b, a); st = (b - a) / n
         for k in range(n):
             u, v = sorted((a + k * st, a + (k + 1) * st)); zz = (k + 1) * L / n; f = s['way']; low = 's' if f == 'n' else 'n' if f == 's' else 'w' if f == 'e' else 'e'; key = dict(s='f', n='b', w='l', e='r')
             g = (x0, u, x1, v) if ns else (u, y0, v, y1); slab(g[0], g[1], max(0, zz - 0.4), g[2], g[3], zz, s['mat'], 'd' + ''.join(key[q] for q in key if q != low and q in ('ns' if ns else 'ew')))
@@ -157,4 +161,4 @@ def build(xwall='xwall', xtrim='xtrim', xroof='xroof', frame='frame', bars=False
 def info(W, D, eye, **k):
     L = P['L']; ramps = [[s['x0'], -s['y1'], s['x1'], -s['y0'], 'nsew'.index(s['way'])] for s in STAIRS]
     return dict(w=W, d=D, h=2 * L, eye=eye, L=L, rooms=[[r['id'], r['name'], r['lv'], r['x0'], -r['y1'], r['x1'], -r['y0'], r['zone'], 1 if r.get('open') else 0, 1 if r.get('tall') else 0] for r in ROOMS.values()], yards=YARDS, ramps=ramps, pts=PTS, trees=TREES, locks=LOCKS, cams=CAMS, cars=CARS, **k)
-def clear(): [q.clear() for q in (ROOMS, PTS, TREES, LOCKS, YARDS, STAIRS, DOORS, CAMS, CARS)]
+def clear(): ornate.clear(); [q.clear() for q in (ROOMS, PTS, TREES, LOCKS, YARDS, STAIRS, DOORS, CAMS, CARS)]

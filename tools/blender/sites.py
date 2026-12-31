@@ -19,7 +19,11 @@ def sofas(x, y, face=0, lv=0, table=True):
     a = math.radians(face); s, c = math.sin(a), math.cos(a); M('Sofa_01', x, y, face, lv); foot(x, y, face, 2.1, 0.9, 0.8, lv)
     if table: tx, ty = x + s * 1.35, y - c * 1.35; M('modern_coffee_table_01', tx, ty, face, lv); foot(tx, ty, face, 1.1, 0.6, 0.45, lv)
     spot('sit', x + s * 0.1, y - c * 0.1, face, lv=lv)
-def chair(x, y, face, lv=0, n='dining_chair_02'): M(n, x, y, face, lv); spot('sit', x, y, face, lv=lv)
+def diner(w=(0.3, 0.17, 0.1), c=(0.62, 0.5, 0.36)):  # a dining chair that costs little: it looks towards -y
+    [pbox(a * 0.2 - 0.018, b * 0.2 - 0.018, 0, a * 0.2 + 0.018, b * 0.2 + 0.018, 0.44 if b < 0 else 0.98, w) for a in (-1, 1) for b in (-1, 1)]; pbox(-0.225, -0.225, 0.4, 0.225, 0.225, 0.45, w); pbox(-0.2, -0.21, 0.45, 0.2, 0.18, 0.49, c); pbox(-0.19, 0.185, 0.6, 0.19, 0.215, 0.9, c); pbox(-0.22, 0.18, 0.92, 0.22, 0.222, 1.0, w)
+def chair(x, y, face, lv=0, n=None): M(n, x, y, face, lv) if n else at(x, y, face, z(lv), diner); spot('sit', x, y, face, lv=lv)
+def bottles(x, y, zz):  # five bottles in a row
+    for i in range(5): h = 0.2 + 0.03 * (i % 3); c = ((0.1, 0.22, 0.1), (0.36, 0.17, 0.06), (0.14, 0.05, 0.05), (0.5, 0.42, 0.22), (0.08, 0.14, 0.2))[(i + int(x * 7)) % 5]; pcyl(x - 0.24 + i * 0.12, y, zz, zz + h, 0.036, c, 7); pcyl(x - 0.24 + i * 0.12, y, zz + h, zz + h + 0.1, 0.014, c, 5)
 def dining_(x, y, n, lv=0, col=(0.35, 0.2, 0.12), cloth=True):  # a long table along y
     l = n * 0.75; pbox(x - 0.55, y - l / 2, z(lv) + 0.72, x + 0.55, y + l / 2, z(lv) + 0.77, (0.93, 0.9, 0.85) if cloth else col); [pbox(x + a * 0.45 - 0.04, y + b * (l / 2 - 0.15) - 0.04, z(lv), x + a * 0.45 + 0.04, y + b * (l / 2 - 0.15) + 0.04, z(lv) + 0.72, col) for a in (-1, 1) for b in (-1, 1)]
     for i in range(n): yy = y - l / 2 + (i + 0.5) * 0.75; [chair(x + s * 0.85, yy, -90 * s, lv) for s in (-1, 1)]; [pcyl(x + s * 0.33, yy, z(lv) + 0.77, z(lv) + 0.785, 0.12, (0.96, 0.96, 0.94), 12) for s in (-1, 1)]
@@ -73,7 +77,7 @@ def plant(x, y, lv=0, want=1.7, n='potted_plant_02'): M(n, x, y, 37 * x, lv, 0.3
 def pillar(x, y, h, r=0.32, lv=0, c=(0.88, 0.84, 0.74)): pcyl(x, y, z(lv), z(lv) + 0.25, r * 1.4, c, 20); pcyl(x, y, z(lv) + 0.25, z(lv) + h - 0.35, r, c, 20, r * 0.88); pcyl(x, y, z(lv) + h - 0.35, z(lv) + h, r * 0.95, c, 20, r * 1.5); roundl(x, y, r * 1.2, 5, lv)
 def bar(x0, x1, y, lv=0, front=1):  # a drinks bar along x; the barman stands behind (further in when front is 1)
     pbox(x0, y - 0.3, z(lv), x1, y + 0.3, z(lv) + 1.05, WOOD); pbox(x0 - 0.06, y - 0.38, z(lv) + 1.05, x1 + 0.06, y + 0.36, z(lv) + 1.11, DARK); solidl(x0, y - 0.35, x1, y + 0.35, 1.1, lv); b = y + 1.55 * front; pbox(x0, b - 0.18, z(lv), x1, b + 0.18, z(lv) + 0.95, WOOD); [pbox(x0, b - 0.15, z(lv) + q, x1, b + 0.15, z(lv) + q + 0.03, DARK) for q in (1.4, 1.85)]; solidl(x0, b - 0.2, x1, b + 0.2, 2, lv)
-    for k in range(int((x1 - x0) / 0.62)): [model('wine_bottles_01', x0 + 0.35 + k * 0.62, b, z(lv) + q, 0) for q in (0.95, 1.43)]
+    for k in range(int((x1 - x0) / 0.62)): [bottles(x0 + 0.35 + k * 0.62, b, z(lv) + q) for q in (0.95, 1.43)]
     [M('bar_chair_round_01', x0 + 0.5 + i * 1.05, y - 0.85 * front, 0, lv, 0.2, 0.7) for i in range(int((x1 - x0) / 1.05))]
 def rug(x0, y0, x1, y1, lv=0, c=(0.5, 0.1, 0.09)): flat(x0, y0, x1, y1, c, z=z(lv) + 0.012)
 def boxes(x, y, n=4, lv=0):
@@ -86,7 +90,7 @@ def basin(x, y, face, lv): at(x, y, face, z(lv), lambda: (pbox(-0.6, -0.25, 0.75
 def common_surfs(wall=(0.93, 0.9, 0.84), out=(0.95, 0.9, 0.78), outtex='white_plaster_02', lift=1.35):
     surf('white', 'white_plaster_02', 4, (0.93, 0.92, 0.89), lift=1.7, grey=0.6); surf('ceil', 'white_plaster_02', 5, (0.95, 0.94, 0.91), lift=1.75, grey=0.6); surf('cream', 'white_plaster_02', 4, wall, lift=1.6, grey=0.5); surf('frame', 'wood_table_001', 1.2, (0.75, 0.6, 0.5), shine=0.1); surf('tread', 'marble_01', 1.4, (0.95, 0.9, 0.84), shine=0.4, lift=1.4, grey=0.3)
     surf('marble', 'marble_01', 1.8, (1.0, 0.97, 0.92), shine=0.8, lift=1.5, grey=0.3); surf('check', 'large_floor_tiles_02', 2.2, (0.95, 0.9, 0.85), shine=0.6, lift=1.3); surf('wood', 'herringbone_parquet', 1.8, (1.1, 0.95, 0.8), shine=0.3); surf('tiles', 'interior_tiles', 1.4, (1, 1, 1), shine=0.4); surf('conc', 'concrete_floor_worn_02', 3.2, (1.1, 1.1, 1.08), shine=0.08); surf('cupboard', 'white_plaster_02', 3, (0.82, 0.8, 0.74), lift=1.5, grey=0.5); surf('counter', 'marble_01', 1.4, (0.55, 0.54, 0.52), shine=0.4); surf('panel', 'wooden_panels', 1.8, (0.85, 0.7, 0.55), shine=0.1)
-    surf('xwall', outtex, 3.2, out, ext=True, lift=lift, grey=0.4); surf('xtrim', 'white_plaster_02', 3, (0.98, 0.96, 0.9), ext=True, lift=2.3, grey=0.5); surf('xroof', 'terracotta_floor_tiles', 2.4, (0.95, 0.85, 0.75), ext=True); surf('xpave', 'concrete_pavement', 3, (1.05, 1.0, 0.92), ext=True); surf('xstone', 'plastered_wall_04', 3, (1, 1, 1), ext=True)
+    surf('xwall', outtex, 3.2, out, ext=True, lift=lift, grey=0.4); surf('xtrim', 'white_plaster_02', 3, (1.0, 0.93, 0.8), ext=True, lift=2.3, grey=0.5); surf('xroof', 'terracotta_floor_tiles', 2.4, (0.95, 0.85, 0.75), ext=True); surf('xpave', 'concrete_pavement', 3, (1.05, 1.0, 0.92), ext=True); surf('xstone', 'plastered_wall_04', 3, (1, 1, 1), ext=True); surf('xrail', 'white_plaster_02', 3, (0.07, 0.075, 0.08), ext=True, lift=2, grey=1)
 def ground_surfs(): surf('grass', 'aerial_grass_rock', 7, (0.62, 0.82, 0.42), ext=True, lift=1.3); surf('gravel', 'concrete_pavement', 3.4, (1.05, 0.98, 0.86), ext=True, lift=1.2); surf('asph', 'asphalt_02', 5, (0.9, 0.9, 0.92), ext=True); surf('gwall', 'plastered_wall_02', 3, (1.0, 0.94, 0.8), ext=True, lift=1.2); surf('gtrim', 'white_plaster_02', 3, (0.95, 0.93, 0.86), ext=True, lift=1.4, grey=0.5); surf('hedge', 'aerial_grass_rock', 1.6, (0.3, 0.55, 0.2), ext=True, lift=1.15); surf('gconc', 'concrete_wall_008', 3, (0.95, 0.95, 0.94), ext=True, lift=1.2); surf('gwood', 'roof_planks', 2, (1.1, 0.95, 0.8), ext=True); surf('groof', 'terracotta_floor_tiles', 2, (0.95, 0.85, 0.75), ext=True)
 def lawn(x0, y0, x1, y1, m='grass', zz=0.05, holes=()):
     for q in rects((x0, y0, x1, y1), holes): plan.up(q, zz, m)
@@ -102,7 +106,7 @@ def shed(x0, y0, x1, y1, h=2.7, side='s', m='gwall', gap=1.8, roof='groof'):  # 
     slab(x0 - 0.35, y0 - 0.35, h, x1 + 0.35, y1 + 0.35, h + 0.18, roof)
 def compound(W, D, gates, h=2.8, m='gwall', house=(), drive='gravel', front=12):
     """The wall all round with its openings: (side, middle, width)"""
-    lawn(-W - 3, -2, W + 3, D + 3, holes=house); lawn(-3.6, -front - 1.5, 3.6, -2, drive, 0.055)
+    HOUSE[:] = house; lawn(-W - 3, -2, W + 3, D + 3, holes=house); lawn(-3.6, -front - 1.5, 3.6, -2, drive, 0.055)
     for side, c, u0, u1, ax in (('s', 0, -W, W, 'x'), ('n', D, -W, W, 'x'), ('w', -W, 0, D, 'y'), ('e', W, 0, D, 'y')):
         for a, b in plan.cut(u0, u1, [(g[1] - g[2] / 2, g[1] + g[2] / 2) for g in gates if g[0] == side]): wallline(*((a, c, b, c) if ax == 'x' else (c, a, c, b)), h, m)
         for g in gates:
@@ -117,6 +121,9 @@ def dome(x, y, zz, r, m='xroof', n=12):
         for i in range(n): t, u = i * 6.2832 / n, (i + 1) * 6.2832 / n; q = lambda k, r_, hh: (x + math.cos(k) * r * r_, y + math.sin(k) * r * r_, zz + r * hh); quad([q(t, a, h), q(u, a, h), q(u, b, g), q(t, b, g)], m)
 def trees(*L): TREES.extend([[x, -y, s, k] for x, y, s, k in L])
 
-import sites1, sites2
+def dress(): ornate.dress(plan.ROOMS, PTS, bigger.inside)
+def fill(): ornate.fill(*bigger.SIZE, PTS, CARS, bigger.inside, [tuple(v * bigger.K for v in h) for h in HOUSE], NAME.split('_')[0] in ('palace', 'hotel', 'lab'))
+HOUSE = []
+import sites1, sites2, bigger, ornate
 def all_(g):
-    setup(g); [m.setup(globals()) for m in (sites1, sites2)]; return {**sites1.SITES, **sites2.SITES}
+    setup(g); [m.setup(globals()) for m in (sites1, sites2)]; bigger.setup({**vars(plan), **globals()}); ornate.setup({**vars(plan), **globals(), 'plan_cut': plan.cut}); globals()['together'] = sites1.together = sites2.together = bigger.together; import sites; bigger.install(sites, sites1, sites2); return {**sites1.SITES, **sites2.SITES}

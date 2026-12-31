@@ -8,7 +8,8 @@ public sealed class Site
     public sealed record Yard_(string name, int zone, float x0, float z0, float x1, float z1); public sealed class Lock { public string id, key, room; public Vector2 a, b; public int lv; public float h, swing; public bool open, near; public Walls.Seg seg; public Node3D leaf; } public sealed class Cam { public float x, y, z, yaw, sweep; public int lv; public Node3D node; public bool off; }
     public static readonly string[] ZONES = { "public", "staff", "guard", "private" }; static int Zone(string z) => Array.IndexOf(ZONES, z);
     // The point on the road, which way in, and how high it lies
-    static readonly (string n, string title, float x, float z, float ix, float iz, float y)[] AT = { ("palace", "Sampige Palace", -424, 699, 0, 1, 15.4f), ("base", "Kaala Shield camp", -2806, -2446, 0, 1, 3.7f), ("port", "Varuna Dock", -2100, 1248, 0, 1, 1.9f), ("hotel", "The Monsoon Grand", -1698, 1033, -1, 0, 15.0f), ("lab", "Nirmaya Labs", -4836, 984, -1, 0, 15.2f), ("fort", "Nagara Kote", -3755, 961, -1, 0, 1.2f) };
+    static readonly (string n, string title, float x, float z, float ix, float iz, float y)[] AT = { ("palace", "Sampige Palace", -424, 699, 0, 1, 15.4f), ("base", "Kaala Shield camp", -3553.5f, -2130.8f, -1, 0, 0.28f), ("port", "Varuna Dock", -2100, 1248, 0, 1, 1.9f), ("hotel", "The Monsoon Grand", -1698, 1033, -1, 0, 15.0f), ("lab", "Nirmaya Labs", -4836, 984, -1, 0, 15.2f), ("fort", "Nagara Kote", -3755, 961, -1, 0, 1.2f) };
+    public static float Foot(string room) { foreach (var a in AT) if (room.StartsWith(a.n)) return a.y; return 0; }
     public readonly string name, title; public readonly float W, D, L, y; public readonly Room house, yard; public readonly List<Hall> halls = new(); public readonly List<Yard_> yards = new(); public readonly List<(float x0, float z0, float x1, float z1, int way)> ramps = new(); public readonly Dictionary<string, (float x, float z, int lv, float yaw)> pts = new(); public readonly List<Lock> locks = new(); public readonly List<Veh> parked = new(); public readonly List<Cam> cams = new(); public readonly JsonElement head; public Roads roads; public readonly List<(float x, float z, int lv, float yaw, string kind)> hides = new(); Node3D extras;
     public bool Ready => house.ready && yard.ready;
     Site((string n, string title, float x, float z, float ix, float iz, float y) a, JsonElement h)
@@ -34,9 +35,11 @@ public sealed class Site
         for (int i = (int)MathF.Floor(x0 / 100) - 1; i <= x1 / 100 + 1; i++) for (int j = (int)MathF.Floor(z0 / 100) - 1; j <= z1 / 100 + 1; j++) if (w.squares.TryGetValue((i, j), out var q)) { foreach (var l in new[] { q.tree, q.wild, q.park, q.prop, q.pole }) l.RemoveAll(t => In(t[0], t[1])); q.house.RemoveAll(h => Any(h.p)); q.wall.RemoveAll(l => Any(l.l)); foreach (int c in new[] { Wide.FENCE, Wide.DOOR, Wide.BANK }) q.line[c].RemoveAll(Any); }
         foreach (var t in head.GetProperty("trees").EnumerateArray()) { var p = house.World(t[0].GetSingle(), t[1].GetSingle()); if (w.squares.TryGetValue(Wide.At(p.X, p.Y), out var q)) q.tree.Add(new[] { p.X, p.Y, t[2].GetSingle(), t[3].GetSingle() }); }
     }
+    public bool Inside(float x, float z) { var q = house.Local(x, z); return MathF.Abs(q.X) < W + 2 && q.Y < 1 && -q.Y < D + 2; } // within the walls
     public Land.Pad pad;
     // --- Where things are
-    public bool Has(float x, float z, float m = 0) { var q = house.Local(x, z); return MathF.Abs(q.X) < W + 3 + m && q.Y < 11.5f + m && -q.Y < D + 16 + m; } public Vector2 Mid => house.World(0, -D / 2);
+    float Past => name == "port" ? 23 : 16; // the ship lies past the quay
+    public bool Has(float x, float z, float m = 0) { var q = house.Local(x, z); return MathF.Abs(q.X) < W + 3 + m && q.Y < 11.5f + m && -q.Y < D + Past + m; } public Vector2 Mid => house.World(0, -D / 2);
     public (float x, float z, float y, int lv, float yaw) Point(string n) { if (!pts.TryGetValue(n, out var p)) throw new Exception($"{name} has no {n}"); var q = house.World(p.x, p.z); return (q.X, q.Y, y + p.lv * L, p.lv, house.yaw + p.yaw); }
     public Hall In(float x, float z, int lv) { var q = house.Local(x, z); foreach (var h in halls) if (h.lv == lv && h.Has(q.X, q.Y)) return h; return null; }
     public int[] remap; public (int zone, string name) ZoneAt(float x, float z, int lv) { var (k, t) = Plain(x, z, lv); return (remap != null && t != "Outside" ? remap[k] : k, t); }
@@ -74,7 +77,7 @@ public sealed class Site
         const float G = 0.5f; readonly Site s; readonly Land land; readonly int nx, nz, n; readonly bool[] open; readonly byte[] lift; readonly HashSet<int> cut = new(); /* neighbours with a railing between them */ readonly float bx, bz; sealed class Field { public int goal; public ushort[] d; public long used; } readonly List<Field> fields = new(); long clock; readonly int[] queue;
         public Roads(Land l, Site site)
         {
-            land = l; s = site; bx = s.W + 3; bz = 11.5f; nx = (int)(bx * 2 / G) + 1; nz = (int)((s.D + 14 + bz) / G) + 1; n = nx * nz; open = new bool[n * 2]; lift = new byte[n]; queue = new int[n * 2]; int was = land.walls.Floor; foreach (var k in s.locks) if (k.seg != null) k.seg.open = true;
+            land = l; s = site; bx = s.W + 3; bz = 11.5f; nx = (int)(bx * 2 / G) + 1; nz = (int)((s.D + s.Past - 2 + bz) / G) + 1; n = nx * nz; open = new bool[n * 2]; lift = new byte[n]; queue = new int[n * 2]; int was = land.walls.Floor; foreach (var k in s.locks) if (k.seg != null) k.seg.open = true;
             for (int lv = 0; lv < 2; lv++) { land.walls.Floor = lv; for (int i = 0; i < n; i++) { var q = Loc(i); var h = s.Ramp(q.X, q.Y, -0.02f); if (h is float t) { if (lv == 0) lift[i] = (byte)(t is > 0.4f and < 0.6f ? 2 : 1); if (lv == 0 ? t > 0.6f : t < 0.4f) continue; } else if (lv == 1 && !s.halls.Any(r => r.lv == 1 && r.Has(q.X, q.Y))) continue; else if (lv == 0 && -q.Y > s.D && s.name == "port") continue; var p = s.house.World(q.X, q.Y); open[i + lv * n] = !land.walls.Blocked(p.X + 0.004f, p.Y + 0.003f, h != null ? 0.2f : 0.27f, 0.4f); } for (int i = 0; i < n; i++) foreach (int k in new[] { 1, nx }) { int j = i + k; if (j >= n || k == 1 && i % nx == nx - 1 || !open[i + lv * n] || !open[j + lv * n] || s.Ramp_(At(i).X, At(i).Y) == s.Ramp_(At(j).X, At(j).Y)) continue; var a = At(i); var b = At(j); if (land.walls.Clear(a.X, a.Y, b.X, b.Y, 0.4f) < 1) cut.Add((i + lv * n) * 2 + (k == 1 ? 0 : 1)); } } land.walls.Floor = was; foreach (var k in s.locks) if (k.seg != null) k.seg.open = k.open;
         }
         Vector2 Loc(int i) => new(-bx + i % nx * G, bz - i / nx * G); Vector2 At(int i) { var q = Loc(i % n); return s.house.World(q.X, q.Y); } int Cell(float x, float z) { var q = s.house.Local(x, z); return Math.Clamp((int)MathF.Round((q.X + bx) / G), 0, nx - 1) + Math.Clamp((int)MathF.Round((bz - q.Y) / G), 0, nz - 1) * nx; }
@@ -123,7 +126,7 @@ public sealed class Sites
     public void Force(Site s) { rooms.Force(s.yard); rooms.Force(s.house); s.Enter(land); if (here != s) { here = s; onEnter?.Invoke(s); } }
     public void Update(float dt, float x, float z, Foot foot, List<Walkers.Person> people)
     {
-        Site best = null; float bd = 330; foreach (var s in all) { var m = s.Mid; float d = U.Hyp(m.X - x, m.Y - z) - (s == here ? 40 : 0); if (d < bd) { bd = d; best = s; } }
+        Site best = null; float bd = 400; foreach (var s in all) { var m = s.Mid; float d = U.Hyp(m.X - x, m.Y - z) - (s == here ? 40 : 0); if (d < bd) { bd = d; best = s; } }
         foreach (var s in all) if (s != best && (s.house.ready || s.yard.ready)) { s.Leave(); rooms.Drop(s.house); rooms.Drop(s.yard); if (here == s) here = null; }
         if (best == null) return; if (!best.Ready) { rooms.Want(best.yard); rooms.Want(best.house); return; } if (here != best) { here = best; best.Enter(land); onEnter?.Invoke(best); }
         var q = best.house.Local(x, z); if (best.house.inner != null) best.house.inner.Visible = U.Hyp(best.Mid.X - x, best.Mid.Y - z) < 175; best.Doors(dt, foot, people);

@@ -97,6 +97,7 @@ Baloo Tamma 2 and Poppins, both under the [SIL Open Font License 1.1](https://op
 
 ## Android app
 Made with [Godot Engine](https://godotengine.org/license), MIT licence, © 2014-present Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel Manzur.
+The engine in the app is built from Godot 4.7.2 with one small addition from Godot’s own later source (`tools/godot/rayquery.patch`), under the same licence.
 Includes the [.NET runtime](https://github.com/dotnet/runtime), MIT licence. It uses the same map data, pictures and models as listed above.
 
 ## Voices: Kokoro 82M and sherpa-onnx, Apache License 2.0

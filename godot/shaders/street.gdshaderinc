@@ -10,7 +10,7 @@ float hash(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
 float puddle(vec2 p) { return smoothstep(.5, .66, noise(p * .33) * .62 + noise(p * 1.15 + 7.) * .28 + noise(p * 4.3) * .1); }
 vec3 haze_at(vec3 dir) { return mix(g_haze, g_hazesun.rgb, pow(max(dot(dir, g_sun), 0.), 5.) * g_hazesun.a); }
-float haze_k(float d) { return max(smoothstep(g_fog.x, g_fog.y, d), .2 * (1. - exp(-d * .007))); }
+float haze_k(float d) { return max(smoothstep(g_fog.x, g_fog.y, d), .27 * (1. - exp(-d * .0065))); }
 float haze_far(float d, float y) { return min(haze_k(d), mix(1., .5 + .38 * smoothstep(500., 3000., d), smoothstep(14., 120., y))); }
 // Relief from a picture, on a surface that faces n: right as seen from outside, then up
 vec3 relief(vec3 n, vec3 m, float k) { vec3 t = abs(n.y) > .9 ? vec3(1., 0., 0.) : normalize(cross(vec3(0., 1., 0.), n)); vec3 b = cross(n, t); vec2 q = (m.xy * 2. - 1.) * k; return normalize(t * q.x + b * q.y + n * sqrt(max(.05, 1. - dot(q, q)))); }
