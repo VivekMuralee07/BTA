@@ -1,0 +1,78 @@
+# Play Store listing
+
+Copy each part into the Play Console. Limits are Google's.
+
+## App name (30)
+Namma Indiranagar
+
+## Short description (80)
+Drive, walk and pull off heists on the real streets of Indiranagar, Bengaluru.
+
+## Full description (4000)
+Explore an open 3D town built on the real street map of Indiranagar, Bengaluru. Cruise down 100 Feet Road, turn into 12th Main, find the Freedom Wall, then leave the city for the hills, the beach and the mall.
+
+DRIVE
+• Cars, autos, bikes, vans and buses, each with its own weight, grip and damage
+• Moving traffic, signals and horns
+• Buy, paint and tune your own rides
+
+WALK IN
+• Cafes, pubs, shops, clinics, homes and a bank, all open inside
+• Buy a home, sleep, change clothes and train
+
+LIVE THE STORY
+• 36 missions in six chapters, from a filter coffee run to the last big job
+• Five heists that you plan yourself: the crew, the way in, the way out
+• 11 side jobs with five levels each
+• Easy, Normal and Hard
+
+MIND THE POLICE
+• They come only when somebody sees you
+• Lose them by staying out of sight
+
+MADE FOR PHONES
+• Two thumb sticks and a first lesson that shows you every control
+• Day, evening and night, sun and monsoon rain
+• Low to Ultra graphics. The game eases off by itself when the phone gets warm
+
+No adverts. No accounts. No purchases. No internet needed.
+
+The story, the people and the shops are made up. Map data © OpenStreetMap contributors.
+
+## What is new (500)
+First release.
+
+## Pictures (in `assets/store/`)
+| Play Console asks for | File |
+|---|---|
+| App icon, 512 × 512 | `icon-512.png` |
+| Feature graphic, 1024 × 500 | `feature.png` |
+| Phone screenshots, 1920 × 1080 | `shot-1.jpg` … |
+
+## Questions the Play Console asks
+| Question | Answer |
+|---|---|
+| App or game, category | Game, Action |
+| Free or paid | Free |
+| Contains adverts | No |
+| Needs sign-in | No, everything is open |
+| Data safety: does the app collect or share user data | No |
+| Privacy policy | the web address of `store/privacy.md` |
+| Target age | 18 and over. The game has crime, guns and alcohol, so do not tick any group under 18 |
+| News, health, finance or government app | No |
+
+### Content rating form
+Answer truthfully; the rating comes out by itself, probably for older teenagers or adults.
+
+| Question | Answer |
+|---|---|
+| Violence | Yes: fist fights and gunfights with people who look real |
+| Violence against people who are not fighting | Yes, it is possible, and the police react |
+| Blood | No |
+| Sexual content or nudity | No |
+| Bad language | No |
+| Drugs | No |
+| Alcohol | Yes, a pub where the player can have a drink |
+| Crime | Yes: car theft and robbery are part of the story |
+| Gambling, real or simulated | The player cannot gamble. The story mentions people who bet on races, so say yes if the form asks about mentions |
+| Players talk to each other, share their place, buy things | No |
