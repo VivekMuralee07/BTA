@@ -18,6 +18,6 @@ void fragment() {
 	if (shop < .1 && glass > .01 && D < 55.) { float h = hash(floor(vec2(P.x + P.z, P.x - P.z) / 3.2) + floor(P.y / 3.2) * 7. + lit * 53.), h2 = fract(h * 31.7); vec2 f = fract(cell); float from = h2 < .5 ? f.x : 1. - f.x, far = .22 + .3 * fract(h * 57.); curtain = smoothstep(55., 40., D) * step(.45, h) * smoothstep(far + .012, far, from) * glass; vec3 dye = h2 < .2 ? vec3(.5, .16, .12) : h2 < .4 ? vec3(.62, .5, .3) : h2 < .6 ? vec3(.2, .3, .36) : h2 < .8 ? vec3(.66, .63, .56) : vec3(.3, .36, .2); float fold = .72 + .28 * sin(f.x * 95. + 2. * sin(f.x * 23.)); C = mix(C, dye * fold, curtain * .85); room = mix(room, dye * fold * lit * vec3(1., .75, .5), curtain * .8); }
 	C *= 1. - .6 * shade * glass;
 	C *= mix(vec3(1.), wall, mix(fm.r, fm.r * .4, glass)); C *= mix(vec3(1.), vec3(.42, .47, .5), glass * step(shop, .1)); glow = room * (.12 * step(.5, shop) + g_night * 1.05);
-	float pw = fm.r * (1. - glass); R = max(.04, mix(fm.g, wr, pw * step(.5, fm.g))); METALLIC = fm.b; N = normalize(relief(N0, T(nor, UV).xyz, 1.) + (wn - N0) * pw);
+	float pw = fm.r * (1. - glass); R = max(.04, mix(fm.g, wr, pw * step(.5, fm.g))); METALLIC = fm.b; if (g_future > .5) { glow += strips(P, N0, D, COLOR.rgb) * (1. - glass * step(shop, .1)); C = mix(C, C * vec3(.55, .85, 1.1) + vec3(.004, .012, .018), glass * step(shop, .1)); METALLIC = max(METALLIC, .12 * pw); R = mix(R, .3, pw * step(.5, fm.g) * .5); rooftop(P, N0, C, R, METALLIC, glow); } N = normalize(relief(N0, T(nor, UV).xyz, 1.) + (wn - N0) * pw);
 #include "end.gdshaderinc"
 }

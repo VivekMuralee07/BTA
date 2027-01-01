@@ -79,7 +79,7 @@ public partial class Main
         {
             var r = rooms.Find(kind, Ex, Ez); if (r == null) continue; var f = r.World(r.dx, -1.6f); foot.Start(f.X, f.Y, r.yaw); rooms.sync = true; for (int i = 0; i < 400 && !r.ready; i++) { Run(0.05f); } var said = new List<string>(); foreach (var g in r.spots.GroupBy(s => s.kind)) { var s = g.First(); foot.pose = null; foot.Start(s.x, s.z, s.yaw); foot.y = s.y; foot.lv = s.lv; foot.busy = null; for (int i = 0; i < 40; i++) { foot.x = foot.px = s.x; foot.z = foot.pz = s.z; Run(0.02f); } foot.x = foot.px = s.x; foot.z = foot.pz = s.z; var t = loot.At(); save.money = 5000; if (t == null) { said.Add($"{g.Key}: nothing"); continue; } if (g.Key is "till" or "case" or "safe" or "arms" or "play" or "darts") { said.Add($"{g.Key}: {t.label}"); continue; } loot.Use(); Run(1); said.Add($"{g.Key}: {t.label} -> {foot.clip}{(foot.pose != null ? " held" : "")}"); if (foot.pose != null) { Run(0.3f, -1); if (foot.pose != null) said.Add("CANNOT GET UP"); } } GD.Print($"{kind}: {string.Join("; ", said)}  hall {hallSize:0.00}");
         }
-        save.money = money; GetTree().Quit();
+        save.money = money; Leave();
     }
     // --lock "x,z": another person's house stays shut until it is broken open, lets one out again, and a shop opens by itself
     void LockTest(string at)
@@ -95,7 +95,7 @@ public partial class Main
                 bool sale = HOUSES.Any(h => rooms.Find(h.kind, h.x, h.z) == r); bool left = !r.home || rooms.inside != r, ok = sale ? shut && !got : r.home ? shut && got && left && loot.hot > money : got || !shut; if (!ok) bad++; GD.Print($"lock {kind} {r.ax:0},{r.az:0}: ready {r.ready}, stays shut {shut}, {n} kicks [{said}], got in {got}, took {loot.hot - money}, out again {left}, police {police.level}{(police.Pending ? " called" : "")} {(ok ? "ok" : "BAD")}");
             }
         }
-        GD.Print($"locks: {bad} bad"); GetTree().Quit();
+        GD.Print($"locks: {bad} bad"); Leave();
     }
     // --- A street festival: a cloth roof, strings of lamps and marigolds, drummers and people dancing. Every day at another place
     static readonly (string where, float x, float z)[] FAIRS = { ("Indiranagar", -60, 20), ("MG Road", -3726, -592), ("the park", -5130, -520), ("the lake", -2512, -1560), ("Halasuru", -1700, -620), ("Commercial Street", -3600, -1270) };

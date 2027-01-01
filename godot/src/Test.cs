@@ -22,10 +22,10 @@ public partial class Main
             }
             if (tries > 0) GD.Print($"steal {(driven ? "driven" : "parked")} {g}: {took} of {tries} ({last})");
         }
-        GetTree().Quit();
+        Leave();
     }
     // Is getting away possible? Break the line of sight, then stay hidden
-    void Escape() { ready = false; const float dt = 1 / 60f; bool free = false; police.onEscape = () => free = true; int busts = 0; police.onBusted = () => { busts++; police.Reset(); }; foreach (string kind in new[] { "fight", "theft", "patrol" }) { police.Reset(); free = false; police.Crime(kind, car.v.x, car.v.z); police.level = Math.Max(1, police.level); for (int i = 0; i < 300; i++) Sim(default, default, dt); int lv = police.level; var l = traffic.lanes.Where(q => q.line[0].DistanceTo(new(car.v.x, car.v.z)) is > 260 and < 420).OrderBy(q => q.line[0].DistanceTo(new(car.v.x, car.v.z)) + U.Rnd() * 90).First(); car.v.x = l.line[0].X; car.v.z = l.line[0].Y; car.Use(car.v); int t = 0, seen = 0; for (; t < 120 * 60 && !free && police.level > 0; t++) { Sim(default, default, dt); if (police.seen) seen++; } GD.Print($"escape from {kind}, level {lv}: {(free ? $"free after {t / 60} s" : "not free")}, busted {busts}, seen {seen / 60} s, now level {police.level}"); } GetTree().Quit(); }
+    void Escape() { ready = false; const float dt = 1 / 60f; bool free = false; police.onEscape = () => free = true; int busts = 0; police.onBusted = () => { busts++; police.Reset(); }; foreach (string kind in new[] { "fight", "theft", "patrol" }) { police.Reset(); free = false; police.Crime(kind, car.v.x, car.v.z); police.level = Math.Max(1, police.level); for (int i = 0; i < 300; i++) Sim(default, default, dt); int lv = police.level; var l = traffic.lanes.Where(q => q.line[0].DistanceTo(new(car.v.x, car.v.z)) is > 260 and < 420).OrderBy(q => q.line[0].DistanceTo(new(car.v.x, car.v.z)) + U.Rnd() * 90).First(); car.v.x = l.line[0].X; car.v.z = l.line[0].Y; car.Use(car.v); int t = 0, seen = 0; for (; t < 120 * 60 && !free && police.level > 0; t++) { Sim(default, default, dt); if (police.seen) seen++; } GD.Print($"escape from {kind}, level {lv}: {(free ? $"free after {t / 60} s" : "not free")}, busted {busts}, seen {seen / 60} s, now level {police.level}"); } Leave(); }
     static void Wavs(string dir) { var y = new Synth(); y.Make(); foreach (var (k, (d, loop)) in y.made) { var b = new byte[d.Length * 4]; Buffer.BlockCopy(d, 0, b, 0, b.Length); System.IO.File.WriteAllBytes($"{dir}/{k}{(loop ? ".loop" : "")}.f32", b); } }
     // --jam x,z: somebody stands beside the road for five minutes: does the traffic keep moving round them?
     void Jam(string at)
@@ -33,7 +33,7 @@ public partial class Main
         ready = false; const float dt = 1 / 60f; if (!foot.active) Door(); var v = at.Split(',').Select(float.Parse).ToArray(); traffic.Drop(car.v); { var away = Clear(v[0] + 24, v[1] + 24); car.v.x = away.x; car.v.z = away.z; } car.v.mode = Mode.Mine; var spot = Clear(v[0] + 20, v[1] + 20); foot.Start(spot.x, spot.z, 0); float seen = 0, roll = 0, lit = 0, stuck = 0, speed = 0; var whys = new Dictionary<string, int>(); var spots = new Dictionary<string, int>(); float pokes = 0, looks = 0; var o = new List<string>(); traffic.Populate(Ex, Ez, 0);
         for (int i = 0; i <= 300 * 60; i++) { foot.x = foot.px = spot.x; foot.z = foot.pz = spot.z; foot.hp = 100; Sim(default, default, dt); if (i % 60 == 0) foreach (var b in traffic.moving) if (b.mode == Mode.Drive) { looks++; if (land.walls.Box(b.x, b.z, b.yaw, b.k.hw, b.k.hl, b.x, b.z).Any(q => q.depth > 0.25f)) { pokes++; string w = $"{MathF.Round(b.x / 8) * 8:0},{MathF.Round(b.z / 8) * 8:0}"; spots[w] = spots.GetValueOrDefault(w) + 1; } } if (i % 60 == 0 && i > 3600) foreach (var b in traffic.moving) if (b.mode == Mode.Drive && Hd(b.x, b.z, Ex, Ez) < 130) { seen++; if (b.v > 0.5f) roll++; else if (b.held) lit++; else if (b.wait > 8) { stuck++; if (!b.why.StartsWith("behind")) { string w = $"{b.why.Split(" wait")[0]} @{MathF.Round(b.x / 12) * 12:0},{MathF.Round(b.z / 12) * 12:0}"; whys[w] = whys.GetValueOrDefault(w) + 1; } } speed += b.v; } if (i % 3600 == 0) { var near = traffic.moving.Where(b => Hd(b.x, b.z, Ex, Ez) < 130).ToList(); o.Add($"{near.Count} near, {near.Count(b => b.v > 0.5f)} rolling, {near.Count(b => b.v <= 0.5f && b.held)} at signals, {near.Count(b => b.v <= 0.5f && !b.held && b.wait > 8)} stuck"); } }
          { int poke = 0, all = 0; var eg = new List<string>(); foreach (var b in traffic.moving) if (b.mode == Mode.Drive) { all++; float w = 0; foreach (var q in land.walls.Box(b.x, b.z, b.yaw, b.k.hw, b.k.hl, b.x, b.z)) w = MathF.Max(w, q.depth); if (w > 0.25f) { poke++; if (eg.Count < 4) eg.Add($"{b.k.name}@{b.x:0.0},{b.z:0.0} {w:0.00}"); } } GD.Print($"traffic standing in a barrier now: {poke} of {all} {string.Join(" ", eg)}; over the whole time {100 * pokes / MathF.Max(1, looks):0.0}%"); }
-        GD.Print($"jam {at}: on average {seen / 240:0} near, {100 * roll / seen:0}% rolling, {100 * lit / seen:0}% at signals, {100 * stuck / seen:0}% stuck, mean {speed / seen * 3.6f:0.0} km/h; all {traffic.moving.Count}; heads {string.Join(", ", whys.OrderByDescending(w => w.Value).Take(6).Select(w => $"{w.Key} {w.Value}s"))}"); foreach (var g in traffic.moving.Where(b => b.v <= 0.5f && !b.held).GroupBy(b => b.why.Split(" wait")[0]).OrderByDescending(g => g.Count()).Take(4)) GD.Print($"  {g.Key}: {g.Count()} e.g. {string.Join(" ", g.Take(3).Select(b => $"{b.x:0},{b.z:0}"))}"); GD.Print("  in barriers: " + string.Join(" ", spots.OrderByDescending(q => q.Value).Take(8).Select(q => $"{q.Key}x{q.Value}"))); GetTree().Quit();
+        GD.Print($"jam {at}: on average {seen / 240:0} near, {100 * roll / seen:0}% rolling, {100 * lit / seen:0}% at signals, {100 * stuck / seen:0}% stuck, mean {speed / seen * 3.6f:0.0} km/h; all {traffic.moving.Count}; heads {string.Join(", ", whys.OrderByDescending(w => w.Value).Take(6).Select(w => $"{w.Key} {w.Value}s"))}"); foreach (var g in traffic.moving.Where(b => b.v <= 0.5f && !b.held).GroupBy(b => b.why.Split(" wait")[0]).OrderByDescending(g => g.Count()).Take(4)) GD.Print($"  {g.Key}: {g.Count()} e.g. {string.Join(" ", g.Take(3).Select(b => $"{b.x:0},{b.z:0}"))}"); GD.Print("  in barriers: " + string.Join(" ", spots.OrderByDescending(q => q.Value).Take(8).Select(q => $"{q.Key}x{q.Value}"))); Leave();
     }
     // --ram 1: drives into every kind of barrier, slow and fast, straight and slanting: does anything get through, and how far does the bodywork sink in?
     void Ram()
@@ -52,7 +52,7 @@ public partial class Main
             }
             GD.Print($"ram {name}: {n} tries, {through} through, {sunk} with more than 35 cm inside, deepest {deep:0.00} m  {string.Join("; ", eg)}");
         }
-        GetTree().Quit();
+        Leave();
     }
     // --feel 1: every kind on a flat straight: time to 40 km/h, top speed, stopping, how far it leans and whether it falls in a hard corner
     void Feels()
@@ -65,7 +65,7 @@ public partial class Main
             string lean = ""; foreach (float sp in new[] { 6f, 10f, 14f }) { float most = 0; for (int i = 0; i < 150; i++) { Put(); if (i == 0) { b.vx = MathF.Sin(b.yaw) * sp; b.vz = MathF.Cos(b.yaw) * sp; } car.Step(new Wheel { steer = 1, gas = car.speed < sp ? 0.5f : 0 }, dt); most = MathF.Max(most, MathF.Abs(car.roll)); } lean += $" {sp * 3.6f:0}:{most * 57.3f:0.0}°"; } int soft = falls;
             for (int i = 0; i < 120; i++) { Put(); if (i == 0) { b.vx = MathF.Sin(b.yaw) * 12; b.vz = MathF.Cos(b.yaw) * 12; } car.Step(new Wheel { steer = 1, hand = 1 }, dt); } GD.Print($"feel {name,-7} 0-40 {t40:0.0} s  top {top * 3.6f:0} km/h  gears {g0}  stops from {v0 * 3.6f:0} in {stop:0} m  leans{lean}  falls steering {soft}, with handbrake {falls - soft}"); car.onSlide = was;
         }
-        GetTree().Quit();
+        Leave();
     }
     // --climb 1: every low wall near the start, once from each side: does the player come down on the other side, on free ground?
     void Climbs()
@@ -74,7 +74,7 @@ public partial class Main
         {
             float mx = (q.ax + q.bx) / 2, mz = (q.az + q.bz) / 2, l = MathF.Max(0.01f, Hd(q.ax, q.az, q.bx, q.bz)), nx = (q.bz - q.az) / l, nz = -(q.bx - q.ax) / l; foreach (int side in new[] { 1, -1 }) { float x = mx + nx * side * (q.r + 0.4f), z = mz + nz * side * (q.r + 0.4f); if (land.walls.Blocked(x, z, 0.27f, 0.4f)) continue; foot.Start(x, z, MathF.Atan2(-nx * side, -nz * side)); foot.Ledge(); if (foot.Up < 0) { no++; continue; } float up = foot.Up; foot.Vault(); for (int i = 0; i < 120; i++) { float y0 = foot.y; foot.Step(0, 0, false, foot.yaw, close, walkers.list, dt); } float s1 = (foot.x - mx) * nx + (foot.z - mz) * nz; bool good = s1 * side < 0 && !foot.Climbing && foot.rag == null && !land.walls.Blocked(foot.x, foot.z, 0.25f, 0.4f) && MathF.Abs(foot.y - land.Foot(foot.x, foot.z)) < 0.2f; if (good) ok++; else { bad++; GD.Print($"  bad wall {mx:0.0},{mz:0.0} h {q.height:0.0} up {up:0.0} side {side} ends {s1 * side:0.0} y {foot.y - land.Foot(foot.x, foot.z):0.0}"); } }
         }
-        GD.Print($"climb: {ok} over, {no} not offered, {bad} bad"); GetTree().Quit();
+        GD.Print($"climb: {ok} over, {no} not offered, {bad} bad"); Leave();
     }
     // --strip walk|run|turn|climb|phone|text|drink|door: one movement, ten moments of it side by side
     sealed class Dummy : Fighter { } List<(Dummy d, Body b)> strip; void Strip(string what)
@@ -111,7 +111,7 @@ public partial class Main
         {
             var r = rooms.Find(kind, x, z); var f = r.Front(); police.Reset(); At(f.X, f.Y); Say($"{r.title}: {Hd(f.X, f.Y, x, z):0} m from its place, {r.folk.Count} people", r.ready && Hd(f.X, f.Y, x, z) < 25); foreach (var s in r.spots.GroupBy(q => q.kind).Select(q => q.First()).ToList()) { if (s.kind is "sit" or "till") continue; foot.x = foot.px = s.x; foot.z = foot.pz = s.z; foot.y = foot.py = s.y; foot.hp = 50; Run(0.4f); var o = loot.At(); int m = save.money, hot = loot.hot; string lab = o?.label; if (o != null) { loot.Use(); Run(4.5f); if (loot.dial is Dial l) for (int i = 0; i < 3000 && loot.dial != null; i++) { if (l.goal >= 0 && l.pause <= 0 && MathF.Abs(U.Wrap(l.a - l.goal)) < 0.12f) loot.Use(); Run(dt); } } Say($"   {s.kind}: '{lab}', money {save.money - m}, stolen {loot.hot - hot}, health {foot.hp:0}, police {police.level}, strength {save.fit}, said '{hud.said}'", lab != null); }
         }
-        GetTree().Quit();
+        Leave();
     }
     void Trouble(float seconds)
     {
@@ -127,7 +127,7 @@ public partial class Main
             }
             if (i > 600) worst = Math.Max(worst, watch.Elapsed.TotalMilliseconds - t0); if (walkers.list.Any(p => !float.IsFinite(p.x + p.y + p.z)) || traffic.moving.Any(b => !float.IsFinite(b.x + b.z)) || !float.IsFinite(car.v.x)) { GD.Print("  NaN!"); break; }
         }
-        GD.Print($"trouble: hits landed {hitN}, taken {hurtN}, police near {100f * near / Math.Max(1, frames):0}% seen {100f * seen / Math.Max(1, frames):0}% closest {close0:0.0} m, units in walls {wall}, busted {busted}, escaped {escaped}, people in walls {walkers.list.Count(p => land.walls.Blocked(p.x, p.z, 0.12f, 0.4f))}, {watch.Elapsed.TotalMilliseconds / (seconds * 60):0.00} ms a step, worst {worst:0.0}"); GetTree().Quit();
+        GD.Print($"trouble: hits landed {hitN}, taken {hurtN}, police near {100f * near / Math.Max(1, frames):0}% seen {100f * seen / Math.Max(1, frames):0}% closest {close0:0.0} m, units in walls {wall}, busted {busted}, escaped {escaped}, people in walls {walkers.list.Count(p => land.walls.Blocked(p.x, p.z, 0.12f, 0.4f))}, {watch.Elapsed.TotalMilliseconds / (seconds * 60):0.00} ms a step, worst {worst:0.0}"); Leave();
     }
 }
 public partial class Main
@@ -148,7 +148,7 @@ public partial class Main
         var q = a.Split(','); float kmh = float.Parse(q[0]), after = q.Length > 1 ? float.Parse(q[1]) : 8; var v = car.v; if (q.Length > 2) { car.Use(new Veh { k = fleet.kinds[q[2]], paint = v.paint, x = v.x, z = v.z, yaw = v.yaw }); v = car.v; } traffic.target = 0; foreach (var b in traffic.moving.ToList()) traffic.Drop(b); walkers.list.Clear(); walkers.target = 0; float s = MathF.Sin(v.yaw), c = MathF.Cos(v.yaw);
         var w = walkers.Eject(v, v.x, v.z, null, false, 3, Crowd.TINTS[3]); w.x = w.sx = v.x + s * 9; w.z = w.sz = v.z + c * 9; w.hp = 80; w.victim = false; w.k_ = 0; w.mode = Walkers.M.Act; w.clip = "idle"; w.yaw = v.yaw + 1.2f; w.y = land.Foot(w.x, w.z); float x0 = w.x, z0 = w.z; bool hit = false; int n = 0; Veh other = null; if (q.Length > 3) { walkers.list.Clear(); other = new Veh { k = fleet.kinds[q[3]], paint = Fleet.Lin(Fleet.PAINTS[q[3]][0]), x = v.x + s * 10, z = v.z + c * 10, yaw = v.yaw, traffic = true, mode = Mode.Rest, crew = 3 }; if (other.k.two || q[3] == "auto") other.rider = new[] { 3, 7 }; traffic.Store(other); } string was = ""; var old = walkers.onKnock; walkers.onKnock = (p, b, sp) => { old(p, b, sp); hit = true; GD.Print($"hit at {sp * 3.6f:0} km/h, hp {p.hp:0}"); };
         for (int i = 0; i < 60 * 60 && n < after * 60; i++) { if (!hit) { v.vx = s * kmh / 3.6f; v.vz = c * kmh / 3.6f; } if (w.mode == Walkers.M.Act && !hit) { walkers.Watching = w; } if (other != null && U.Hyp(v.x - other.x, v.z - other.z) < v.k.hl + other.k.hl + 0.1f) hit = true; Shaken(1 / 60f); Sim(new Wheel { brake = hit ? 1 : 0, gas = 0 }, default, 1 / 60f); fx.Update(1 / 60f); if (hit) n++; string now = $"{w.mode} rag {(w.rag == null ? "-" : w.rag.rise < 0 ? "lying" : "rising")} dead {w.dead} in list {walkers.list.Contains(w)}"; if (other != null) { now = $"{string.Join(" | ", walkers.list.Where(o => U.Hyp(o.x - other.x, o.z - other.z) < 30 && o.mode != Walkers.M.Act).Select(o => $"{o.mode} hp {o.hp:0} {(o.rag == null ? "up" : "down")}{(o.dead ? " dead" : "")}"))} ; vehicle {other.mode} traffic {other.traffic} slump {other.slump} dmg {other.dmg:0}"; w = walkers.list.FirstOrDefault(o => U.Hyp(o.x - other.x, o.z - other.z) < 30 && o.mode != Walkers.M.Act) ?? w; if (w.rag == null && w.hp == 80) { w.x = other.x - c; w.z = other.z + s; } } if (now != was) GD.Print($"{n / 60f:0.0} s after: {now} hp {w.hp:0} at {U.Hyp(w.x - x0, w.z - z0):0.0} m, y {w.y:0.00}, car {U.Hyp(w.x - v.x, w.z - v.z):0.0} m off"); was = now; }
-        walkers.onKnock = old; GD.Print($"look {w.x - s * 4 + c * 2:0.0},{w.y + 1.9f:0.0},{w.z - c * 4 - s * 2:0.0}"); if (Arg("shot") == null) GetTree().Quit(); Aside = new(w.x, w.y, w.z);
+        walkers.onKnock = old; GD.Print($"look {w.x - s * 4 + c * 2:0.0},{w.y + 1.9f:0.0},{w.z - c * 4 - s * 2:0.0}"); if (Arg("shot") == null) Leave(); Aside = new(w.x, w.y, w.z);
     }
     public static Vector3? Aside;
     // --aim gun[,distance]: stand people at many distances, point the sights at chest, head and just beside them, and shoot
@@ -162,6 +162,6 @@ public partial class Main
             if (dist > guns.Held.range) continue; walkers.list.Clear(); guns.Clear(); float x = foot.x + s * dist - c * 0.4f, z = foot.z + c * dist + s * 0.4f; var w = walkers.Add(3, x, z, yaw0 + 2.6f, Crowd.TINTS[2], Walkers.M.Act); w.y = land.Foot(x, z); w.hp = 80; int shots = guns.shotN; Run(0.1f, false); guns.cool = 0; Point(x + c * off, w.y + high, z - s * off); float took = 0; for (; took < 3 && w.hp > 0; took += 0.1f) { if (rig.sight > 0.99f) Point(w.x + c * off, w.y + high, w.z - s * off); Run(0.05f, true); Run(0.05f, false); if (guns.Clip == 0) guns.Reload(); } bool ok = off > 0 ? w.hp == 80 : w.hp <= 0; n++; if (!ok) bad++; GD.Print($"{(ok ? "ok  " : "BAD ")} {gun} {dist} m {what}: {guns.shotN - shots} shots, hp {w.hp:0}");
             if (q.Length > 1 && Arg("shot") != null && what == "chest") { walkers.list.Clear(); w = walkers.Add(3, x, z, yaw0 + 2.6f, Crowd.TINTS[2], Walkers.M.Act); w.y = land.Foot(x, z); guns.target = w; Point(x, w.y + high, z); Run(0.05f, false); Point(x, w.y + high, z); return; }
         }
-        GD.Print($"aim: {bad} bad of {n}"); if (Arg("shot") == null) GetTree().Quit();
+        GD.Print($"aim: {bad} bad of {n}"); if (Arg("shot") == null) Leave();
     }
 }

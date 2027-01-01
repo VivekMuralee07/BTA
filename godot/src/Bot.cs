@@ -8,14 +8,14 @@ public partial class Main
     void Places(string only)
     {
         ready = false; int bad = 0; foreach (var s in sites.all) { if (only != "1" && s.name != only) continue; sites.Force(s); var g = s.Point("gate"); foreach (var (k, _) in s.pts) { var p = s.Point(k); float d = s.roads.Far(g.x, g.z, g.lv, p.x, p.z, p.lv); var q = s.roads.Next(p.x, p.z, p.lv, g.x, g.z, g.lv); if (d < 0) { bad++; GD.Print($"  {s.name}: {k} cannot be reached, lv {p.lv}"); } } foreach (var h in s.hides) { if (s.roads.Far(g.x, g.z, 0, h.x, h.z, h.lv) < 0) { bad++; var l = s.house.Local(h.x, h.z); GD.Print($"  {s.name}: hide {h.kind} {l.X:0.0},{-l.Y:0.0} lv {h.lv}"); } } GD.Print($"{s.name}: {s.pts.Count} points, {s.hides.Count} hides, {s.roads.Count} cells"); }
-        GD.Print($"places: {bad} bad"); GetTree().Quit();
+        GD.Print($"places: {bad} bad"); Leave();
     }
     // Everybody's day, walked leg by leg without the game around it
     void Legs(string only)
     {
         ready = false; const float dt = 1 / 30f; int bad = 0, n = 0; foreach (var s in sites.all) { if (only != "1" && s.name != only) continue; sites.Force(s); var legs = new HashSet<(string, string)>(); foreach (var m in tale) { var q = InfilOf(m); if (Str(q, "site") != s.name) continue; foreach (var f in Each(q, "folk")) { var t = Each(f, "tour").Select(o => o[0].GetString()).ToList(); for (int i = 0; i < t.Count && t.Count > 1; i++) legs.Add((t[i], t[(i + 1) % t.Count])); if (Str(f, "role") == "target") foreach (var k in t) { legs.Add((k, Str(q, "safe"))); legs.Add((k, "car")); } } }
             foreach (var (a, b) in legs) { n++; foreach (var k in s.locks) if (k.seg != null) k.seg.open = k.near = true; var p = s.Point(a); var g = s.Point(b); float far = s.roads.Far(p.x, p.z, p.lv, g.x, g.z, g.lv), t = 0; var w = new Walkers.Person { who = 29, x = p.x, z = p.z, y = p.y, lv = p.lv, turn = 1, clip = "idle" }; string trail = ""; while (t < far * 1.7f / 1.25f + 14 && !(w.lv == g.lv && Hd(w.x, w.z, g.x, g.z) < (b == "car" ? 3 : 0.55f))) { Stroll(w, g.x, g.z, g.lv, 1.25f, dt); t += dt; if ((int)(t / 6) != (int)((t - dt) / 6)) { var l = s.house.Local(w.x, w.z); trail += $" {l.X:0.0},{-l.Y:0.0}^{w.lv}"; } } if (!(w.lv == g.lv && Hd(w.x, w.z, g.x, g.z) < (b == "car" ? 3.2f : 0.6f))) { bad++; var l = s.house.Local(w.x, w.z); var e = s.house.Local(g.x, g.z); var nx = s.roads.Next(w.x, w.z, w.lv, g.x, g.z, g.lv); var ln = s.house.Local(nx.X, nx.Y); GD.Print($"  {s.name}: {a} > {b} ({e.X:0.0},{-e.Y:0.0}^{g.lv}, {far:0} m) ends {l.X:0.00},{-l.Y:0.00}^{w.lv} y {w.y - s.y:0.0} next {ln.X:0.00},{-ln.Y:0.00} |{(trail.Length > 150 ? trail[^150..] : trail)}"); } } GD.Print($"{s.name}: {legs.Count} legs"); }
-        GD.Print($"legs: {bad} of {n} bad"); GetTree().Quit();
+        GD.Print($"legs: {bad} of {n} bad"); Leave();
     }
     // --keep 1: saves in the middle of an infiltration, dies, comes back and compares; then opens every spoken line
     void Keep()
@@ -28,7 +28,7 @@ public partial class Main
             Run(2); Fail("killed"); Retry(); for (int i = 0; i < 60 && inf is not { ready: true }; i++) Run(1); if (inf == null) { GD.Print("  FAIL nothing came back"); bad++; continue; } inf.blind = true; string two = Now_(); bool ok = one == two && inf.souls.Count == people && run.saves == before + 1 && inf.souls.Any(e => e.target && !e.down); GD.Print($"{(ok ? "ok  " : "FAIL")} {id} saved [{one}]{(ok ? "" : $" came back [{two}]")} saves left {SavesLeft}"); if (!ok) bad++; Run(5); if (inf.souls.Count(e => e.down) != 2) { GD.Print("  FAIL somebody woke or fell"); bad++; } Quit();
         }
         int dumb = 0, n = 0; float all = 0; void Hear(JsonElement e) { if (e.ValueKind == JsonValueKind.Array) { if (e.GetArrayLength() == 2 && e[0].ValueKind == JsonValueKind.String && e[1].ValueKind == JsonValueKind.String && Book.GetProperty("people").TryGetProperty(e[0].GetString(), out _)) { n++; float t = voices.Say(e[0].GetString(), e[1].GetString()); all += t; if (t < 0.3f) { dumb++; GD.Print("  no voice: ", e[0], ": ", e[1]); } } else foreach (var q in e.EnumerateArray()) Hear(q); } else if (e.ValueKind == JsonValueKind.Object) foreach (var q in e.EnumerateObject()) Hear(q.Value); }
-        Hear(Book.GetProperty("missions")); Hear(Book.GetProperty("jobs")); Hear(Book.GetProperty("heists")); foreach (var l in BARK) for (int k = 0; k < 3; k++) if (voices.Say(SHOUT[k], l[k]) < 0.3f) dumb++; voices.Hush(); GD.Print($"keep: {bad} bad; {n} lines spoken, {all / 60:0.0} minutes, {dumb} without a voice"); GetTree().Quit();
+        Hear(Book.GetProperty("missions")); Hear(Book.GetProperty("jobs")); Hear(Book.GetProperty("heists")); foreach (var l in BARK) for (int k = 0; k < 3; k++) if (voices.Say(SHOUT[k], l[k]) < 0.3f) dumb++; voices.Hush(); GD.Print($"keep: {bad} bad; {n} lines spoken, {all / 60:0.0} minutes, {dumb} without a voice"); Leave();
     }
     void InfilTest(string only)
     {
@@ -67,6 +67,6 @@ public partial class Main
             }
             bool won = page == "It is done"; if (won) { good++; After(); } else Quit(); GD.Print($"{(won ? "ok  " : "BAD ")} {m.id} {w}:{log}{(won ? $"  {page}" : $"  {page}: {why}")}"); page = "";
         } }
-        GD.Print($"infil: {good} of {all}"); GetTree().Quit();
+        GD.Print($"infil: {good} of {all}"); Leave();
     }
 }

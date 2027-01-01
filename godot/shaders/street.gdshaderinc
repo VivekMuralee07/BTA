@@ -5,9 +5,23 @@ global uniform vec3 g_sun; global uniform float g_sunamt; global uniform vec3 g_
 global uniform float g_rich; // how far off the fine details reach: 0 on Low, 1 on Ultra
 global uniform float g_night; global uniform float g_wet; global uniform float g_rain; global uniform float g_clock;
 global uniform vec3 g_lamp; global uniform vec3 g_shop; global uniform vec3 g_bounce; global uniform vec4 g_indoor;
+global uniform float g_future; // 1: the city of the future, 0: the city of today
+vec3 neon(float h) { h = fract(h); return h < .42 ? vec3(.06, .72, 1.) : h < .62 ? vec3(1., .1, .5) : h < .82 ? vec3(.42, .2, 1.) : vec3(1., .46, .08); }
+float shine() { return mix(1.1, 2.6, smoothstep(.15, .8, g_night)); } // how bright built-in lights are by day and by night
 #define T(s, u) texture(s, vec2((u).x, -(u).y))
 float hash(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
+// Lines of light let into a wall: under every second ledge, up some of the edges, with a pulse that runs along. wu: metres along the wall
+vec3 strips(vec3 P, vec3 N0, float D, vec3 paint) {
+	if (abs(N0.y) > .5 || P.y < 3.) return vec3(0.);
+	float wu = abs(N0.x) > abs(N0.z) ? P.z : P.x, id = hash(floor(paint.rg * 61.) + floor(paint.b * 47.)), fl = (P.y - .13) / 3.2, n = floor(fl + .5), px = fwidth(P.y) * .75 + .002, on = step(.5, fract(n * .5 + .25 + step(.5, id) * .5));
+	float line = smoothstep(.085 + px, .065, abs(P.y - .13 - n * 3.2 + .14)) * min(1., .14 / px) * on, run = .55 + .9 * smoothstep(.86, 1., sin(wu * .22 + g_clock * (id < .5 ? 1.1 : -.8) + n * 2.) * .5 + .5);
+	return neon(id * 7.3) * line * run * shine() * smoothstep(420., 200., D); }
+// The roofs of the future make power, or are gardens
+void rooftop(vec3 P, vec3 N0, inout vec3 C, inout float R, inout float metal, inout vec3 glow) {
+	if (N0.y < .9 || P.y < 3.) return; vec2 b = floor(P.xz / 7.), q = fract(P.xz / vec2(1.1, 1.9)), fw = fwidth(P.xz) + .002, e = min(q, 1. - q) * vec2(1.1, 1.9); float pick = hash(b + 3.), far_ = smoothstep(.5, .1, fw.x);
+	if (pick < .62) { float rim = smoothstep(.05 + fw.x, .03, min(e.x, e.y)), cell = max(smoothstep(.46, .49, abs(fract(P.x / .18) - .5)), smoothstep(.46, .49, abs(fract(P.z / .18) - .5))) * smoothstep(.06, .02, fw.x); C = mix(mix(vec3(.05, .11, .24), vec3(.13, .22, .36), cell * .6), vec3(.55, .6, .65), rim * far_); R = .52; metal = 0.; glow += vec3(.05, .45, .7) * smoothstep(.96, 1., sin(g_clock * .8 + pick * 40. + P.x * .2)) * .2; }
+	else if (pick < .82) { C = mix(vec3(.07, .16, .05), vec3(.16, .27, .09), noise(P.xz * 1.7)) * (.7 + .5 * noise(P.xz * 9.)); R = .95; metal = 0.; } }
 float puddle(vec2 p) { return smoothstep(.5, .66, noise(p * .33) * .62 + noise(p * 1.15 + 7.) * .28 + noise(p * 4.3) * .1); }
 vec3 haze_at(vec3 dir) { return mix(g_haze, g_hazesun.rgb, pow(max(dot(dir, g_sun), 0.), 5.) * g_hazesun.a); }
 float haze_k(float d) { return max(smoothstep(g_fog.x, g_fog.y, d), .27 * (1. - exp(-d * .0065))); }

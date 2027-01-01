@@ -11,6 +11,11 @@ Drive, walk, ride the metro and pull off heists on Bengaluru’s real streets.
 ## Full description (4000)
 Explore an open 3D city built on the real street map of Bengaluru, from Indiranagar to Cubbon Park. Cruise down 100 Feet Road, turn into 12th Main, find the Freedom Wall, ride the metro to MG Road, pass Ulsoor Lake and Cubbon Park to Vidhana Soudha, then leave the city for the hills, the beach and the mall.
 
+A CITY OF THE FUTURE
+• Glowing roads, towers with rings and spires, solar roofs and holograms over the junctions
+• Lanes of flying pods, delivery drones and police drones
+• Prefer today’s Bengaluru? One setting switches back
+
 DRIVE
 • Cars, autos, bikes, vans and buses, each with its own weight, grip and damage
 • Moving traffic, signals and horns

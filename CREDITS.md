@@ -85,6 +85,8 @@ portrait); they do not copy the painted artwork. The QR patterns are decoration 
 Which people appear, and in what order, is partly a guess.
 
 ## Fonts, used only to draw the sign pictures
+The screens of the future city (`assets/godot_future/signs.webp`) are drawn with them too; the names and pictures on them, like the flying pods, drones and holograms, are made up for this game and belong to no real company.
+
 The metro signs of the app (`assets/godot_metro/signs.webp`) are drawn with them too; the stations, trains, symbols and advertisements are made up for this game and belong to no real company. Baloo Tamma 2 and Poppins, both under the [SIL Open Font License 1.1](https://openfontlicense.org).
 
 ## Software

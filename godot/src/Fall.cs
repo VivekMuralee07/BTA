@@ -29,6 +29,6 @@ public partial class Main
             }
             rag.End(); worstL = MathF.Max(worstL, lo); worstR = MathF.Max(worstR, hi); air = MathF.Max(air, gap); jump = MathF.Max(jump, leap); GD.Print($"fall {k} who {who}: under the ground {lo * 100:0.0} cm falling and lying, {hi * 100:0.0} cm getting up (worst {when} at {at:0.0} s), above it {gap * 100:0.0} cm, hips move {leap * 100:0.0} cm a frame ({lat})");
         }
-        GD.Print($"falls: {n}, worst {worstL * 100:0.0} cm lying, {worstR * 100:0.0} cm getting up, {air * 100:0.0} cm in the air, {jump * 100:0.0} cm a frame; {deep * 100f / frames:0.0}% of the time more than 3 cm under"); GetTree().Quit();
+        GD.Print($"falls: {n}, worst {worstL * 100:0.0} cm lying, {worstR * 100:0.0} cm getting up, {air * 100:0.0} cm in the air, {jump * 100:0.0} cm a frame; {deep * 100f / frames:0.0}% of the time more than 3 cm under"); Leave();
     }
 }

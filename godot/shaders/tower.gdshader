@@ -33,5 +33,8 @@ void fragment() {
 	if (kind < 4) { vec2 c = floor(u / s); float h = hash(c * 1.7 + seed + 3.), on = step(kind == 2 ? .52 : .56, h), all_ = smoothstep(.2, 2., max(fw.x / s.x, fw.y / s.y) * 3.); on = mix(on, .44, all_); glow *= glass * (.045 + g_night * on * mix(1.5, 2.6, fract(h * 9.)) * .55) * mix(vec3(1.2, .86, .54), vec3(.9, 1., 1.1), step(kind == 2 ? .85 : .45, fract(h * 23.)));
 		float pane = smoothstep(.5, .1, fw.x); vec2 pc = floor(u / vec2(1.5, s.y)); N = normalize(N0 + (rt * (hash(pc) - .5) + vec3(0., 1., 0.) * (hash(pc + 7.) - .5)) * .022 * glass * pane); C = mix(frame, C, glass); R = mix(.72, .07, glass); METALLIC = glass * (kind == 0 ? .5 : .22); if (kind == 0) C = mix(C, C * 1.35, glass); } else C = frame;
 	SPECULAR = mix(.35, .75, glass);
+	if (g_future > .5) { float far_ = smoothstep(2600., 900., D), id = fract(seed * .37 + paint.r * 7.);
+		if (kind < 4) { float fl = s.y * (kind == 2 ? 4. : 5.), v = kind == 1 ? 6.4 : kind == 2 ? 8.4 : 6., h_ = line(u.y, fl, .16, fw.y), v_ = line(u.x, v, .14, fw.x) * step(.35, hash(vec2(floor(u.x / v), seed))), up_ = fract(u.y * .011 - g_clock * .13 + hash(vec2(floor(u.x / v), 3.))), beat = .35 + 1.6 * smoothstep(.75, 1., up_); glow += neon(id * 3.) * h_ * shine() * 1.1 * far_ + neon(id * 3. + .45) * v_ * beat * shine() * far_; if (kind != 0) C = mix(C, mix(vec3(.5, .54, .58), vec3(.1, .12, .15), step(.55, id)) * (.5 + dot(C, vec3(.5))), .65 * (1. - glass)); R = mix(min(R, .4), R, glass); }
+		else if (kind == 6) glow = neon(id * 3.) * 2.2 * shine(); }
 #include "end.gdshaderinc"
 }

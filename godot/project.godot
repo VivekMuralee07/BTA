@@ -37,6 +37,10 @@ occlusion_culling/use_occlusion_culling=true
 environment/defaults/default_clear_color=Color(0.06, 0.1, 0.13, 1)
 mesh_lod/lod_change/threshold_pixels=1.5
 [shader_globals]
+g_future={
+"type": "float",
+"value": 1.0
+}
 g_rays={
 "type": "float",
 "value": 0.0

@@ -2,6 +2,10 @@ uniform sampler2D plaster : source_color, filter_linear_mipmap_anisotropic; unif
 // Paint on plaster that has stood in sun and rain for years. Some streets are freshly painted, others are not
 vec3 weathered(vec3 paint, vec3 P, vec3 N0, float D, out vec3 N, out float R) {
 	float wu = abs(N0.x) > abs(N0.z) ? P.z : P.x, up = abs(N0.y); vec2 q = up > .7 ? P.xz : vec2(wu, P.y);
+	if (g_future > .5) { // smooth panels with thin joints, in white, pearl, graphite and a breath of the old colour
+		float id = hash(floor(paint.rg * 61.) + floor(paint.b * 47.)), lum = dot(paint, vec3(.3, .6, .1)); vec3 base = id < .6 ? vec3(.84, .88, .92) : id < .76 ? vec3(.42, .5, .58) : id < .88 ? vec3(.1, .125, .16) : vec3(.8, .7, .58); base = mix(base, paint, .14) * (.9 + .2 * lum);
+		vec2 s = vec2(1.6, 1.0667), f = abs(fract((q - vec2(0., .13)) / s) - .5) * s, fw = fwidth(q) + .002; float gap = max(smoothstep(s.x * .5 - .012 - fw.x, s.x * .5 - .004, f.x) * min(1., .02 / fw.x), smoothstep(s.y * .5 - .012 - fw.y, s.y * .5 - .004, f.y) * min(1., .02 / fw.y)), tone = hash(floor((q - vec2(0., .13)) / s) + id * 9.);
+		N = N0; R = mix(.34, .46, tone); return base * (.94 + .1 * tone) * (1. - .6 * gap) * mix(vec3(.82), vec3(1.), smoothstep(-.2, 1.2, P.y)); }
 	float wp = T(plaster, q / 4.3).g / .36, ws = T(plaster, vec2(wu * .31, P.y * .021)).g / .36, old = smoothstep(.3, .75, noise(P.xz * .035 + 3.7)); bool close = D < 40. + 60. * g_rich; vec3 near = vec3(.5); float bare = .5; if (close) { near = mix(T(walls, q / 2.3).rgb, near, smoothstep(.75, 1., D / (40. + 60. * g_rich))); bare = T(walls, q / 3.1 + .37).g; } // far off, only the broad stains
 	vec3 wall = paint * mix(1., wp * wp, .4) * mix(1., ws * ws * ws, .4) * mix(1., near.r * 2., .85) * mix(vec3(.6, .54, .48), vec3(1.), smoothstep(-.2, 1.5, P.y));
 	float fy = (P.y - .13) / 3.2, ff = fract(fy), run = T(plaster, vec2(wu * .83 + 3.1, .37 + floor(fy) * .23)).g / .36; // soot and rain marks under every ledge
