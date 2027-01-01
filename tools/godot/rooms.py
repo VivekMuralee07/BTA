@@ -61,7 +61,9 @@ def choose(W, solid, say=print):
             return R if wide[k].contains(R) and not any(q != k and polys[q].intersection(R).area > .3 for q in tree.query(R)) else None
         for k in mine:
             b = every[k]; rnd = random.Random(b['s'] * 7 + 3); out, used = [], []; faces = [i for i, e in enumerate(b['e']) if e == 1] or ([] if b['k'] else [i for i, e in enumerate(b['e']) if e == 0]); shops += b['k'] > 0
-            for i in faces:
+            # A home whose street side is too narrow or blocked has its door at the side
+            for i in faces + ([] if b['k'] else [i for i, e in enumerate(b['e']) if e == 0 and i not in faces]):
+                if out and i not in faces: break
                 L = frame(b, i, 0)[3]; at = 0.0
                 while at < L - 4.9 and len(out) < (4 if b['k'] else 1):
                     order = list(SHOPS if b['k'] else HOMES)
