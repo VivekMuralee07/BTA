@@ -20,6 +20,23 @@ public sealed class Walls
     {
         hits.Clear(); foreach (var s in Near(x - r, z - r, x + r, z + r)) { if (s.height < min) continue; float ex = s.bx - s.ax, ez = s.bz - s.az, l2 = ex * ex + ez * ez, t = l2 > 0 ? Math.Clamp(((x - s.ax) * ex + (z - s.az) * ez) / l2, 0, 1) : 0, dx = x - (s.ax + ex * t), dz = z - (s.az + ez * t), d = MathF.Sqrt(dx * dx + dz * dz), depth = r + s.r - d; if (depth > 0 && d > 1e-6f) hits.Add(new(dx / d, dz / d, depth)); } return hits;
     }
+    // Every wall a vehicle's own outline overlaps: which way out, how far, and where along the vehicle it touches. (ox, oz) is where the vehicle was before, so that it is always put back on the side it came from
+    public readonly record struct Touch(float nx, float nz, float depth, float at); readonly List<Touch> touches = new(16);
+    public List<Touch> Box(float x, float z, float yaw, float hw, float hl, float ox, float oz)
+    {
+        touches.Clear(); float s = MathF.Sin(yaw), c = MathF.Cos(yaw), ex = MathF.Abs(s) * hl + MathF.Abs(c) * hw, ez = MathF.Abs(c) * hl + MathF.Abs(s) * hw; foreach (var w in Near(x - ex, z - ez, x + ex, z + ez))
+        {
+            // the wall as the vehicle sees it: u to its side, f ahead
+            float au = (w.ax - x) * c - (w.az - z) * s, af = (w.ax - x) * s + (w.az - z) * c, bu = (w.bx - x) * c - (w.bz - z) * s, bf = (w.bx - x) * s + (w.bz - z) * c, du = bu - au, df = bf - af, len = MathF.Sqrt(du * du + df * df), W = hw + w.r, F = hl + w.r;
+            if (len < 0.02f) { if (MathF.Abs(au) >= W || MathF.Abs(af) >= F) continue; float qu = Math.Clamp(au, -hw, hw), qf = Math.Clamp(af, -hl, hl), gu = qu - au, gf = qf - af, g = MathF.Sqrt(gu * gu + gf * gf); if (g >= w.r && g > 1e-4f) continue; float d, nu, nf; if (g > 1e-4f) { d = w.r - g; nu = gu / g; nf = gf / g; } else if (W - MathF.Abs(au) < F - MathF.Abs(af)) { d = W - MathF.Abs(au); nu = au > 0 ? -1 : 1; nf = 0; } else { d = F - MathF.Abs(af); nu = 0; nf = af > 0 ? -1 : 1; } touches.Add(new(nu * c + nf * s, -nu * s + nf * c, d, qf)); continue; }
+            float t0 = 0, t1 = 1; bool Cut(float p, float d, float m) { if (MathF.Abs(d) < 1e-7f) return MathF.Abs(p) < m; float a = (-m - p) / d, b = (m - p) / d; if (a > b) (a, b) = (b, a); t0 = MathF.Max(t0, a); t1 = MathF.Min(t1, b); return t0 < t1; } if (!Cut(au, du, W) || !Cut(af, df, F)) continue;
+            float mu = -df / len, mf = du / len, side = (ox - w.ax) * (mu * c + mf * s) + (oz - w.az) * (-mu * s + mf * c); if (side < 0) { mu = -mu; mf = -mf; } float dn = MathF.Abs(mu) * hw + MathF.Abs(mf) * hl + w.r + (au * mu + af * mf); if (dn <= 0) continue;
+            float u0 = au + du * t0, u1 = au + du * t1, f0 = af + df * t0, f1 = af + df * t1; if (u0 > u1) (u0, u1) = (u1, u0); if (f0 > f1) (f0, f1) = (f1, f0); float best = dn, bn = mu, bm = mf, at = MathF.Abs(mf) < 0.06f ? (f0 + f1) / 2 : mf > 0 ? -hl : hl;
+            if (dn > 0.5f && (t0 > 0 || t1 < 1)) { void Try(float d, float nu, float nf, float f) { if (d < best) { best = d; bn = nu; bm = nf; at = f; } } Try(u1 + hw, 1, 0, (f0 + f1) / 2); Try(hw - u0, -1, 0, (f0 + f1) / 2); Try(f1 + hl, 0, 1, -hl); Try(hl - f0, 0, -1, hl); } // the end of a wall can be met head on
+            touches.Add(new(bn * c + bm * s, -bn * s + bm * c, best, at));
+        }
+        return touches;
+    }
     public bool Blocked(float x, float z, float r, float min = 0) => Circle(x, z, r, min).Count > 0;
     // Move a person from a to b in short steps, sliding along walls; the way taken can never cross one
     public (float x, float z) Walk(float ax, float az, float bx, float bz, float r, float min = 0.4f)
@@ -58,6 +75,7 @@ public sealed class Land
         for (int si = 0; si < strips.Count; si++) { var s = strips[si]; for (int i = 0; i + 1 < s.line.Length; i++) { Vector2 a = s.line[i], b = s.line[i + 1]; float r = s.half + 2.4f; for (int u = F(MathF.Min(a.X, b.X) - r); u <= F(MathF.Max(a.X, b.X) + r); u++) for (int v = F(MathF.Min(a.Y, b.Y) - r); v <= F(MathF.Max(a.Y, b.Y) + r); v++) { if (!cells.TryGetValue((u, v), out var c)) cells[(u, v)] = c = new(); c.Add((si, i)); } } }
         foreach (var q in h.GetProperty("pads").EnumerateArray().Concat(wide.Head.GetProperty("pads").EnumerateArray())) pads.Add(new(q.GetProperty("name").GetString(), q.GetProperty("x0").GetSingle(), q.GetProperty("z0").GetSingle(), q.GetProperty("x1").GetSingle(), q.GetProperty("z1").GetSingle(), q.GetProperty("y").GetSingle()));
         foreach (var q in h.GetProperty("parked").EnumerateArray()) parked.Add(new(q[0].GetString(), q[1].GetSingle(), q[2].GetSingle(), q[3].GetSingle(), q[4].GetString()));
+        foreach (var (a, b) in Rails) walls.Add(a.X, a.Y, b.X, b.Y, 0.06f, 0.8f);
         foreach (var s in sites) pads.Insert(0, s.pad); parked.AddRange(wide.Parked());
         { var s = h.GetProperty("spawn"); spawn = new(s.GetProperty("x").GetSingle(), s.GetProperty("yaw").GetSingle(), s.GetProperty("z").GetSingle()); }
         map = JsonDocument.Parse(Godot.FileAccess.GetFileAsBytes("res://data/map.json")).RootElement;
@@ -66,6 +84,8 @@ public sealed class Land
         foreach (var run in wide.runs) for (int i = 0; i + 2 < run.Length; i += 3) lamps.Add(new(run[i] + MathF.Sin(run[i + 2]) * 1.95f, 6.9f, run[i + 1] + MathF.Cos(run[i + 2]) * 1.95f));
         foreach (var run in map.GetProperty("poles").EnumerateArray()) foreach (var q in run.EnumerateArray().Skip(1)) { float yaw = q[2].GetSingle(); lamps.Add(new(q[0].GetSingle() / 100 + MathF.Sin(yaw) * 1.95f, 6.9f, q[1].GetSingle() / 100 + MathF.Cos(yaw) * 1.95f)); }
     }
+    // The steel rails beside hill and coast roads, by the same rule as City.Far draws them
+    public IEnumerable<(Vector2, Vector2)> Rails { get { foreach (var s in wide.Head.GetProperty("strips").EnumerateArray()) { var l = Nums(s.GetProperty("line")); var y = Nums(s.GetProperty("y")); float half = s.GetProperty("half").GetSingle(); int n = y.Length; bool hill = s.GetProperty("hill").GetBoolean(); Vector2 P(int i) => new(l[i * 2], l[i * 2 + 1]); Vector2 O(int i) { var d = (P(Math.Min(n - 1, i + 1)) - P(Math.Max(0, i - 1))).Normalized(); return new(d.Y, -d.X); } for (int i = 0; i + 1 < n; i++) if (hill || y[i] > 6) for (int e = -1; e < 2; e += 2) { if (Namma.City.LandAt(wide, P(i) + O(i) * e * (half + 9)) > y[i] - 1.6f) continue; yield return (P(i) + O(i) * e * (half + 0.9f), P(i + 1) + O(i + 1) * e * (half + 0.9f)); } } } }
     public static float[] Nums(JsonElement e) { var o = new float[e.GetArrayLength()]; int i = 0; foreach (var v in e.EnumerateArray()) o[i++] = v.ValueKind == JsonValueKind.Number ? v.GetSingle() : 0; return o; }
     static int F(float v) => (int)MathF.Floor(v / 16); static float Ease(float a, float b, float v) { float t = Math.Clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
     float Grid(float[] A, float x, float z) { int NX = nx; float u = Math.Clamp((x - x0) / CELL, 0, NX - 1.001f), v = Math.Clamp((z - Z0) / CELL, 0, NZ - 1.001f); int i = (int)u, j = (int)v, k = j * NX + i; float a = u - i, b = v - j; return a + b < 1 ? A[k] + (A[k + 1] - A[k]) * a + (A[k + NX] - A[k]) * b : A[k + NX + 1] + (A[k + NX] - A[k + NX + 1]) * (1 - a) + (A[k + 1] - A[k + NX + 1]) * (1 - b); }

@@ -62,6 +62,24 @@ public partial class Main
             foreach (var s in r.spots) { if (s.kind == "lie") into.Add(new Thing { label = "Sleep", x = s.x, z = s.z, y = s.y, lv = s.lv, r = 1.7f, of = s, then = () => Sleep(q) }); } if (r.spots.Find(s => s.kind == "sit") is Spot w) into.Add(new Thing { label = "Change clothes", x = w.x, z = w.z, y = w.y, lv = w.lv, r = 1.3f, time = 1.2f, then = () => { save.shirt = (save.shirt + 1) % Crowd.TINTS.Length; foot.shirt = save.shirt > 0 ? Crowd.TINTS[save.shirt] : Colors.White; save.Write(); } }); if (r.spots.Find(s => s.kind == "eat") is Spot e) into.Add(new Thing { label = "Eat", x = e.x, z = e.z, y = e.y, lv = e.lv, r = 1.3f, time = 2, then = () => { foot.hp = MathF.Min(100, foot.hp + 40); foot.st = 100; hud.Say("Home food", 2); } });
         }
     }
+    // Other people's houses are locked. A door gives way to three good kicks, and that is heard
+    Room kicked; int kicks; bool toldLock;
+    bool Welcome(Room r) => HOUSES.Any(h => save.homes.Contains(h.id) && rooms.Find(h.kind, h.x, h.z) == r) || run != null && (loot.claims.Contains(r) || goal is var (gx, gz) && Hd(gx, gz, r.ax, r.az) < 16);
+    void Burgle(List<Thing> into)
+    {
+        if (!foot.active) return; foreach (var v in rooms.live)
+        {
+            var r = v; if (!r.home || !r.ready || Hd(r.ax, r.az, foot.x, foot.z) > 14) continue;
+            if (r == rooms.inside) { if (r.broken && !r.looted && r.spots.Find(s => s.kind is "lie" or "sit") is Spot s) { var side = r.World(r.Local(s.x, s.z).X * 0.5f, r.Local(s.x, s.z).Y * 0.8f); into.Add(new Thing { label = "Take the valuables", x = side.X, z = side.Y, y = s.y, lv = s.lv, r = 2, time = 2.4f, then = () => { r.looted = true; loot.Swag(300 + U.R.Next(12) * 100 + (r.up > 0 ? 900 : 0)); hud.Say("It is yours when nobody is looking for you any more", 3); } }); } continue; }
+            if (r.broken || Welcome(r) || HOUSES.Any(h => rooms.Find(h.kind, h.x, h.z) == r)) continue; var f = r.Front(0.55f); if (Hd(f.X, f.Y, foot.x, foot.z) > 2.2f) continue; if (!toldLock) { toldLock = true; hud.Say("Locked. You can break in, but somebody may hear it and call the police", 4); }
+            into.Add(new Thing { label = kicked == r && kicks > 0 ? $"Kick the door, {3 - kicks} more" : "Break in", x = f.X, z = f.Y, y = land.Foot(f.X, f.Y), r = 1.5f, then = () => Kick(r, f) });
+        }
+    }
+    void Kick(Room r, Vector2 f)
+    {
+        if (foot.busy != null || foot.act != null || r.broken) return; if (kicked != r) { kicked = r; kicks = 0; } var d = r.World(r.dx, 0); foot.yaw = MathF.Atan2(d.X - foot.x, d.Y - foot.z); foot.Attack(new(), foot.yaw, true, new()); kicks++; offerT = 0.5f; audio.Play("bump", 0.9f); rig.shake = MathF.Max(rig.shake, 0.05f); Buzz(35);
+        if (kicks < 3) return; kicks = 0; r.broken = true; r.looted = false; audio.Play("crash", 0.5f); rig.shake = MathF.Max(rig.shake, 0.1f); hud.Say("The door is open", 2); police.Crime("house", foot.x, foot.z);
+    }
     void Sleep(House h)
     {
         if (police.level > 0) { hud.Say("You cannot sleep with the police outside", 3); return; } save.home = h.id; save.Write(); string next = hud.opt["Time"] != "Auto" ? "You slept" : weather.At is > 0.45f and < 0.94f ? "Morning" : "Night"; board.Fade(next, "The game is saved", () => { foot.hp = foot.st = 100; weather.Skip(next == "Morning" ? "day" : "night"); });

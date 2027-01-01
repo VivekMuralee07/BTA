@@ -50,13 +50,22 @@ public sealed class Car
         // Sideways grip kills the slide, up to what the tyres can hold; turning is capped by grip so the car runs wide instead of spinning
         float grip = fly ? 0 : (inp.hand > 0 ? GRIP_HAND : hold) * mu; if (v.k.two && !fly && abs > 7 && (inp.hand > 0 && MathF.Abs(steer) > 0.12f || MathF.Abs(r) > 3.4f)) { if ((down += dt) > 0.45f) { down = 0; onSlide?.Invoke(); } } else down = MathF.Max(0, down - dt); slip = MathF.Abs(r); r -= U.Clamp(r * 12 * dt, -grip * dt, grip * dt); float cap = (inp.hand > 0 ? 14 : hold) * mu / MathF.Max(MathF.Abs(f), 2), want = U.Clamp(f * MathF.Tan(steer) / D.@base, -cap, cap);
         if (!fly) v.w += (-want - v.w) * U.Damp((inp.hand > 0 ? 5 : 10) * mu, dt); lateral += (want * f - lateral) * U.Damp(8, dt); accel += ((f - f0) / dt - accel) * U.Damp(8, dt);
-        v.vx = f * sin - r * cos; v.vz = f * cos + r * sin; v.yaw += v.w * dt; v.x += v.vx * dt; v.z += v.vz * dt; Collide(); Vertical(Lie(), dt);
+        v.vx = f * sin - r * cos; v.vz = f * cos + r * sin; Move(dt); Vertical(Lie(), dt);
         sin = MathF.Sin(v.yaw); cos = MathF.Cos(v.yaw); speed = v.vx * sin + v.vz * cos; if (sf > 0 && !fly && MathF.Abs(speed) + (inp.gas > 0 ? 3 : 0) > 4) onDust?.Invoke(sf, MathF.Abs(speed), dt); spin = (spin + speed / D.wheel * dt * (inp.hand > 0 ? 0.1f : 1)) % MathF.Tau; Springs(sin, cos, dt); v.brake = braking;
     }
-    void Collide()
+    // The whole outline of the body meets the walls, not a few circles: no corner sticks through a divider
+    void Collide(float ox, float oz)
     {
-        bump *= 0.9f; float R = v.k.hw * 0.977f;
-        foreach (float o in v.k.offs) { float s = MathF.Sin(v.yaw), c = MathF.Cos(v.yaw); foreach (var (nx, nz, depth) in land.walls.Circle(v.x + s * o, v.z + c * o, R)) { v.x += nx * depth; v.z += nz * depth; float vn = v.vx * nx + v.vz * nz; if (vn >= 0) continue; v.vx -= 1.2f * vn * nx; v.vz -= 1.2f * vn * nz; float tx = -nz, tz = nx, vt = v.vx * tx + v.vz * tz, loss = U.Clamp(vt, vn * 0.25f, -vn * 0.25f); v.vx -= loss * tx; v.vz -= loss * tz; float arm = o * (c * nx - s * nz); v.w = U.Clamp(v.w - vn * arm * 0.22f, -2.5f, 2.5f); bump = MathF.Max(bump, -vn); Hit(v.x + s * o - nx * R, v.z + c * o - nz * R, nx, nz, -1.2f * vn); } }
+        float s = MathF.Sin(v.yaw), c = MathF.Cos(v.yaw); for (int turn = 0; turn < 4; turn++)
+        {
+            Walls.Touch best = default; foreach (var q in land.walls.Box(v.x, v.z, v.yaw, v.k.hw, v.k.hl, ox, oz)) if (q.depth > best.depth) best = q; if (best.depth <= 0.001f) return; var (nx, nz, depth, o) = best; v.x += nx * depth; v.z += nz * depth; float vn = v.vx * nx + v.vz * nz; if (vn >= 0) continue;
+            v.vx -= 1.2f * vn * nx; v.vz -= 1.2f * vn * nz; float tx = -nz, tz = nx, vt = v.vx * tx + v.vz * tz, loss = U.Clamp(vt, vn * 0.25f, -vn * 0.25f); v.vx -= loss * tx; v.vz -= loss * tz; float arm = o * (c * nx - s * nz); v.w = U.Clamp(v.w - vn * arm * 0.22f, -2.5f, 2.5f); bump = MathF.Max(bump, -vn); Hit(v.x + s * o - nx * v.k.hw, v.z + c * o - nz * v.k.hw, nx, nz, -1.2f * vn);
+        }
+    }
+    // In short steps, so that nothing is jumped over, and never to the other side of a wall
+    void Move(float dt)
+    {
+        bump *= 0.9f; int n = Math.Clamp((int)MathF.Ceiling(U.Hyp(v.vx, v.vz) * dt / 0.22f), 1, 6); float h = dt / n; for (int i = 0; i < n; i++) { float ox = v.x, oz = v.z, yaw = v.yaw; v.yaw += v.w * h; v.x += v.vx * h; v.z += v.vz * h; Collide(ox, oz); if (land.walls.Clear(ox, oz, v.x, v.z, 0) < 1) { v.x = ox; v.z = oz; v.yaw = yaw; v.vx *= -0.1f; v.vz *= -0.1f; v.w = 0; } }
     }
     void Springs(float sin, float cos, float dt)
     {

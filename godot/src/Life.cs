@@ -81,6 +81,22 @@ public partial class Main
         }
         save.money = money; GetTree().Quit();
     }
+    // --lock "x,z": another person's house stays shut until it is broken open, lets one out again, and a shop opens by itself
+    void LockTest(string at)
+    {
+        ready = false; const float dt = 1 / 60f; if (!foot.active) Door(); var v = at.Split(',').Select(float.Parse).ToArray(); rooms.sync = true; rooms.welcome = Welcome; int bad = 0; void Run(float s, float y = 0) { for (int i = 0; i < s * 60; i++) { rig.yaw = foot.yaw; Sim(default, (0, y, false), dt); rooms.Update(dt, foot.x, foot.z, foot, walkers.list); if (i % 20 == 0) { loot.extra.Clear(); Burgle(loot.extra); } loot.Update(dt, Ex, Ez); } }
+        foreach (string kind in new[] { "home1", "home2", "duplex1", "duplex2", "kirana", "cafe" })
+        {
+            foreach (var r in rooms.all.Where(r => r.name == kind).OrderBy(r => U.Hyp(r.ax - v[0], r.az - v[1])).Take(5))
+            {
+                police.Reset(); var f = r.Front(1.1f); foot.Start(f.X, f.Y, r.yaw + MathF.PI); foot.busy = null; for (int i = 0; i < 60 && !r.ready; i++) { foot.x = foot.px = f.X; foot.z = foot.pz = f.Y; Run(0.1f); } foot.x = foot.px = f.X; foot.z = foot.pz = f.Y; foot.yaw = r.yaw + MathF.PI; Run(1.2f, -1); bool shut = rooms.inside != r; int money = loot.hot, n = 0; string said = "";
+                if (r.home) { foot.x = foot.px = f.X; foot.z = foot.pz = f.Y; for (; n < 6 && !r.broken; n++) { foot.yaw = r.yaw + MathF.PI; Run(0.4f); var t = loot.At(); said += (t?.label ?? "nothing") + ", "; loot.Use(); Run(1.2f); } foot.x = foot.px = f.X; foot.z = foot.pz = f.Y; foot.yaw = r.yaw + MathF.PI; Run(1.3f, -1); }
+                bool got = rooms.inside == r; if (r.home && got) { Run(0.4f); var t = loot.extra.Find(t => t.label == "Take the valuables"); if (t != null) { foot.x = foot.px = t.x; foot.z = foot.pz = t.z; foot.y = t.y; foot.lv = t.lv; Run(0.4f); said += loot.At()?.label; loot.Use(); Run(3); } var b = r.World(r.dx, -1.2f); foot.Start(b.X, b.Y, r.yaw); Run(1.5f, -1); }
+                bool sale = HOUSES.Any(h => rooms.Find(h.kind, h.x, h.z) == r); bool left = !r.home || rooms.inside != r, ok = sale ? shut && !got : r.home ? shut && got && left && loot.hot > money : got || !shut; if (!ok) bad++; GD.Print($"lock {kind} {r.ax:0},{r.az:0}: ready {r.ready}, stays shut {shut}, {n} kicks [{said}], got in {got}, took {loot.hot - money}, out again {left}, police {police.level}{(police.Pending ? " called" : "")} {(ok ? "ok" : "BAD")}");
+            }
+        }
+        GD.Print($"locks: {bad} bad"); GetTree().Quit();
+    }
     // --- A street festival: a cloth roof, strings of lamps and marigolds, drummers and people dancing. Every day at another place
     static readonly (string where, float x, float z)[] FAIRS = { ("Indiranagar", -60, 20), ("MG Road", -3726, -592), ("the park", -5130, -520), ("the lake", -2512, -1560), ("Halasuru", -1700, -620), ("Commercial Street", -3600, -1270) };
     Node3D fair; Place3 fairAt; string fairName = ""; readonly List<Walkers.Person> fairFolk = new(); bool fairTold; StandardMaterial3D bulbs;
@@ -123,7 +139,7 @@ public partial class Main
     }
     void Life(float dt)
     {
-        loot.onSong ??= music.Song; hornT -= dt; callT -= dt; if ((lifeT -= dt) < 0) { lifeT = 0.25f; Halls(); Boards(); Fair(); danger = Danger(); int near = 0; foreach (var w in walkers.list) if (!w.animal && Hd(w.x, w.z, Ex, Ez) < 18) near++; audio.Folk = MathF.Min(1, near / 14f) * (hallSize > 0.05f && inf == null ? 1.3f : 1); }
+        loot.onSong ??= music.Song; rooms.welcome ??= Welcome; hornT -= dt; callT -= dt; if ((lifeT -= dt) < 0) { lifeT = 0.25f; Halls(); Boards(); Fair(); danger = Danger(); int near = 0; foreach (var w in walkers.list) if (!w.animal && Hd(w.x, w.z, Ex, Ez) < 18) near++; audio.Folk = MathF.Min(1, near / 14f) * (hallSize > 0.05f && inf == null ? 1.3f : 1); }
         var M = land.metro; audio.Train(M.Here, M.Speed, M.Near, trip != null); music.Update(dt, film != null ? 0.45f : danger, hud.opt["Music"] != "Off" && hud.opt["Sound"] == "On", voices.Talking);
     }
 }

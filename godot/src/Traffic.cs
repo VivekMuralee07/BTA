@@ -148,7 +148,15 @@ public sealed partial class Traffic
         if (best == 0) return; v.aim = v.side + best; v.past = v.s + f + o.k.reach + v.k.hl + 2;
     }
 
-    void Walls(Veh b) { foreach (float o in b.k.offs) foreach (var (nx, nz, d) in land.walls.Circle(b.x + MathF.Sin(b.yaw) * o, b.z + MathF.Cos(b.yaw) * o, b.k.hw * 0.98f)) { b.x += nx * d; b.z += nz * d; float px = MathF.Sin(b.yaw) * o - nx * b.k.hw, pz = MathF.Cos(b.yaw) * o - nz * b.k.hw, vn = (b.vx + b.w * pz) * nx + (b.vz - b.w * px) * nz; if (vn >= 0) continue; float arm = pz * nx - px * nz, J = -1.2f * vn / (1 / b.k.m + arm * arm / b.k.spin); Impulse(b, px, pz, nx * J, nz * J); Damage(b, b.x + px, b.z + pz, nx, nz, J / b.k.m); } }
+    void Walls(Veh b)
+    {
+        float ox = b.hx2 == 0 && b.hz2 == 0 || U.Hyp(b.hx2 - b.x, b.hz2 - b.z) > 3 ? b.x : b.hx2, oz = ox == b.x ? b.z : b.hz2; for (int turn = 0; turn < 3; turn++)
+        {
+            Namma.Walls.Touch best = default; foreach (var q in land.walls.Box(b.x, b.z, b.yaw, b.k.hw, b.k.hl, ox, oz)) if (q.depth > best.depth) best = q; if (best.depth <= 0.001f) break; var (nx, nz, d, o) = best; b.x += nx * d; b.z += nz * d;
+            float px = MathF.Sin(b.yaw) * o - nx * b.k.hw, pz = MathF.Cos(b.yaw) * o - nz * b.k.hw, vn = (b.vx + b.w * pz) * nx + (b.vz - b.w * px) * nz; if (vn >= 0) continue; float arm = pz * nx - px * nz, J = -1.2f * vn / (1 / b.k.m + arm * arm / b.k.spin); Impulse(b, px, pz, nx * J, nz * J); Damage(b, b.x + px, b.z + pz, nx, nz, J / b.k.m);
+        }
+        if (land.walls.Clear(ox, oz, b.x, b.z, 0) < 1) { b.x = ox; b.z = oz; b.vx *= -0.1f; b.vz *= -0.1f; } b.hx2 = b.x; b.hz2 = b.z;
+    }
     static void Impulse(Veh b, float px, float pz, float jx, float jz) { b.vx += jx / b.k.m; b.vz += jz / b.k.m; b.w = U.Clamp(b.w + (pz * jx - px * jz) / b.k.spin, -7, 7); }
     void Slide(Veh b, float dt)
     {

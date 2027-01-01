@@ -99,6 +99,6 @@ public sealed class City
         }
         foreach (var p in w.Head.GetProperty("pads").EnumerateArray()) { float F(string k) => p.GetProperty(k).GetSingle(); float x0 = F("x0"), x1 = F("x1"), z0 = F("z0"), z1 = F("z1"), y = F("y"); var k = new Maker(true, false); k.Quad(new(x0, y, z1), new(x1, y, z1), new(x1, y, z0), new(x0, y, z0), Vector3.Up, x0 / 2.4f, -z1 / 2.4f, x1 / 2.4f, -z0 / 2.4f); Put("foot", k.Mesh_(M("foot")), 0, 900); var e = new Maker(true, false); e.Ribbon(new[] { x1 - 5, z0, x0, z0, x0, z1, x1 - 5, z1 }, 0.18f, y - 3, y + 0.75f, 2); Put("median", e.Mesh_(M("median")), 0, 900, true); } return o;
     }
-    static float LandAt(Wide w, Vector2 p) { int i = Math.Clamp((int)((p.X - Land.X0) / 10), 0, w.NX - 1), j = Math.Clamp((int)((p.Y - Land.Z0) / 10), 0, w.NZ - 1); return w.H[j * w.NX + i] / 100f; }
+    public static float LandAt(Wide w, Vector2 p) { int i = Math.Clamp((int)((p.X - Land.X0) / 10), 0, w.NX - 1), j = Math.Clamp((int)((p.Y - Land.Z0) / 10), 0, w.NZ - 1); return w.H[j * w.NX + i] / 100f; }
     public static void Stand(Always a, Node3D into) { var n = new Node3D { Name = "Always" }; into.AddChild(n); foreach (var (_, m, _, from, to, cast) in a.parts) n.AddChild(new MeshInstance3D { Mesh = m, VisibilityRangeBegin = from, VisibilityRangeEnd = to, CastShadow = cast ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off }); a.parts.Clear(); }
 }
