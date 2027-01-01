@@ -72,7 +72,7 @@ Answer truthfully; the rating comes out by itself, probably for older teenagers 
 |---|---|
 | Violence | Yes: fist fights, gunfights and contracts to kill invented crime bosses, with people who look real |
 | Violence against people who are not fighting | Yes, it is possible, and the police react |
-| Blood | No |
+| Blood | Yes: on people who are hit by a vehicle or a bullet, and on the ground. It can be turned off in the menu |
 | Sexual content or nudity | No |
 | Bad language | No |
 | Drugs | No |
