@@ -19,9 +19,9 @@ public static class Bake
         var pool = new Dictionary<(string, int, string, bool, int, int), List<float>>(); int plain = 0; var land = new Land(); var old = new Land(false);
         foreach (var e in p.Head.GetProperty("nodes").EnumerateArray())
         {
-            string role = e.GetProperty("r").GetString(), m = e.GetProperty("m").GetString(); int g = e.GetProperty("g").GetInt32(); bool cast = e.GetProperty("cast").GetInt32() == 1; if (role is "land" or "landfar") continue; // the land is made from its heights when the game starts (City.Far)
-            if (role == "detail" && m == "wall") { Blocks(p, geos[g], Mat("wall"), q => Add(role, q, cast)); plain++; continue; }
-            if (!e.TryGetProperty("n", out var cnt)) { Add(role, new MeshInstance3D { Mesh = Shape(g, m) }, cast && role != "skyline"); plain++; if (role == "skyline") Hide(p, geos[g], Group("occluders"), root); continue; }
+            string role = e.GetProperty("r").GetString(), m = e.GetProperty("m").GetString(); int g = e.GetProperty("g").GetInt32(); bool cast = e.GetProperty("cast").GetInt32() == 1; if (role == "detail" && m is "leaves" or "blossom") cast = false; if (role is "land" or "landfar") continue; // the land is made from its heights when the game starts (City.Far)
+            if (role == "detail" && m == "wall") { Blocks(p, geos[g], Mat("wall"), (q, big) => Add(role, q, cast && big)); plain++; continue; }
+            if (!e.TryGetProperty("n", out var cnt)) { if (role == "skyline") foreach (var part in Cut(Shape(g, m), 400)) Add(role, new MeshInstance3D { Mesh = part }, false); else Add(role, new MeshInstance3D { Mesh = Shape(g, m) }, cast); plain++; if (role == "skyline") Hide(p, geos[g], Group("occluders"), root); continue; }
             int n = cnt.GetInt32(); var f = p.Get<float>(e.GetProperty("f").GetInt32(), n * 12).ToArray(); var c = p.Get<byte>(e.GetProperty("c").GetInt32(), n * 4); float cell = role is "tree" or "wild" ? WOOD : role == "side" ? WOOD * 3 : 100;
             bool country = g >= COUNTRY; for (int i = 0; i < n; i++) { if (plots.Any(s => s.Inside(f[i * 12 + 3], f[i * 12 + 11]))) { gone++; continue; } if (g == 231 && f[i * 12 + 3] < -540) { gone++; continue; } if ((role is "tree" or "side") && !country && f[i * 12 + 11] < -860 && land.metro.Dist(f[i * 12 + 3], f[i * 12 + 11]) < 7) { gone++; continue; } if (country && f[i * 12 + 3] < -290) { float x = f[i * 12 + 3], z = f[i * 12 + 11]; if (land.Town(x, z) < 48) { gone++; continue; } f[i * 12 + 7] += land.Raw(x, z) - old.Raw(x, z); } var k = (role, g, m, cast, Mathf.FloorToInt(f[i * 12 + 3] / cell), Mathf.FloorToInt(f[i * 12 + 11] / cell)); if (!pool.TryGetValue(k, out var l)) pool[k] = l = new(); for (int j = 0; j < 12; j++) l.Add(f[i * 12 + j]); for (int j = 0; j < 4; j++) l.Add(c[i * 4 + j] / 255f); }
         }
@@ -49,9 +49,20 @@ public static class Bake
         Vector3 A = new(0, 0, 0), D = new(1, 0, 0), E = new(0, 0, 1), F = new(1, 0, 1), U = Vector3.Up; Q(E, F, F + U, E + U, Vector3.Back); Q(A, E, E + U, A + U, Vector3.Left); Q(F, D, D + U, F + U, Vector3.Right); Q(E + U, F + U, D + U, A + U, U); Q(A, D, F, E, -U);
         var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = v.ToArray(); a[(int)Mesh.ArrayType.Normal] = n.ToArray(); a[(int)Mesh.ArrayType.Color] = Enumerable.Repeat(Colors.White, v.Count).ToArray(); a[(int)Mesh.ArrayType.Index] = ix.ToArray(); var o = new ArrayMesh(); o.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a); return o;
     }
+    // A wide thing in squares, so that only the squares in view are drawn
+    static IEnumerable<ArrayMesh> Cut(ArrayMesh m, float wide)
+    {
+        var a = m.SurfaceGetArrays(0); var v = a[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var ix = a[(int)Mesh.ArrayType.Index].AsInt32Array();
+        foreach (var g in Enumerable.Range(0, ix.Length / 3).GroupBy(t => { var c = (v[ix[t * 3]] + v[ix[t * 3 + 1]] + v[ix[t * 3 + 2]]) / 3; return (MathF.Floor(c.X / wide), MathF.Floor(c.Z / wide)); }))
+        {
+            var all = g.SelectMany(t => new[] { ix[t * 3], ix[t * 3 + 1], ix[t * 3 + 2] }).ToArray(); var keep = all.Distinct().ToArray(); var to = new Dictionary<int, int>(); for (int i = 0; i < keep.Length; i++) to[keep[i]] = i; var o = new Godot.Collections.Array(); o.Resize((int)Mesh.ArrayType.Max); T[] Pick<T>(T[] s, int n) => keep.SelectMany(k => s.AsSpan(k * n, n).ToArray()).ToArray();
+            for (int i = 0; i < a.Count; i++) switch (a[i].VariantType) { case Variant.Type.PackedVector3Array: o[i] = Pick(a[i].AsVector3Array(), 1); break; case Variant.Type.PackedVector2Array: o[i] = Pick(a[i].AsVector2Array(), 1); break; case Variant.Type.PackedColorArray: o[i] = Pick(a[i].AsColorArray(), 1); break; case Variant.Type.PackedFloat32Array: { var s = a[i].AsFloat32Array(); o[i] = Pick(s, s.Length / v.Length); break; } case Variant.Type.PackedInt32Array: o[i] = all.Select(k => to[k]).ToArray(); break; }
+            var r = new ArrayMesh(); r.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, o); r.SurfaceSetMaterial(0, m.SurfaceGetMaterial(0)); yield return r;
+        }
+    }
     static ArrayMesh block; static int boxes, odds;
     // The thousands of little boxes on the walls of a square: found again among the triangles, and kept as one shape with a list of places
-    static void Blocks(Pack p, JsonElement g, Material wall, Action<GeometryInstance3D> add)
+    static void Blocks(Pack p, JsonElement g, Material wall, Action<GeometryInstance3D, bool> add)
     {
         if (block == null) { block = Block(); block.SurfaceSetMaterial(0, wall); ResourceSaver.Save(block, "res://gen/block.res"); block.TakeOverPath("res://gen/block.res"); }
         int n = g.GetProperty("n").GetInt32(); var v = p.V3(g.GetProperty("pos"), n); var c = p.Get<byte>(g.GetProperty("col").GetInt32(), n * 4); var buf = new List<float>(); var rest = new List<int>(); bool Same(Vector3 a, Vector3 b) => a.DistanceSquaredTo(b) < 0.0004f;
@@ -62,8 +73,10 @@ public static class Bake
             if (q + 11 < n) { Vector3 E = v[q], F = v[q + 1], F1 = v[q + 2], E1 = v[q + 3], A = v[q + 4], A1 = v[q + 7], D = v[q + 9]; if (Same(v[q + 5], E) && Same(v[q + 6], E1) && Same(v[q + 8], F) && Same(v[q + 11], F1)) { Vector3 x = D - A, y = A1 - A, z = E - A; if (z.LengthSquared() > 1e-6f && x.LengthSquared() > 1e-6f && y.Y > 0.02f && MathF.Abs(x.Y) < 0.02f) { buf.AddRange(new[] { x.X, y.X, z.X, A.X, x.Y, y.Y, z.Y, A.Y, x.Z, y.Z, z.Z, A.Z, c[q * 4] / 255f, c[q * 4 + 1] / 255f, c[q * 4 + 2] / 255f, 1 }); q += 12; boxes++; continue; } } }
             rest.Add(q); q += 4; odds++;
         }
-        if (buf.Count > 0) add(new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = block, InstanceCount = buf.Count / 16, Buffer = buf.ToArray() } });
-        if (rest.Count > 0) { var a = p.Arrays(g); var V = (Vector3[])a[(int)Mesh.ArrayType.Vertex]; var N = (Vector3[])a[(int)Mesh.ArrayType.Normal]; var C = (Color[])a[(int)Mesh.ArrayType.Color]; var o = new Godot.Collections.Array(); o.Resize((int)Mesh.ArrayType.Max); var I = new List<int>(); T[] Pick<T>(T[] s) => rest.SelectMany(q => new[] { s[q], s[q + 1], s[q + 2], s[q + 3] }).ToArray(); o[(int)Mesh.ArrayType.Vertex] = Pick(V); o[(int)Mesh.ArrayType.Normal] = Pick(N); o[(int)Mesh.ArrayType.Color] = Pick(C); for (int k = 0; k < rest.Count; k++) { int b = k * 4; I.AddRange(new[] { b, b + 2, b + 1, b, b + 3, b + 2 }); } o[(int)Mesh.ArrayType.Index] = I.ToArray(); var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, o, null, null, Mesh.ArrayFormat.FlagCompressAttributes); m.SurfaceSetMaterial(0, wall); add(new MeshInstance3D { Mesh = m }); }
+        // Only what stands out far enough to be seen as a shadow throws one: sunshades, balconies, pillars. Sills, ledges and pipes were half the work of all shadows
+        bool Big(int i) { float L(int k) => new Vector3(buf[i + k], buf[i + k + 4], buf[i + k + 8]).Length(); return L(2) > 0.28f && L(0) > 0.3f; }
+        foreach (var l in Enumerable.Range(0, buf.Count / 16).GroupBy(i => Big(i * 16))) { var b = l.SelectMany(i => buf.GetRange(i * 16, 16)).ToArray(); add(new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = block, InstanceCount = b.Length / 16, Buffer = b } }, l.Key); }
+        if (rest.Count > 0) { var a = p.Arrays(g); var V = (Vector3[])a[(int)Mesh.ArrayType.Vertex]; var N = (Vector3[])a[(int)Mesh.ArrayType.Normal]; var C = (Color[])a[(int)Mesh.ArrayType.Color]; var o = new Godot.Collections.Array(); o.Resize((int)Mesh.ArrayType.Max); var I = new List<int>(); T[] Pick<T>(T[] s) => rest.SelectMany(q => new[] { s[q], s[q + 1], s[q + 2], s[q + 3] }).ToArray(); o[(int)Mesh.ArrayType.Vertex] = Pick(V); o[(int)Mesh.ArrayType.Normal] = Pick(N); o[(int)Mesh.ArrayType.Color] = Pick(C); for (int k = 0; k < rest.Count; k++) { int b = k * 4; I.AddRange(new[] { b, b + 2, b + 1, b, b + 3, b + 2 }); } o[(int)Mesh.ArrayType.Index] = I.ToArray(); var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, o, null, null, Mesh.ArrayFormat.FlagCompressAttributes); m.SurfaceSetMaterial(0, wall); add(new MeshInstance3D { Mesh = m }, true); }
     }
     // Every third leaf card, as five solid scraps with together about as much leaf as the cards they stand for
     static Vector3[] Clusters(Pack p, JsonElement g)
