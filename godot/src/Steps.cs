@@ -63,6 +63,7 @@ public partial class Main
                 } break;
             }
             case "lose": { int lv = (int)Num(q, "level", 1); if (Yes(q, "loud") && !run.loud && police.level == 0 || Yes(q, "if") && police.level == 0) break; police.idle = false; police.cap = Math.Clamp(lv + (Dif.name == "Hard" ? 1 : 0), 1, 3); if (police.level < lv) police.Call(lv, Str(q, "cry", "The police are after you")); break; }
+            case "mount": { var p = Where(q.GetProperty("at")); var old = traffic.Tagged("race"); if (old != null && old != car.v) traffic.Drop(old); var s = traffic.Reach(p.x, p.z); traffic.Sweep(s.x, s.z, 9); Seat(traffic.Stand(Str(q, "kind"), Str(q, "color"), s.x, s.z, Num(q, "yaw"), "race")); rig.snap = true; break; }
             case "race":
             {
                 n.gates = q.GetProperty("gates").EnumerateArray().Select(g => traffic.Reach(g[0].GetSingle(), g[1].GetSingle())).ToArray(); var f = q.GetProperty("from"); var line = nav.Route(f[0].GetSingle(), f[1].GetSingle(), null, n.gates[0].x, n.gates[0].z, false); Vector2 L(int i) => line[Math.Min(line.Length - 1, i)]; Vector2 a = L(3), b = L(6); float yaw = U.YawOf(a, b); foreach (var v in traffic.moving.ToList()) if (v.plan == null && Hd(v.x, v.z, a.X, a.Y) < 45) traffic.Drop(v);
@@ -79,7 +80,7 @@ public partial class Main
         hintText = counted = ""; barV = -1; var q = n.q; string mine = Str(q, "mine"); float mx = Ex, mz = Ez, my = foot.active ? foot.y : car.v.y;
         switch (n.act)
         {
-            case "talk": return null; case "wait": return (n.t -= dt) <= 0 ? "" : null; case "as": return n.done ? "" : null;
+            case "mount": return ""; case "talk": return null; case "wait": return (n.t -= dt) <= 0 ? "" : null; case "as": return n.done ? "" : null;
             case "go":
             {
                 var p = n.p; string by = Str(q, "by"); if (by == "any") by = null; if (mine != null && (foot.active || car.v.tag != mine)) { Back(n, mine); return null; }

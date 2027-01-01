@@ -67,6 +67,7 @@ public partial class Main
     {
         var I = inf; foreach (var a in I.acts) { var q = a.q; bool can = !(a.done && !Yes(q, "again")) && All(q, "need") && !(Get(q, "not", out var no) && Has_(no.GetString())) && !(Get(q, "as", out _) && !InWear(q, "as")) && I.drag == null; if (can && Get(q, "near", out var nr)) can = Near(nr[0].GetString(), nr[1].GetString(), nr[2].GetSingle()) != null; if (can && Str(q, "gear") is string gr && !I.bag.Contains(gr)) can = false; a.t.label = can ? Str(q, "label") : null; a.t.gone = !can; }
         foreach (var (l, t) in locks) { t.gone = l.open || I.drag != null; t.label = I.bag.Contains(l.key) ? "Unlock" : I.bag.Contains("pick") ? "Pick the lock" : "Locked"; t.time = I.bag.Contains(l.key) ? 0.4f : I.bag.Contains("pick") ? 5 : 0; }
+        if (I.state == 2 && I.lost < 2 && !I.hidden && I.drag == null && hides.Any(q => q.lv == foot.lv && Hd(q.x, q.z, foot.x, foot.z) < 1.8f)) { if (Time.GetTicksMsec() - toldHide > 7000) { toldHide = Time.GetTicksMsec(); hud.Say("They can see you. Get out of sight first, then hide", 3); } }
         foreach (var (x, z, lv, t) in hides) { t.label = I.drag != null ? "Hide the body" : I.hidden ? null : I.state == 2 && I.lost < 2 ? null : "Hide inside"; t.gone = t.label == null || I.drag == null && Stowed(x, z) >= 2; }
         foreach (var e in I.souls)
         {
@@ -74,6 +75,7 @@ public partial class Main
             else { e.over.gone = true; bool lie = w.rag != null && w.rag.still > 0.05f && I.drag == null; e.wearIt.gone = !lie || e.told || e.wear == I.wear || !WEARS.ContainsKey(e.wear) || e.target; e.wearIt.label = e.wearIt.gone ? null : $"Dress as {WEARS[e.wear].name}"; e.move.gone = I.drag != null ? I.drag != e : !lie || !e.wearIt.gone && Hd(foot.x, foot.z, w.x, w.z) < 0.8f && false; e.move.label = I.drag == e ? "Let go" : "Drag"; e.move.r = 1.6f; if (I.drag == e) { e.move.x = foot.x; e.move.z = foot.z; e.move.lv = foot.lv; e.move.y = foot.y; e.move.then = () => { I.drag = null; e.move.then = () => { I.drag = e; }; }; } }
         }
     }
+    ulong toldHide;
     int Stowed(float x, float z) => inf.souls.Count(e => e.stowed && Hd(e.w.x, e.w.z, x, z) < 1.5f);
     void Crime(float s, string why) { if (s > inf.crime) { inf.crime = s; inf.why = why; } }
     // Somebody goes down without a sound, if you were behind them long enough

@@ -27,6 +27,19 @@ public partial class Main
     // Is getting away possible? Break the line of sight, then stay hidden
     void Escape() { ready = false; const float dt = 1 / 60f; bool free = false; police.onEscape = () => free = true; int busts = 0; police.onBusted = () => { busts++; police.Reset(); }; foreach (string kind in new[] { "fight", "theft", "patrol" }) { police.Reset(); free = false; police.Crime(kind, car.v.x, car.v.z); police.level = Math.Max(1, police.level); for (int i = 0; i < 300; i++) Sim(default, default, dt); int lv = police.level; var l = traffic.lanes.Where(q => q.line[0].DistanceTo(new(car.v.x, car.v.z)) is > 260 and < 420).OrderBy(q => q.line[0].DistanceTo(new(car.v.x, car.v.z)) + U.Rnd() * 90).First(); car.v.x = l.line[0].X; car.v.z = l.line[0].Y; car.Use(car.v); int t = 0, seen = 0; for (; t < 120 * 60 && !free && police.level > 0; t++) { Sim(default, default, dt); if (police.seen) seen++; } GD.Print($"escape from {kind}, level {lv}: {(free ? $"free after {t / 60} s" : "not free")}, busted {busts}, seen {seen / 60} s, now level {police.level}"); } GetTree().Quit(); }
     static void Wavs(string dir) { var y = new Synth(); y.Make(); foreach (var (k, (d, loop)) in y.made) { var b = new byte[d.Length * 4]; Buffer.BlockCopy(d, 0, b, 0, b.Length); System.IO.File.WriteAllBytes($"{dir}/{k}{(loop ? ".loop" : "")}.f32", b); } }
+    // --feel 1: every kind on a flat straight: time to 40 km/h, top speed, stopping, how far it leans and whether it falls in a hard corner
+    void Feels()
+    {
+        ready = false; const float dt = 1 / 60f; float X = car.v.x, Z = car.v.z; var keep = car.v; foreach (var name in fleet.kinds.Keys)
+        {
+            var b = new Veh { k = fleet.kinds[name], paint = Colors.White, x = X, z = Z, yaw = keep.yaw }; int falls = 0, g0 = 0; var was = car.onSlide; car.onSlide = () => falls++; car.Use(b); void Put() { b.x = X; b.z = Z; } // kept on one spot, so no wall is ever in the way
+            float t40 = -1, top = 0; car.shifts = 0; for (int i = 0; i < 60 * 40; i++) { Put(); car.Step(new Wheel { gas = 1 }, dt); if (t40 < 0 && car.speed > 11.1f) t40 = i * dt; top = MathF.Max(top, car.speed); } g0 = car.shifts;
+            float v0 = car.speed, stop = 0; for (int i = 0; i < 1200 && car.speed > 0.2f; i++) { Put(); stop += car.speed * dt; car.Step(new Wheel { brake = 1 }, dt); }
+            string lean = ""; foreach (float sp in new[] { 6f, 10f, 14f }) { float most = 0; for (int i = 0; i < 150; i++) { Put(); if (i == 0) { b.vx = MathF.Sin(b.yaw) * sp; b.vz = MathF.Cos(b.yaw) * sp; } car.Step(new Wheel { steer = 1, gas = car.speed < sp ? 0.5f : 0 }, dt); most = MathF.Max(most, MathF.Abs(car.roll)); } lean += $" {sp * 3.6f:0}:{most * 57.3f:0.0}°"; } int soft = falls;
+            for (int i = 0; i < 120; i++) { Put(); if (i == 0) { b.vx = MathF.Sin(b.yaw) * 12; b.vz = MathF.Cos(b.yaw) * 12; } car.Step(new Wheel { steer = 1, hand = 1 }, dt); } GD.Print($"feel {name,-7} 0-40 {t40:0.0} s  top {top * 3.6f:0} km/h  gears {g0}  stops from {v0 * 3.6f:0} in {stop:0} m  leans{lean}  falls steering {soft}, with handbrake {falls - soft}"); car.onSlide = was;
+        }
+        GetTree().Quit();
+    }
     // --climb 1: every low wall near the start, once from each side: does the player come down on the other side, on free ground?
     void Climbs()
     {
