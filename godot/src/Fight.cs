@@ -2,7 +2,7 @@ using Godot; using System; using System.Collections.Generic; using System.Linq; 
 namespace Namma;
 
 // The bones of one kind of person: enough to work out a pose by hand.
-public sealed class Skel
+public sealed partial class Skel
 {
     public readonly int n; public readonly int[] up; public readonly Dictionary<string, int> id = new(); public readonly Transform3D[] bind, inv; public readonly Vector3[] at, off; public readonly Quaternion[] rot; readonly bool[] under; readonly Image rows; readonly Dictionary<int, Pose> cache = new(); public readonly int root;
     public Skel(JsonElement r, Image rows)
@@ -140,24 +140,24 @@ public sealed class Ragdoll
 {
     static readonly string[] NAMES = { "Head", "Neck", "L_UpperArm", "L_Forearm", "L_Hand", "R_UpperArm", "R_Forearm", "R_Hand", "L_Thigh", "L_Calf", "L_Foot", "R_Thigh", "R_Calf", "R_Foot" }; static readonly float[] SIZE = { 0.12f, 0.08f, 0.1f, 0.06f, 0.05f, 0.1f, 0.06f, 0.05f, 0.12f, 0.08f, 0.06f, 0.12f, 0.08f, 0.06f };
     static readonly (int, int)[] RODS = { (0, 1), (1, 2), (1, 5), (2, 5), (2, 8), (5, 11), (2, 11), (5, 8), (1, 8), (1, 11), (8, 11), (2, 3), (3, 4), (5, 6), (6, 7), (8, 9), (9, 10), (11, 12), (12, 13) }; static readonly (int, int, float)[] APART = { (0, 2, 0.9f), (0, 5, 0.9f), (2, 4, 0.45f), (5, 7, 0.45f), (8, 10, 0.5f), (11, 13, 0.5f), (9, 12, 0.5f), (4, 8, 0.2f), (7, 11, 0.2f) }; static readonly (int, int)[] ORDER = { (8, -1), (11, -1), (2, -1), (5, -1), (1, -1), (0, 1), (3, 2), (4, 3), (6, 5), (7, 6), (9, 8), (10, 9), (12, 11), (13, 12) };
-    const float STEP = 1 / 120f, RISE = 1.25f; readonly Crowd crowd; readonly Land land; readonly int who; public readonly int slot; readonly Skel r; public readonly float ox, oz; float acc, ground, hx, hz, ride, side; public float still, rise = -1, yaw; readonly Vector3[] p, q; readonly float[] rod, apart, floor = new float[14]; readonly Quaternion bindFrame; readonly Vector3 bindHip; Pose now = new(), a, b, c; Pose A => now;
+    const float STEP = 1 / 120f, RISE = 1.25f; readonly Crowd crowd; readonly Land land; readonly int who; public readonly int slot; readonly Skel r; public readonly float ox, oz; float acc, ground, hx, hz, ride, side; public float still, rise = -1, yaw; readonly Vector3[] p, q; readonly float[] rod, apart, floor = new float[14]; readonly Quaternion bindFrame; readonly Vector3 bindHip; Pose now = new(), a, b, c; public Pose shown = new(); Pose A => now;
     static Quaternion Frame(Vector3[] p) { var y = (p[2] + p[5] - p[8] - p[11]).Normalized(); var x = p[2] - p[5] + p[8] - p[11]; x = (x - y * x.Dot(y)).Normalized(); return new Basis(x, y, x.Cross(y)).Orthonormalized().GetRotationQuaternion(); }
     public static Ragdoll Start(Crowd c, Land l, Fighter f, Vector3 v, float spin) { if (c.models[f.who].skel == null) return null; var was = f.body?.last.Copy(); f.DropBody(); int s = c.Take(); return s < 0 ? null : new Ragdoll(c, l, f, s, v, spin, was ?? c.models[f.who].skel.Row(c.Index(f.who, f.act?.name ?? f.clip, f.act?.t ?? f.t).a)); }
     Ragdoll(Crowd cr, Land l, Fighter f, int s, Vector3 v, float spin, Pose pose)
     {
-        crowd = cr; land = l; who = f.who; slot = s; r = cr.models[who].skel; ox = f.x; oz = f.z; ground = f.y; var j = r.Joints(pose); var turn = new Quaternion(Vector3.Up, f.yaw); var bind = NAMES.Select(n => r.at[r.id[n]]).ToArray(); p = NAMES.Select(n => turn * j[r.id[n]] + new Vector3(0, f.y, 0)).ToArray(); rod = RODS.Select(e => bind[e.Item1].DistanceTo(bind[e.Item2])).ToArray(); apart = APART.Select(e => bind[e.Item1].DistanceTo(bind[e.Item2]) * e.Item3).ToArray(); bindFrame = Frame(bind).Inverse(); bindHip = (bind[8] + bind[11]) * 0.5f - r.at[r.root];
-        q = p.Select(o => { float h = (o.Y - f.y) / 1.6f, k = 1 + (h - 0.55f) * spin; return o - new Vector3(v.X * k + (U.Rnd() - 0.5f) * 0.8f, v.Y, v.Z * k + (U.Rnd() - 0.5f) * 0.8f) * STEP; }).ToArray(); Show(); // hits land high, so head and shoulders move first and the feet lag behind
+        crowd = cr; land = l; who = f.who; slot = s; r = cr.models[who].skel; ox = f.x; oz = f.z; ground = f.y; var j = r.Joints(pose); var turn = new Quaternion(Vector3.Up, f.yaw); var bind = NAMES.Select(n => r.at[r.id[n]]).ToArray(); p = NAMES.Select(n => turn * j[r.id[n]] + new Vector3(0, f.y, 0)).ToArray(); rod = RODS.Select(e => bind[e.Item1].DistanceTo(bind[e.Item2])).ToArray(); apart = APART.Select(e => bind[e.Item1].DistanceTo(bind[e.Item2]) * e.Item3).ToArray(); bindFrame = Frame(bind).Inverse(); bindHip = (bind[8] + bind[11]) * 0.5f - r.at[r.root]; M = new Transform3D[r.n]; J = new Vector3[r.n]; at = NAMES.Select(n => r.id[n]).ToArray(); part = new int[r.n]; for (int i = 0; i < r.n; i++) { part[i] = 14; for (int k = i; k >= 0; k = r.up[k]) { int g = Array.FindIndex(NAMES, o => r.id[o] == k); if (g >= 0) { part[i] = g == 1 ? 14 : g; break; } } }
+        q = p.Select(o => { float h = (o.Y - f.y) / 1.6f, k = 1 + (h - 0.55f) * spin; return o - new Vector3(v.X * k + (U.Rnd() - 0.5f) * 0.8f, v.Y, v.Z * k + (U.Rnd() - 0.5f) * 0.8f) * STEP; }).ToArray(); Floors(); Show(); // hits land high, so head and shoulders move first and the feet lag behind
     }
     public void Carry(Func<Vector2, Vector3> to) { float cx = X, cz = Z; var c = to(new(cx, cz)); for (int i = 0; i < 14; i++) { var d = q[i] - p[i]; var o = to(new(ox + p[i].X, oz + p[i].Z)); p[i] = new(o.X - ox, p[i].Y, o.Z - oz); q[i] = p[i] + d; } hx += c.X - cx; hz += c.Z - cz; }
     public void Drag(float x, float y, float z) { var to = new Vector3(x - ox, y, z - oz); var d = to - p[1]; if (d.Length() > 2.5f) { for (int i = 0; i < 14; i++) { p[i] += d; q[i] += d; } hx += d.X; hz += d.Z; } else { p[1] += d * 0.4f; q[1] = p[1]; } still = 0; } public float X => ox + (p[8].X + p[11].X) / 2; public float Z => oz + (p[8].Z + p[11].Z) / 2; public float Y => MathF.Min(p[8].Y, p[11].Y); public Vector2 Chest => new(ox + p[1].X, oz + p[1].Z); public void Push(Vector3 v) { for (int i = 0; i < q.Length; i++) q[i] -= v * STEP; still = 0; } public bool Standing => rise >= RISE;
     public void Step(float dt, List<Veh> vehicles)
     {
         if (rise >= 0) { rise += dt; Stand(); return; } acc = MathF.Min(0.1f, acc + dt); if (acc < STEP) return; float X0 = X, Z0 = Z; var near = vehicles.Where(b => U.Hyp(b.x - X0, b.z - Z0) < b.k.hl + 2.6f).ToList(); if (still > 1.2f && !near.Any(b => U.Hyp(b.vx, b.vz) > 1)) { still += dt; acc = 0; return; } // asleep
-        for (int i = 0; i < 14; i++) { float x = p[i].X + ox, z = p[i].Z + oz; floor[i] = land.Water(x, z) > 0.7f ? Land.SEA - 0.42f : land.Height(x, z); } ground = land.Water(X, Z) > 0.7f ? Land.SEA - 0.42f : land.Height(X, Z); float moved = 0;
+        Floors(); ground = land.Water(X, Z) > 0.7f ? Land.SEA - 0.42f : land.Foot(X, Z); float moved = 0;
         for (; acc >= STEP; acc -= STEP)
         {
             for (int i = 0; i < 14; i++) { var v = (p[i] - q[i]) * 0.9985f; q[i] = p[i]; p[i] += v - new Vector3(0, 9.81f * STEP * STEP, 0); moved = MathF.Max(moved, MathF.Abs(v.X) + MathF.Abs(v.Y) + MathF.Abs(v.Z)); }
-            for (int n = 0; n < 7; n++) { for (int i = 0; i < RODS.Length; i++) Tie(RODS[i].Item1, RODS[i].Item2, rod[i], 0.5f); for (int i = 0; i < APART.Length; i++) if (p[APART[i].Item1].DistanceTo(p[APART[i].Item2]) < apart[i]) Tie(APART[i].Item1, APART[i].Item2, apart[i], 0.25f); for (int i = 0; i < 14; i++) { float low = floor[i] + SIZE[i]; if (p[i].Y >= low) continue; p[i].Y = low; if (n > 0) continue; q[i].X += (p[i].X - q[i].X) * 0.16f; q[i].Z += (p[i].Z - q[i].Z) * 0.16f; q[i].Y = p[i].Y; } }
+            for (int n = 0; n < 7; n++) { for (int i = 0; i < RODS.Length; i++) Tie(RODS[i].Item1, RODS[i].Item2, rod[i], 0.5f); for (int i = 0; i < APART.Length; i++) if (p[APART[i].Item1].DistanceTo(p[APART[i].Item2]) < apart[i]) Tie(APART[i].Item1, APART[i].Item2, apart[i], 0.25f); for (int i = 0; i < 14; i++) { float low = floor[i] + size[i]; if (p[i].Y >= low) continue; p[i].Y = low; if (n > 0) continue; q[i].X += (p[i].X - q[i].X) * 0.16f; q[i].Z += (p[i].Z - q[i].Z) * 0.16f; q[i].Y = p[i].Y; } }
             Walls(); foreach (var b in near) Vehicle(b);
         }
         still = moved < 0.006f ? still + dt : 0; Show();
@@ -179,16 +179,31 @@ public sealed class Ragdoll
             q[i].X += (p[i].X - b.vx * STEP - q[i].X) * hold; q[i].Z += (p[i].Z - b.vz * STEP - q[i].Z) * hold; if (vy != 0) q[i].Y = p[i].Y - vy * STEP; still = 0;
         }
     }
-    void Show()
+    // How deep the skin of each part lies in the ground. Parts are the joints above; 14 is the trunk
+    readonly float[] size = (float[])SIZE.Clone(), deep = new float[15]; readonly int[] part; readonly Transform3D[] M; readonly Vector3[] J; readonly Vector3[] s = new Vector3[14]; static readonly int[] END = { 0, 0, 3, 4, 4, 6, 7, 7, 9, 10, 10, 12, 13, 13 };
+    float Deep(Pose o) { r.Joints(o, J); for (int i = 0; i < M.Length; i++) M[i] = new Transform3D(new Basis(o.rot[i]), J[i]) * r.inv[i]; Array.Fill(deep, -9f); float w = -9; for (int i = 0; i < r.skin.Length; i++) { int g = part[r.of[i]]; float d = low[g] - (M[r.of[i]] * r.skin[i]).Y; if (d > deep[g]) deep[g] = d; if (d > w) w = d; } return w; }
+    Pose Posed(Vector3[] p)
     {
         var t = (Frame(p) * bindFrame).Normalized(); var rot = r.rot.Select(o => (t * o).Normalized()).ToArray(); void To(string bone, string child, int i, int j) => r.Aim(rot, bone, child, p[j] - p[i]);
-        To("Neck", "Head", 1, 0); To("L_UpperArm", "L_Forearm", 2, 3); To("L_Forearm", "L_Hand", 3, 4); To("R_UpperArm", "R_Forearm", 5, 6); To("R_Forearm", "R_Hand", 6, 7); To("L_Thigh", "L_Calf", 8, 9); To("L_Calf", "L_Foot", 9, 10); To("R_Thigh", "R_Calf", 11, 12); To("R_Calf", "R_Foot", 12, 13); now = new Pose { rot = rot, hip = (p[8] + p[11]) * 0.5f - t * bindHip }; crowd.Write(slot, r, now);
+        To("Neck", "Head", 1, 0); To("L_UpperArm", "L_Forearm", 2, 3); To("L_Forearm", "L_Hand", 3, 4); To("R_UpperArm", "R_Forearm", 5, 6); To("R_Forearm", "R_Hand", 6, 7); To("L_Thigh", "L_Calf", 8, 9); To("L_Calf", "L_Foot", 9, 10); To("R_Thigh", "R_Calf", 11, 12); To("R_Calf", "R_Foot", 12, 13); return new Pose { rot = rot, hip = (p[8] + p[11]) * 0.5f - t * bindHip };
     }
+    void Show()
+    {
+        p.CopyTo(s, 0); for (int n = 0; ; n++)
+        {
+            now = Posed(s); float w = Deep(now); if (n == 3 || w < 0.004f) { if (w > 0) now.hip.Y += w; break; } // what is still too low after the limbs have given way lifts the whole body
+            if (deep[14] > 0) for (int i = 0; i < 14; i++) s[i].Y += deep[14]; float trunk = MathF.Max(0, deep[14]); for (int i = 0; i < 14; i++) { float d = deep[i] - trunk; if (d <= 0) continue; int e = END[i]; s[e].Y += d; if (e != i && i is 3 or 6 or 9 or 12) s[i].Y += d * 0.5f; }
+        }
+        crowd.Write(slot, r, shown = now);
+    }
+    void Settle(Pose o) { r.Joints(o, J); for (int i = 0; i < 14; i++) { var q = J[at[i]]; floor[i] = land.Foot(q.X + ox, q.Z + oz); } Ends(); float d = Deep(o); lift += U.Clamp(d - lift, -0.035f, 0.035f); o.hip.Y += lift; } float lift; // the lowest point of the skin touches the ground, no lower and no higher
+    void Ends() { for (int i = 2; i < 14; i++) low[i] = MathF.Max(floor[i], floor[END[i]]); low[0] = MathF.Max(floor[0], floor[1]); low[1] = low[0]; low[14] = MathF.Max(floor[1], MathF.Max(floor[8], floor[11])); } readonly float[] low = new float[15]; readonly int[] at; // a limb across a kerb lies on the kerb
+    void Floors() { for (int i = 0; i < 14; i++) { float x = p[i].X + ox, z = p[i].Z + oz; floor[i] = land.Water(x, z) > 0.7f ? Land.SEA - 0.42f : land.Foot(x, z); } Ends(); }
     public void GetUp()
     {
         if (rise >= 0) return; var t = Frame(p); Vector3 face = t * Vector3.Back, up = t * Vector3.Up; float s = face.Y > 0 ? -1 : 1; yaw = MathF.Atan2(up.X * s, up.Z * s); rise = 0; var turn = new Quaternion(Vector3.Up, yaw); var at = new Vector3(X - ox, ground, Z - oz); // off the back towards the feet, off the front towards the head
         Pose Put(Pose o, float low) { var n = new Pose { hip = turn * o.hip + at, rot = o.rot.Select(k => (turn * k).Normalized()).ToArray() }; n.hip.Y -= low; return n; } var idle = r.Row(crowd.models[who].clips["idle"].at); a = now; c = Put(idle, 0); var crouch = idle.Copy(); foreach (var (l, bend) in new[] { ("L", -1.75f), ("R", -1.35f) }) { r.Turn(crouch.rot, r.id[l + "_Thigh"], new Quaternion(Vector3.Right, bend)); r.Turn(crouch.rot, r.id[l + "_Calf"], new Quaternion(Vector3.Right, 2.1f)); } r.Turn(crouch.rot, r.id["Spine"], new Quaternion(Vector3.Right, 0.75f)); var j = r.Joints(crouch); b = Put(crouch, MathF.Min(j[r.id["L_Foot"]].Y, j[r.id["R_Foot"]].Y) - r.at[r.id["L_Foot"]].Y);
     }
-    void Stand() { float t = MathF.Min(1, rise / RISE); bool half = t < 0.6f; float u = half ? t / 0.6f : (t - 0.6f) / 0.4f, k = u * u * (3 - 2 * u); Pose f = half ? a : b, g = half ? b : c; crowd.Write(slot, r, new Pose { hip = f.hip.Lerp(g.hip, k), rot = f.rot.Select((o, i) => o.Slerp(g.rot[i], k).Normalized()).ToArray() }); }
+    void Stand() { float t = MathF.Min(1, rise / RISE); bool half = t < 0.6f; float u = half ? t / 0.6f : (t - 0.6f) / 0.4f, k = u * u * (3 - 2 * u); Pose f = half ? a : b, g = half ? b : c; shown = new Pose { hip = f.hip.Lerp(g.hip, k), rot = f.rot.Select((o, i) => o.Slerp(g.rot[i], k).Normalized()).ToArray() }; Settle(shown); crowd.Write(slot, r, shown); }
     public void End() => crowd.Give(slot);
 }
