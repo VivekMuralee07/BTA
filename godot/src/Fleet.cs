@@ -7,7 +7,7 @@ public enum Mode { Parked, Drive, Free, Rest, Hunt, Mine }
 
 // One vehicle, wherever it is and whoever drives it.
 public sealed class Veh
-{ public float stall; /* its electronics are out until then */ static int born; public readonly float hl2 = ++born * 0.618f; /* a number of its own */ public float hx2, hz2; /* where it was when it last met the walls */
+{ public float vy_; public float stall; /* its electronics are out until then */ static int born; public readonly float hl2 = ++born * 0.618f; /* a number of its own */ public float hx2, hz2; /* where it was when it last met the walls */
     public Kind k; public Mode mode; public Color paint; public float x, z, y, yaw, vx, vz, w, dmg, tilt, fall, far, px, pz, pyaw, rx, rz, ryaw, roll, still, rested, lastHit = -9, lastDv; public int crew = -1; public bool slump; public float shock; public bool traffic, brake, gone, open, driven, stolen; public (int, int) cell; public int[] rider; public Color shirt; public Action<float, float, float, float, float> onHit;
     // following a lane
     public Lane lane; public List<Vector2> path = new(); public List<float> cum = new(); public List<Gate> gates = new(); public List<float> leaves = new(); public List<int> holds = new(); public float s, v, wait, temper = 1, pull, grab, lag, side, aim, past = -1, idle, green = -99; public Veh block; public Veh lead; public string why = ""; public bool ends, held; public Hunt hunt; public Plan plan; public Ride own; public string tag; public float grab2; public int shots2; public float rest = U.Rnd() * 6, banged; public List<(Vector4 at, Vector4 by)> dents; public int dentN;

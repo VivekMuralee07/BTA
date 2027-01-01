@@ -31,7 +31,7 @@ public partial class Main
 
     void StepStart(Now n)
     {
-        var q = n.q; string by = Str(q, "by"), mine = Str(q, "mine");
+        var q = n.q; string by = Str(q, "by"), mine = Str(q, "mine"); if (AboveStart(n)) return;
         switch (n.act)
         {
             case "talk": Roll(Lines(q), Yes(q, "overhear"), Get(q, "choice", out var ch) ? ch : null); break;
@@ -77,7 +77,7 @@ public partial class Main
     }
     string StepTick(Now n, float dt)
     {
-        hintText = counted = ""; barV = -1; var q = n.q; string mine = Str(q, "mine"); float mx = Ex, mz = Ez, my = foot.active ? foot.y : car.v.y;
+        hintText = counted = ""; barV = -1; if (n.act is "land" or "drones" or "shake" or "air") return AboveTick(n, dt); var q = n.q; string mine = Str(q, "mine"); float mx = Ex, mz = Ez, my = foot.active ? foot.y : car.v.y;
         switch (n.act)
         {
             case "mount": return ""; case "talk": return null; case "wait": return (n.t -= dt) <= 0 ? "" : null; case "as": return n.done ? "" : null;

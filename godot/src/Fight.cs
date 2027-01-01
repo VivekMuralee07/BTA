@@ -160,7 +160,7 @@ public sealed class Ragdoll
             for (int n = 0; n < 7; n++) { for (int i = 0; i < RODS.Length; i++) Tie(RODS[i].Item1, RODS[i].Item2, rod[i], 0.5f); for (int i = 0; i < APART.Length; i++) if (p[APART[i].Item1].DistanceTo(p[APART[i].Item2]) < apart[i]) Tie(APART[i].Item1, APART[i].Item2, apart[i], 0.25f); for (int i = 0; i < 14; i++) { float low = floor[i] + size[i]; if (p[i].Y >= low) continue; p[i].Y = low; if (n > 0) continue; q[i].X += (p[i].X - q[i].X) * 0.16f; q[i].Z += (p[i].Z - q[i].Z) * 0.16f; q[i].Y = p[i].Y; } }
             Walls(); foreach (var b in near) Vehicle(b);
         }
-        still = moved < 0.006f ? still + dt : 0; Show();
+        still = moved < 0.006f ? still + dt : 0; Floors(); /* a hand may have slid onto a kerb meanwhile */ Show();
     }
     // Every joint stays on its own side of a wall: the middle of the body first, then outwards along the limbs
     void Walls()
@@ -196,7 +196,7 @@ public sealed class Ragdoll
         }
         crowd.Write(slot, r, shown = now);
     }
-    void Settle(Pose o) { r.Joints(o, J); for (int i = 0; i < 14; i++) { var q = J[at[i]]; floor[i] = land.Foot(q.X + ox, q.Z + oz); } Ends(); float d = Deep(o); lift += U.Clamp(d - lift, -0.035f, 0.035f); o.hip.Y += lift; } float lift; // the lowest point of the skin touches the ground, no lower and no higher
+    void Settle(Pose o) { r.Joints(o, J); for (int i = 0; i < 14; i++) { var q = J[at[i]]; floor[i] = land.Foot(q.X + ox, q.Z + oz); } Ends(); float d = Deep(o); lift += U.Clamp(d - lift, -0.035f, 0.1f); o.hip.Y += lift; } float lift; // the lowest point of the skin touches the ground, no lower and no higher
     void Ends() { for (int i = 2; i < 14; i++) low[i] = MathF.Max(floor[i], floor[END[i]]); low[0] = MathF.Max(floor[0], floor[1]); low[1] = low[0]; low[14] = MathF.Max(floor[1], MathF.Max(floor[8], floor[11])); } readonly float[] low = new float[15]; readonly int[] at; // a limb across a kerb lies on the kerb
     void Floors() { for (int i = 0; i < 14; i++) { float x = p[i].X + ox, z = p[i].Z + oz; floor[i] = land.Water(x, z) > 0.7f ? Land.SEA - 0.42f : land.Foot(x, z); } Ends(); }
     public void GetUp()

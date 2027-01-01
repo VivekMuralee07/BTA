@@ -1,0 +1,51 @@
+using Godot; using System; using System.Collections.Generic; using System.Linq;
+namespace Namma;
+
+// Helpers in the rooms of tomorrow: one to a shop, a bank or a home. It floats between a few spots, turns to whoever comes near, says a word, and gets out of the way. And a picture made of light over the counter.
+public sealed class Robots
+{
+    sealed class Bot { public Room r; public Node3D node, arms; public MeshInstance3D body; public Label3D word; public ShaderMaterial mat; public float x, z, y, yaw, t, wait, said, tx, tz; public int lv; public List<Vector2> posts = new(); }
+    readonly List<Bot> bots = new(); readonly List<(Room r, Node3D n)> light = new(); readonly Node3D stage; readonly Rooms rooms; readonly Land land; static ArrayMesh shape, arm; ShaderMaterial holo; public Action<float, float> onWord;
+    static readonly Dictionary<string, string[]> WORDS = new() { ["bank"] = new[] { "Welcome. Please take a seat", "Your money sleeps well here" }, ["pub"] = new[] { "Same as always?", "The music is not my fault" }, ["home"] = new[] { "I do not know you", "The floor is still wet" }, ["cafe"] = new[] { "Hot, hotter, or coffee?", "Mind the cup" }, ["pharmacy"] = new[] { "Get well soon", "Twice a day, after food" }, ["police"] = new[] { "Please state your complaint", "Your face is familiar" }, ["gym"] = new[] { "Two more!", "Rust never sleeps" }, [""] = new[] { "Welcome", "May I help you?", "Everything is fresh today", "Please come again" } };
+    public Robots(Node3D into, Rooms r, Land l) { stage = into; rooms = r; land = l; r.onEnter += In; r.onLeave += Out; foreach (var q in r.live) In(q); }
+    static ArrayMesh Solid(params (PrimitiveMesh m, Vector3 at, Vector3 turn, Color c)[] L)
+    {
+        var v = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var ix = new List<int>(); foreach (var (m, at, turn, col) in L) { var a = m.GetMeshArrays(); var b = Basis.FromEuler(turn); int k = v.Count; foreach (var q in a[(int)Mesh.ArrayType.Vertex].AsVector3Array()) { v.Add(b * q + at); c.Add(col); } foreach (var q in a[(int)Mesh.ArrayType.Normal].AsVector3Array()) n.Add(b * q); foreach (int q in a[(int)Mesh.ArrayType.Index].AsInt32Array()) ix.Add(k + q); }
+        var o = new Godot.Collections.Array(); o.Resize((int)Mesh.ArrayType.Max); o[(int)Mesh.ArrayType.Vertex] = v.ToArray(); o[(int)Mesh.ArrayType.Normal] = n.ToArray(); o[(int)Mesh.ArrayType.Color] = c.ToArray(); o[(int)Mesh.ArrayType.Index] = ix.ToArray(); var w = new ArrayMesh(); w.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, o); return w;
+    }
+    static void Shapes()
+    {
+        if (shape != null) return; Color white = new(0.95f, 0.97f, 1), grey = new(0.45f, 0.5f, 0.55f), dark = new(0.1f, 0.12f, 0.15f), lit = new(1, 1, 1, 0); SphereMesh S(float r, float h) => new() { Radius = r, Height = h, RadialSegments = 20, Rings = 10 }; CapsuleMesh C(float r, float h) => new() { Radius = r, Height = h, RadialSegments = 14, Rings = 4 };
+        shape = Solid((new CylinderMesh { TopRadius = 0.215f, BottomRadius = 0.11f, Height = 0.56f, RadialSegments = 22, Rings = 2 }, new(0, 0.72f, 0), default, white), (S(0.215f, 0.2f), new(0, 1f, 0), default, white), (new TorusMesh { InnerRadius = 0.1f, OuterRadius = 0.15f, Rings = 20, RingSegments = 8 }, new(0, 0.42f, 0), default, lit), (S(0.11f, 0.16f), new(0, 0.44f, 0), default, dark), (new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.06f, Height = 0.12f, RadialSegments = 12 }, new(0, 1.13f, 0), default, dark),
+            (S(0.165f, 0.27f), new(0, 1.3f, 0), default, white), (S(0.15f, 0.19f), new(0, 1.3f, 0.034f), default, dark), (S(0.021f, 0.05f), new(-0.05f, 1.315f, 0.17f), default, lit), (S(0.021f, 0.05f), new(0.05f, 1.315f, 0.17f), default, lit), (S(0.03f, 0.06f), new(0, 0.9f, 0.19f), default, lit), (S(0.04f, 0.08f), new(0.165f, 1.3f, 0), default, grey), (S(0.04f, 0.08f), new(-0.165f, 1.3f, 0), default, grey));
+        arm = Solid((S(0.06f, 0.12f), new(0.25f, 0, 0), default, grey), (C(0.036f, 0.3f), new(0.265f, -0.15f, 0.015f), new(0.1f, 0, 0), white), (C(0.033f, 0.28f), new(0.255f, -0.3f, 0.12f), new(-1.15f, 0, 0), white), (S(0.045f, 0.09f), new(0.25f, -0.25f, 0.25f), default, dark), (S(0.06f, 0.12f), new(-0.25f, 0, 0), default, grey), (C(0.036f, 0.3f), new(-0.265f, -0.15f, 0.015f), new(0.1f, 0, 0), white), (C(0.033f, 0.28f), new(-0.255f, -0.3f, 0.12f), new(-1.15f, 0, 0), white), (S(0.045f, 0.09f), new(-0.25f, -0.25f, 0.25f), default, dark));
+    }
+    void In(Room r)
+    {
+        if (r.big || r.open || r.broken || Rooms.Modern(r.name) < 0.7f || r.head.ValueKind == System.Text.Json.JsonValueKind.Undefined || bots.Any(b => b.r == r)) return; Shapes();
+        var g = new Random((int)(r.ax * 7 + r.az * 13)); var b = new Bot { r = r, y = r.y }; int was = land.walls.Floor; land.walls.Floor = 0; var P = rooms.Paths(r); for (int i = 0; i < 90 && b.posts.Count < 5; i++) { var q = r.World((float)(g.NextDouble() * 2 - 1) * (r.w - 0.7f), -0.9f - (float)g.NextDouble() * (r.d - 1.7f)); if (r.stairs != null && r.Local(q.X, q.Y).X < r.stairs[1] + 0.5f) continue; if (land.walls.Blocked(q.X, q.Y, 0.42f, 0.1f) || !P.Reached(q.X, q.Y, 0) || b.posts.Any(o => o.DistanceTo(q) < 1.2f) || U.Hyp(r.Front(0).X - q.X, r.Front(0).Y - q.Y) < 1.6f || r.folk.Any(w => U.Hyp(w.x - q.X, w.z - q.Y) < 0.9f)) continue; if (b.posts.Count > 0 && !b.posts.Any(o => land.walls.Clear(o.X, o.Y, q.X, q.Y, 0.3f) >= 0.99f)) continue; b.posts.Add(q); } land.walls.Floor = was;
+        foreach (var s in r.spots.Where(s => s.kind is "till" or "rob").Take(1)) Picture(r, s); if (b.posts.Count == 0) return; b.x = b.tx = b.posts[0].X; b.z = b.tz = b.posts[0].Y; b.wait = 2 + 3 * U.Rnd(); b.node = new Node3D(); b.mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/robot.gdshader") }; b.body = new MeshInstance3D { Mesh = shape, MaterialOverride = b.mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; b.node.AddChild(b.body); b.arms = new Node3D { Position = new(0, 0.98f, 0) }; b.arms.AddChild(new MeshInstance3D { Mesh = arm, MaterialOverride = b.mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); b.node.AddChild(b.arms);
+        b.word = new Label3D { FontSize = 64, PixelSize = 0.0016f, Position = new(0, 1.68f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Modulate = new("#8fe9ff"), OutlineSize = 10, OutlineModulate = new(0.02f, 0.06f, 0.09f, 0.8f), Visible = false }; b.node.AddChild(b.word); stage.AddChild(b.node); bots.Add(b);
+    }
+    // A sheet of light over the counter, turned to the customer
+    void Picture(Room r, Spot s)
+    {
+        holo ??= Sheet(); var n = new Node3D(); var m = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = new QuadMesh { Size = new(0.7f, 0.7f) }, InstanceCount = 1 }; var c = r.World(0, -0.4f); float x = s.x, z = s.z, dx = c.X - x, dz = c.Y - z; m.SetInstanceTransform(0, new Transform3D(Basis.Identity, default)); m.SetInstanceCustomData(0, new Color(Math.Abs((int)(r.ax * 3 + r.az)) % 8, 0.3f, 0.75f, 0)); float far = s.tx != 0 || s.tz != 0 ? 1 : 0; n.Position = new(x, r.y + MathF.Min(2.35f, 2.35f), z); n.Rotation = new(0, MathF.Atan2(dx, dz), 0); n.AddChild(new MultiMeshInstance3D { Multimesh = m, MaterialOverride = holo, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); stage.AddChild(n); light.Add((r, n));
+    }
+    static ShaderMaterial Sheet() { var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/holo.gdshader") }; m.SetShaderParameter("signs", GD.Load<Texture2D>("res://tex/future_signs.webp")); m.SetShaderParameter("flat_", 1f); return m; }
+    void Out(Room r) { for (int i = bots.Count - 1; i >= 0; i--) if (bots[i].r == r) { bots[i].node.QueueFree(); bots.RemoveAt(i); } for (int i = light.Count - 1; i >= 0; i--) if (light[i].r == r) { light[i].n.QueueFree(); light.RemoveAt(i); } }
+    public int Count => bots.Count; public Vector3 At(Room r) => bots.Find(b => b.r == r) is Bot b ? new(b.x, b.y, b.z) : default;
+    public void Step(float dt, bool on, float ex, float ez, int lv, bool armed)
+    {
+        foreach (var (r, n) in light) n.Visible = on && U.Hyp(r.ax - ex, r.az - ez) < 30;
+        foreach (var b in bots)
+        {
+            bool near = on && U.Hyp(b.r.ax - ex, b.r.az - ez) < 34; b.node.Visible = near; if (!near) continue; b.t += dt; bool same = lv == b.lv; float px = ex - b.x, pz = ez - b.z, d = MathF.Max(0.01f, U.Hyp(px, pz)), mx = 0, mz = 0; bool meet = same && d < 2.4f, scared = same && d < 7 && armed && b.r.Has(ex, ez); b.mat.SetShaderParameter("mood", scared ? 1f : 0f);
+            if (same && d < 0.85f) { mx = -px / d * 1.3f; mz = -pz / d * 1.3f; }
+            else if (!meet || scared) { float tx = b.tx - b.x, tz = b.tz - b.z, far = U.Hyp(tx, tz); if (far > 0.12f) { float v = MathF.Min(scared ? 1.5f : 0.75f, far * 1.6f); mx = tx / far * v; mz = tz / far * v; } else if ((b.wait -= dt) < 0) { b.wait = scared ? 0.3f : 3 + 6 * U.Rnd(); var seen = b.posts.Where(p => land.walls.Clear(b.x, b.z, p.X, p.Y, 0.3f) >= 0.99f && U.Hyp(p.X - b.x, p.Y - b.z) > 0.5f).ToList(); if (seen.Count > 0) { var p = seen[U.R.Next(seen.Count)]; b.tx = p.X; b.tz = p.Y; } } }
+            if (mx != 0 || mz != 0) { int was = land.walls.Floor; land.walls.Floor = b.lv; float nx = b.x + mx * dt, nz = b.z + mz * dt; if (!land.walls.Blocked(nx, nz, 0.26f, 0.1f)) { b.x = nx; b.z = nz; } else if (!land.walls.Blocked(nx, b.z, 0.26f, 0.1f)) b.x = nx; else if (!land.walls.Blocked(b.x, nz, 0.26f, 0.1f)) b.z = nz; else { b.tx = b.x; b.tz = b.z; } land.walls.Floor = was; }
+            float want = meet || scared ? MathF.Atan2(px, pz) : mx != 0 || mz != 0 ? MathF.Atan2(mx, mz) : b.yaw; b.yaw += U.Wrap(want - b.yaw) * U.Damp(5, dt); b.said -= dt; if (meet && !scared && b.said < -9) { b.said = 3.4f; string k = b.r.name.StartsWith("home") || b.r.name.StartsWith("duplex") ? "home" : WORDS.ContainsKey(b.r.name) ? b.r.name : ""; var w = WORDS[k]; b.word.Text = w[U.R.Next(w.Length)]; onWord?.Invoke(b.x, b.z); } b.word.Visible = b.said > 0;
+            b.node.Position = new(b.x, b.y + 0.03f + 0.025f * MathF.Sin(b.t * 1.9f), b.z); b.node.Rotation = new(U.Hyp(mx, mz) * 0.09f, b.yaw, 0); b.arms.Rotation = new(scared ? -2.6f : meet ? -0.5f - 0.15f * MathF.Sin(b.t * 2.4f) : 0.06f * MathF.Sin(b.t * 1.3f), 0, 0);
+        }
+    }
+}

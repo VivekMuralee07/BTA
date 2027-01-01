@@ -40,7 +40,7 @@ public partial class Main
     void Stunned(Walkers.Person w, float dx, float dz)
     {
         audio.At("ping", w.x, w.y, w.z, 1, 0.6f); fx.Chip(new(w.x, w.y + 1.2f, w.z), true); if (w.animal) { walkers.Flee(w, 9); return; } var e = inf?.souls.Find(o => o.w == w); if (e != null) { if (e.down) return; if (!e.target) { Crime(1.2f, "attack"); Fell(e, false, dx * 0.3f, dz * 0.3f, ""); if (e.key != null) { inf.bag.Add(e.key); hud.Say($"You have the {e.key.ToLower()}", 4); e.key = null; } return; } Spook(e, 1); }
-        bool cop = w.cop; walkers.Hurl(w, new(dx * 0.8f, 0.3f, dz * 0.8f), 0.4f, 11); w.wait = 11; police.Crime(cop ? "officer" : w.foe ? "shots" : "fight", Ex, Ez);
+        bool cop = w.cop; walkers.Hurl(w, new(dx * 0.8f, 0.3f, dz * 0.8f), 0.4f, 11); w.wait = 11; if (w.foe && run?.q is Now n_ && n_.act is "hit" or "fight" && n_.foes.Contains(w)) { w.hp = 0; w.wait = 90; n_.on = true; } /* asleep is as good as beaten */ police.Crime(cop ? "officer" : w.foe ? "shots" : "fight", Ex, Ez);
     }
     void Jolt(Veh b) { audio.At("ping", b.x, b.y, b.z, 1, 0.5f); fx.Chip(new(b.x, b.y + 0.9f, b.z), true); traffic.Stall(b, b.mode == Mode.Hunt ? 14 : 9); police.Crime(b.mode == Mode.Hunt ? "officer" : "bang", Ex, Ez); }
     bool Zap(Vector3 a, Vector3 dir, float range) { var s = sites.here; if (s == null) return false; foreach (var c in s.cams) { var q = new Vector3(c.x, c.y, c.z) - a; float f = q.Dot(dir); if (c.off || f < 0.3f || f > range || (q - dir * f).Length() > 0.5f + f * 0.03f) continue; c.off = true; fx.Chip(new(c.x, c.y, c.z), true); audio.At("ping", c.x, c.y, c.z, 1, 0.7f); hud.Say("The camera is blind", 2); return true; } return false; }

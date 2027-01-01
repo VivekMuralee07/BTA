@@ -31,7 +31,7 @@ public partial class Main
     {
         if (n.on) return; n.on = true; n.heat = 0; n.t = 0; foreach (var t in n.things) t.gone = true; if (!Yes(n.q, "open")) { run.loud = true; hud.Say(why, 3); audio.Play("tick", 1.2f); Buzz(90); } subs.AddRange(Lines(n.q, "shout")); foreach (var b in n.cars) if (traffic.own.Contains(b)) guns.hostile.Add(b);
     }
-    void Stroll(Walkers.Person w, float x, float z, int lv, float v, float dt) { int was = land.walls.Floor; land.walls.Floor = w.lv; w.actor = true; walkers.Seek(w, x, z, lv, v, dt); w.y = land.Foot(w.x, w.z); land.walls.Floor = was; w.lv = sites.Level(w.x, w.z, w.y); if (w.clip == "guard") w.clip = "idle"; }
+    void Stroll(Walkers.Person w, float x, float z, int lv, float v, float dt) { int was = land.walls.Floor; land.walls.Floor = w.lv; w.actor = true; walkers.Seek(w, x, z, lv, v, dt); w.y = land.Foot(w.x, w.z); land.walls.Floor = was; if (w.lv != 53) w.lv = sites.Level(w.x, w.z, w.y); if (w.clip == "guard") w.clip = "idle"; }
     string Hitting(Now n, float dt)
     {
         var q = n.q; var boss = n.foes[0]; float mx = Ex, mz = Ez, my = foot.active ? foot.y : car.v.y; if (n.posts.Any(p => p.room is { ready: false }) == false) n.said = true;

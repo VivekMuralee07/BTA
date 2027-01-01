@@ -26,7 +26,8 @@ WALK IN
 • Buy a home, sleep, change clothes and train
 
 LIVE THE STORY
-• 12 big missions in six great places: a palace, an army camp, a harbour, a hotel, a laboratory and a fort
+• 15 missions: a palace, an army camp, a harbour, a hotel, a laboratory, a fort, and the towers above the city
+• Fly a pod between the towers and land on their roofs
 • Marble that mirrors, curtains, balconies and carved stone, with ray tracing as an option on phones that can do it
 • Plan first: study the map and the target’s day, choose your way in and what you carry
 • Borrow a uniform, set a trap, hide what you did and walk out. Every place has several ways to do it
