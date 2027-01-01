@@ -17,7 +17,7 @@ void fragment() {
 	float k = smoothstep(.25, .5, 1. - m.b / max(m.g, .002)) * smoothstep(.8, .95, m.g / max(m.r, .002)); if (grassy > .5) k = 0.;
 	if (pink > .5) { float g0 = noise(P.xz * 1.1 + P.y * 1.7), g1 = noise(P.zx * 5.3 - P.y * 6.1), lum = dot(C, vec3(.25, .65, .1)); vec3 fl = mix(vec3(.84, .4, .6), vec3(.93, .66, .78), g0 * .6 + g1 * .4) * (.05 + lum * 4.4 + lum * lum * 9.); C = mix(C * vec3(.9, 1.25, .5), fl, k * smoothstep(.16, .34, g0 * .55 + g1 * .45)); } else { float g0 = noise(P.xz * .9 + P.y * 1.3), g1 = noise(P.zx * 6. - P.y * 5.); C *= mix(vec3(1.), mix(vec3(.7, 1.02, .42), vec3(1.12, 1.4, .5), g0 * .55 + g1 * .45), k); }
 	if (grassy > .5) C *= vec3(.92, 1.2, .42) * mix(.4, 1.2, UV.y);
-	C *= lift * COLOR.rgb; vec3 fc = normalize(cross(dFdx(VERTEX), dFdy(VERTEX))); if (grassy < .5) m.a *= smoothstep(.1, .34, abs(dot(fc, normalize(VERTEX)))); ALPHA = m.a; ALPHA_SCISSOR_THRESHOLD = .42; R = .7; SPECULAR = .16; BACKLIGHT = C * vec3(.7, .95, .25) * (grassy > .5 ? .3 : .8);
+	C *= lift * COLOR.rgb; vec3 fc = normalize(cross(dFdx(VERTEX), dFdy(VERTEX))); if (grassy < .5) m.a *= smoothstep(.1, .34, abs(dot(fc, normalize(VERTEX)))); if (!IN_SHADOW_PASS) m.a *= clear_(P, FRAGCOORD.xy, CAMERA_POSITION_WORLD); ALPHA = m.a; ALPHA_SCISSOR_THRESHOLD = .42; R = .7; SPECULAR = .16; BACKLIGHT = C * vec3(.7, .95, .25) * (grassy > .5 ? .3 : .8);
 	glow = C * vec3(.85, 1.1, .3) * pow(max(dot(normalize(P - CAMERA_POSITION_WORLD), g_sun), 0.), 2.) * .8 * g_sunamt;
 #include "end.gdshaderinc"
 }

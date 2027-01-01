@@ -18,7 +18,7 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 window/energy_saving/keep_screen_on=true
-window/frame_pacing/android/swappy_mode=0
+window/frame_pacing/android/enable_frame_pacing=false
 [input_devices]
 pointing/emulate_touch_from_mouse=true
 pointing/emulate_mouse_from_touch=true
@@ -100,6 +100,10 @@ g_bounce={
 g_wood={
 "type": "float",
 "value": 75.0
+}
+g_seen={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
 }
 g_rich={
 "type": "float",

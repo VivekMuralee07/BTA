@@ -33,3 +33,7 @@ float town_light(vec3 p, vec3 n, out vec3 extra) {
 	if (g_indoor.w > 0.) extra += vec3(1., .93, .82) * g_indoor.w * smoothstep(g_indoor.z + 1., g_indoor.z - 1., max(abs(p.x - g_indoor.x), abs(p.z - g_indoor.y)));
 	extra *= .318; return open;
 }
+
+// Leaves and twigs between the eye and whoever you play melt away, in a dotted pattern
+global uniform vec4 g_seen; // where the player is, and whether this is wanted
+float clear_(vec3 P, vec2 px, vec3 eye) { vec3 to = g_seen.xyz - eye, v = P - eye; float L = length(to), t = dot(v, to) / max(L, .01), off = length(v - to * clamp(t / max(L, .01), 0., 1.)); float gone = g_seen.w * max(smoothstep(1.1 + .9 * clamp(t / max(L, .01), 0., 1.), .7, off) * smoothstep(L + .2, L - 1.2, t), smoothstep(3.2, 1.6, length(v))); return step(gone * 1.02, fract(52.9829189 * fract(dot(px, vec2(.06711056, .00583715))))  ); }
