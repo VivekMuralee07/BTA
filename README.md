@@ -69,6 +69,7 @@ python3 tools/godot/wide.py                       # the wider city from data/wid
 python3 tools/godot/country.py                    # land, country roads, metro, street light; packs godot/data/wide.bin.gz (pip install scipy pillow mapbox_earcut)
 node tools/godot/people.mjs                       # works out how the people move
 python3 tools/godot/towers.py                     # picks the plots with a tall tower, into godot/data/towers.json
+python3 tools/godot/glass.py                      # finds the windows of each vehicle, into godot/data/glass.json
 python3 tools/godot/prepare.py out                # copies them and the pictures into godot/
 node tools/godot/story.mjs                        # missions, side jobs and heists into godot/data/story.json
 python3 tools/godot/sites.py && python3 tools/godot/mini.py  # plans of the great places; the small pictures that rays see

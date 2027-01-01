@@ -9,10 +9,14 @@ public static class Mats
     static ShaderMaterial S(string shader, params (string, Variant)[] p) { var m = new ShaderMaterial { Shader = GD.Load<Shader>($"res://shaders/{shader}.gdshader") }; foreach (var (k, v) in p) m.SetShaderParameter(k, v); return m; }
     static ShaderMaterial Ground(string t, string n, float bump, float rough, float mid, float blend, Vector3 tint, float grey, float calm) => S("ground", ("map", Tex(t)), ("nor", Tex(n)), ("bump", bump), ("rough", rough), ("mid", mid), ("blend", blend), ("tint", tint), ("grey", grey), ("calm", calm));
     static ShaderMaterial Decal(string t, float rough, int order) { var m = S("decal", ("map", Tex(t)), ("rough", rough)); m.RenderPriority = order; return m; }
-    // Where the glass of each body begins and ends: sill, roof, foot of the windscreen, back; and half the width inside. 0: no cabin
-    static readonly Dictionary<string, (Vector4 c, float w)> CAB = new() { ["car"] = (new(0.92f, 1.515f, 1.05f, -1.75f), 0.72f), ["mine"] = (new(0.92f, 1.515f, 1.05f, -1.75f), 0.72f), ["sedan"] = (new(0.91f, 1.455f, 1.02f, -1.5f), 0.72f), ["suv"] = (new(1.06f, 1.69f, 1, -1.85f), 0.77f), ["police"] = (new(1.06f, 1.69f, 1, -1.85f), 0.77f) };
-    static Vector4 Cab(string s) => CAB.TryGetValue(s, out var c) ? c.c : default; static float CabW(string s) => CAB.TryGetValue(s, out var c) ? c.w : 0;
-    public static ShaderMaterial Body(string skin, bool many) => S("body", ("map", Tex($"skin_{skin}")), ("guide", Tex($"guide_{skin}")), ("many", many ? 1f : 0f), ("street", Tex("street")), ("cab", Cab(skin)), ("cabw", CabW(skin)));
+    // Where the windows of each body are: sill, top, front, back
+    static readonly Dictionary<string, Vector4> CAB = new() { ["car"] = new(0.86f, 1.515f, 1.12f, -1.95f), ["mine"] = new(0.86f, 1.515f, 1.12f, -1.95f), ["sedan"] = new(0.85f, 1.455f, 1.1f, -1.62f), ["suv"] = new(0.99f, 1.76f, 1.06f, -2.02f), ["police"] = new(0.99f, 1.76f, 1.06f, -2.02f), ["bus"] = new(1.12f, 2.47f, 5.2f, -5.2f) };
+    // Lettering on the sides that one of them would show backwards: from, to, how far down, how high (below 0: on the other side)
+    static readonly Dictionary<string, Vector4> WORDS = new() { ["police"] = new(0.39f, 0.6f, 0.2f, 0.05f), ["bus"] = new(0.19f, 0.672f, 0.058f, 0.028f) };
+    public static ShaderMaterial Body(string skin, bool many, bool see = true) => S("body", ("map", Tex($"skin_{skin}")), ("guide", Tex($"guide_{skin}")), ("many", many ? 1f : 0f), ("street", Tex("street")), ("cab", CAB[skin]), ("see", see ? 1f : 0f), ("words", WORDS.GetValueOrDefault(skin)));
+    public static ShaderMaterial Glass(string skin) { var m = S("glass", ("guide", Tex($"guide_{skin}")), ("street", Tex("street")), ("cab", CAB[skin])); m.RenderPriority = 1; return m; }
+    public static ShaderMaterial Lining(string skin) => S("lining", ("guide", Tex($"guide_{skin}")), ("street", Tex("street")), ("cab", CAB[skin])); static ShaderMaterial cabin; public static ShaderMaterial Cabin => cabin ??= S("cabin");
+    public static ArrayMesh Room(string skin, bool fine) { if (skin == "bus") return Namma.Cabin.Bus(fine); var c = skin switch { "sedan" => new Vector4(0.91f, 1.455f, 1.02f, -1.5f), "suv" or "police" => new(1.06f, 1.69f, 1, -1.85f), _ => new(0.92f, 1.515f, 1.05f, -1.75f) }; return Namma.Cabin.Car(c, fine); }
     public static Material Get(string n) { if (!all.TryGetValue(n, out var m)) all[n] = m = Make(n); return m; }
     static Material Make(string n) => n switch
     {

@@ -18,6 +18,11 @@ public sealed class Rig
         shift *= 1 - U.Damp(6, dt); var t = at + shift; if (snap) { yaw = face; orbit = 0; y = t.Y; } yaw += U.Wrap(face - yaw) * U.Damp(5.5f, dt); if (look != 0) { orbit = U.Wrap(orbit - look * 0.006f); idle = 0; } else idle += dt; if (idle > 1.2f && MathF.Abs(speed) > 1.5f) orbit *= 1 - U.Damp(3, dt); y += (t.Y - y) * U.Damp(9, dt);
         float a = yaw + orbit, fast = MathF.Min(1, MathF.Abs(speed) / 30), want = 5.4f + fast * 1.5f + big * 6.5f, dx = -MathF.Sin(a), dz = -MathF.Cos(a), free = land.walls.Clear(t.X, t.Z, t.X + dx * (want + 0.6f), t.Z + dz * (want + 0.6f), 2); want = MathF.Min(want, MathF.Max(1.2f, free * (want + 0.6f) - 0.6f)); dist = want < dist || snap ? want : dist + (want - dist) * U.Damp(3, dt); snap = false; Aim(new(t.X + dx * dist, y + 2.35f + big * 2.6f, t.Z + dz * dist), new(t.X - dx * 2.5f, y + 1.05f + big * 1.1f, t.Z - dz * 2.5f), 0.7f, 60 + fast * 12, dt);
     }
+    public void Seat(Transform3D eye, float speed, float look, float dt)
+    {
+        if (look != 0) { orbit = U.Clamp(orbit - look * 0.006f, -2.6f, 2.6f); idle = 0; } else idle += dt; if (idle > 1 && MathF.Abs(speed) > 1.5f) orbit *= 1 - U.Damp(4, dt); var f = eye.Basis.Z; yaw = MathF.Atan2(f.X, f.Z); y = eye.Origin.Y; snap = true; var p = eye.Origin; if (shake > 0.01f) { p += eye.Basis * new Vector3((U.Rnd() - 0.5f) * shake * 0.15f, (U.Rnd() - 0.5f) * shake * 0.15f, 0); shake *= MathF.Exp(-7 * dt); }
+        cam.Position = p; cam.Basis = eye.Basis * new Basis(Vector3.Up, MathF.PI + orbit) * new Basis(Vector3.Right, -0.09f); cam.Fov += (70 + MathF.Min(1, MathF.Abs(speed) / 30) * 6 - cam.Fov) * U.Damp(8, dt);
+    }
     public float zoom = 1; // a scope brings things closer
     void Aim(Vector3 p, Vector3 to, float gap, float fov, float dt) { p.Y = MathF.Max(p.Y, MathF.Max(land.Base(p.X, p.Z), land.Water(p.X, p.Z) > 0 ? Land.SEA : -99) + gap); if (shake > 0.01f) { p.X += (U.Rnd() - 0.5f) * shake; p.Y += (U.Rnd() - 0.5f) * shake; shake *= MathF.Exp(-7 * dt); } cam.LookAtFromPosition(p, to, Vector3.Up); cam.Fov += (fov - cam.Fov) * U.Damp(6, dt); }
 }
