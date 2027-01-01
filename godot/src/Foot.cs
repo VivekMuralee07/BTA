@@ -16,7 +16,7 @@ public sealed class Foot : Fighter
     }
     public void Vault() { if (Up < 0) return; over_ = new Climb { x0 = x, z0 = z, y0 = y, x1 = far_.x, z1 = far_.z, y1 = land.Foot(far_.x, far_.z), top = Up, yaw = yaw }; st = MathF.Max(0, st - 8); v = 0; Up = -1; duck = false; onSwing?.Invoke(); }
     public Foot(Land l, Crowd c) { land = l; crowd = c; }
-    float rest; public void Start(float x, float z, float yaw) { Drop(); this.x = px = x; this.z = pz = z; this.yaw = yaw; y = py = land.Foot(x, z); v = kx = kz = guard = stun = fallV = vx = vz = 0; act = null; busy = null; foe = null; swim = false; active = true; clip = "idle"; } public bool cover, peek; public void Stop() { duck = false; low = 0; Drop(); active = false; act = null; busy = null; guard = 0; } void Drop() { rag?.End(); rag = null; over_ = null; hold = null; DropBody(); }
+    float rest; public void Start(float x, float z, float yaw) { Drop(); pose = null; this.x = px = x; this.z = pz = z; this.yaw = yaw; y = py = land.Foot(x, z); v = kx = kz = guard = stun = fallV = vx = vz = 0; act = null; busy = null; foe = null; swim = false; active = true; clip = "idle"; } public bool cover, peek; public void Stop() { duck = false; low = 0; Drop(); active = false; act = null; busy = null; guard = 0; } void Drop() { rag?.End(); rag = null; over_ = null; hold = null; DropBody(); }
     // Swing at whoever is nearest in front, or where the stick points
     public void Attack(List<Walkers.Person> people, float? where, bool big, List<Veh> vehicles)
     {
@@ -36,6 +36,7 @@ public sealed class Foot : Fighter
     // Hit by a bullet
     public void Shot(float dmg, float dx, float dz) { if (rag != null) { hp -= dmg * 0.4f; return; } hp -= dmg; calm = 0; busy = null; body ??= Body.Start(crowd, this); Jolt(dx, dz, MathF.Min(0.8f, dmg / 14), 1.4f); kx += dx * 0.5f; kz += dz * 0.5f; onHurt?.Invoke(dmg); if (hp <= 0) Hurl(new(dx * 1.6f, 0.4f, dz * 1.6f), 1.6f); }
     public void Hurl(Vector3 u, float spin = 1.4f) { if (rag != null) return; rag = Ragdoll.Start(crowd, land, this, u, spin); act = null; busy = null; guard = v = 0; kx = kz = 0; }
+    public string pose; float poseT; Vector2 out_; public void Pose(string c, float? sx = null, float? sz = null, float turn = 0, float sy = 0) { if (rag != null || swim || !crowd.models[who].clips.ContainsKey(c)) return; fistsDown(); out_ = new(x, z); pose = c; poseT = 0; t = 0; calm = 9; if (sx is float a && sz is float b) { x = px = a; z = pz = b; yaw = turn; if (sy != 0) y = py = sy; } }
     public void Step(float mx, float my, bool run, float view, List<Veh> near, List<Walkers.Person> people, float dt)
     {
         lv = level(x, z, y); land.walls.Floor = lv; px = x; pz = z; py = y; float push = MathF.Min(1, U.Hyp(mx, my)); calm += dt; since += dt; if (calm > 8 && hp > 0) hp = MathF.Min(100, hp + dt * 3); st = MathF.Min(100, st + (act != null || guard > 0 ? 5 : v > 4 ? 6 : 19) * (1 + fit * 0.06f) * dt); poise = MathF.Max(0, poise - 8 * dt); evade = MathF.Max(0, evade - dt); stun = MathF.Max(0, stun - dt); if (guard > 0) raised += dt; vf = vl = 0;
@@ -43,6 +44,10 @@ public sealed class Foot : Fighter
         if (over_ is Climb k0)
         {
             k0.t += dt / (0.85f + 0.3f * k0.top); float t = MathF.Min(1, k0.t); float S(float a, float b) { float k = U.Clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); } float m = S(0.3f, 0.74f), rise = MathF.Max(0, k0.top - 0.72f) * S(0.06f, 0.4f) * (1 - S(0.66f, 0.9f)); x = Mathf.Lerp(k0.x0, k0.x1, m); z = Mathf.Lerp(k0.z0, k0.z1, m); y = Mathf.Lerp(k0.y0, k0.y1, S(0.55f, 0.9f)) + rise; yaw = k0.yaw; clip = "idle"; this.t += dt; body ??= Body.Start(crowd, this); easy = true; if (body != null) { body.vault = t; body.top = k0.y0 + k0.top - y; body.ground = null; body.Update(dt, this, 1, null); } if (t >= 1) { over_ = null; if (body != null) body.vault = -1; fallV = 0; } return;
+        }
+        if (pose != null) // sitting, lying or dancing until the stick moves
+        {
+            poseT += dt; if (push > 0.35f && poseT > 0.4f || stun > 0 || rag != null || busy != null || act != null || calm < 0.5f) { pose = null; (x, z) = (out_.X, out_.Y); px = x; pz = z; y = py = land.Foot(x, z); v = 0; } else { v = vf = 0; clip = pose; t += dt; hp = MathF.Min(100, hp + dt * 2); st = 100; body ??= Body.Start(crowd, this); easy = false; if (body != null) { body.ground = null; body.Update(dt, this, 1, null); } return; }
         }
         float heading = view + MathF.Atan2(-mx, -my), deep = land.Water(x, z); bool go = push >= 0.08f; Walkers.Person threat = null; float nd = 3.2f; foreach (var w in people) if (w.Fighting && w.rag == null && w.gun == null) { float d = U.Hyp(w.x - x, w.z - z); if (d < nd) { nd = d; threat = w; } } bool tense = threat != null; if (tense && act == null) foe = threat; swim = deep > (swim ? 1.15f : 1.35f);
         if (act != null)

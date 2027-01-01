@@ -11,7 +11,9 @@ export const CHAPTERS4 = [['The guest list', 'Three leaders who like company.'],
 
 // What guards call out: a warning, a noise, found, lost, nothing there, a body, a sharp eye. One of each for the three voices
 export const BARKS = [["Sir, this area is closed. Please go back.", "You are lost, I think. The exit is behind you.", "No guests past this point."], ["What was that?", "Did you hear something?", "Hm. I will take a look."], ["Stop! Stop right there!", "Intruder! Over here!", "That is not one of ours!"], ["Where did they go?", "Check the corners. All of them.", "Spread out and search."], ["Must have been a cat.", "Nothing. It is always nothing.", "Back to work, then."], ["Man down! Somebody get here!", "There is a body. There is a body!", "They are hurt! Sound the alarm!"], ["Wait. I do not know your face.", "Which shift are you on?", "Come here a moment. You."],
-  ['Post two, answer. Post two?', 'He does not answer. Come with me.', 'Radio check. Somebody is missing.']];
+  ['Post two, answer. Post two?', 'He does not answer. Come with me.', 'Radio check. Somebody is missing.'],
+  // street sellers: coconut, flowers, corn
+  ['Tender coconut! Sweet and cold!', 'Jasmine! Fresh jasmine!', 'Hot corn! Masala corn!']];
 const GARAGE = [243, -79], K = [241, -77];
 const talk = (who, at, lines, q = {}) => ({ do: 'talk', cast: [[who, at]], lines, ...q }), call = (...lines) => ({ do: 'call', lines });
 // People
