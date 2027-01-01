@@ -12,9 +12,10 @@ void vertex() {
 	else if (kind == 2.) dye *= mix(vec3(.62, .62, .6), .5 + .5 * cos(6.28 * (h * 5. + vec3(0., .33, .67))), .42) * .62;
 	else if (kind == 3.) { dye *= mix(vec3(.21, .105, .06), vec3(.46, .27, .17), fract(h * 3.1)); gloss = .5; }
 	else if (kind >= 4. && kind <= 7.) { dye = h3 > .84 ? vec3(.075, .07, .066) : vec3(.016, .013, .011); gloss = .45; }
-	bool gone = man > .5 && (INSTANCE_CUSTOM.y < .5 || man > 1.5 && fract(h * 47.) > INSTANCE_CUSTOM.z) || kind == 5. && !she || kind == 6. && (she || h3 > .6) || kind == 7. && (she || h3 > .28); // long hair, a moustache, a beard
+	bool gone = man > .5 && (INSTANCE_CUSTOM.y < .5 || man > 1.5 && (INSTANCE_CUSTOM.z > 1.5 ? mod(floor((INSTANCE_CUSTOM.z - 2.) / pow(2., man - 2.) + .01), 2.) < .5 : fract(h * 47.) > INSTANCE_CUSTOM.z)) || kind == 5. && !she || kind == 6. && (she || h3 > .6) || kind == 7. && (she || h3 > .28); // long hair, a moustache, a beard
 	if (kind == 8. && INSTANCE_CUSTOM.w != 0.) { vec3 mid = vec3(UV2.x > 1.5 ? -.77 : -.37, UV2), ax = UV2.x > 1.5 ? vec3(0., .853, -.522) : vec3(0., .399, -.917), q = VERTEX - mid; float a = INSTANCE_CUSTOM.w, c = cos(a), s = sin(a); VERTEX = mid + q * c + cross(ax, q) * s + ax * dot(ax, q) * (1. - c); NORMAL = NORMAL * c + cross(ax, NORMAL) * s + ax * dot(ax, NORMAL) * (1. - c); }
 	if (INSTANCE_CUSTOM.y > 1.5 && man == 1. && fract(UV.x) > .2) gone = true;
+	if (man == 1. && INSTANCE_CUSTOM.y > .6 && INSTANCE_CUSTOM.y < .9) { float up = max(0., VERTEX.y - .8); VERTEX += vec3(.22, -.38, .5) * up; dye = mix(dye, vec3(.1, .004, .003), .8 * smoothstep(.35, .55, noise(VERTEX.xy * 14.)) * smoothstep(.1, .3, up)); } // slumped over the wheel
 	if (gone) VERTEX = vec3(0., .5, 0.);
 }
 void fragment() {

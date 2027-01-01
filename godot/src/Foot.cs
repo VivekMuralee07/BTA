@@ -5,7 +5,7 @@ namespace Namma;
 public sealed class Foot : Fighter
 {
     static readonly string[] LIGHT = { "punchL", "punchR", "hook", "gut", "punchR", "lowkick" }, HEAVY = { "kick", "upper" }; public sealed class Busy { public float t, end, yaw; public Veh hold; public Action then; } public sealed record Bang(Veh b, float x, float z, float nx, float nz);
-    readonly Land land; readonly Crowd crowd; public bool active, swim, fighting; public float v, px, pz, py, calm = 9; float fallV, lay, since = 9, evade, raised, calmer; int chain, heavy, again; public Fighter foe; public int lv; public Func<float, float, float, int> level = (_, _, _) => 0; Bang bang; public Busy busy; public bool fists; public void fistsDown() { act = null; guard = 0; } public bool unseen; public float load = 1; public int fit; public Color shirt = Colors.White; public float tough = 1, pace = 1, punch = 1; readonly Crowd.Look look = new(); public Vector3 At; public float vx, vz;
+    readonly Land land; readonly Crowd crowd; public bool active, swim, fighting; public float v, px, pz, py, calm = 9; float fallV, lay, since = 9, evade, raised, calmer; int chain, heavy, again; public Fighter foe; public int lv; public Func<float, float, float, int> level = (_, _, _) => 0; Bang bang; public Busy busy; public bool fists; public void fistsDown() { act = null; guard = 0; } public bool scoped, unseen; public float load = 1; public int fit; public Color shirt = Colors.White; public float tough = 1, pace = 1, punch = 1; readonly Crowd.Look look = new(); public Vector3 At; public float vx, vz;
     public Action onSwing, onTired; public Action<bool> onGuard; public Action<float, Veh> onHit; public Action<float> onHurt; public Action<Walkers.Person, float, float, float, float, string> onLand; public Action<Bang, string> onBang;
     // Over a low wall, a fence, a counter
     sealed class Climb { public float t, x0, z0, y0, x1, z1, y1, top, yaw; } Climb over_; public bool Climbing => over_ != null; public float Up { get; private set; } = -1; (float x, float z) far_;
@@ -73,7 +73,7 @@ public sealed class Foot : Fighter
     }
     public void Render(float a, float dt)
     {
-        At = new(px + (x - px) * a, py + (y - py) * a, pz + (z - pz) * a); if (unseen) return; if (rag != null) { crowd.Live(who, rag.slot, rag.ox, 0, rag.oz, 0, 1, (who == 0 ? shirt : Colors.White)); return; } if (body != null) { crowd.Live(who, body.slot, At.X, At.Y, At.Z, yaw, 1, (who == 0 ? shirt : Colors.White), speak ? 1 : 0, clip, body); return; }
+        At = new(px + (x - px) * a, py + (y - py) * a, pz + (z - pz) * a); if (unseen || scoped) return; if (rag != null) { crowd.Live(who, rag.slot, rag.ox, 0, rag.oz, 0, 1, (who == 0 ? shirt : Colors.White)); return; } if (body != null) { crowd.Live(who, body.slot, At.X, At.Y, At.Z, yaw, 1, (who == 0 ? shirt : Colors.White), speak ? 1 : 0, clip, body); return; }
         lay += ((swim && clip == "swim" ? 1.32f : 0) - lay) * MathF.Min(1, dt * 5); float s = MathF.Sin(yaw), c = MathF.Cos(yaw); crowd.Draw(who, clip, t, At.X - s * lay * 0.75f, At.Y + lay * 0.92f, At.Z - c * lay * 0.75f, yaw, lay, 1, (who == 0 ? shirt : Colors.White), look, speak ? 1 : 0);
     }
 }
