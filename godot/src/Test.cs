@@ -142,11 +142,6 @@ public partial class Main
         GD.Print($"tour: {bad} bad"); GetTree().Quit(bad > 0 ? 1 : 0);
     }
 
-    void MetroPlan()
-    {
-        var M = land.metro; foreach (var st in M.stops) { float d = Math.Clamp(st.d, 46, M.L - 46); var (c, _) = M.At(d); float yaw = U.YawOf(M.At(d - 40).p, M.At(d + 40).p); var g = M.Door(st, land); GD.Print($"== {st.name} door {(g.x - c.X) * MathF.Cos(yaw) - (g.z - c.Y) * MathF.Sin(yaw):0.0},{(g.x - c.X) * MathF.Sin(yaw) + (g.z - c.Y) * MathF.Cos(yaw):0.0}");
-            for (float u = -18; u <= 18.1f; u += 1) { string row = $"{u,4} "; for (float w = -40; w <= 40; w += 1) { float x = c.X + MathF.Cos(yaw) * u + MathF.Sin(yaw) * w, z = c.Y - MathF.Sin(yaw) * u + MathF.Cos(yaw) * w; row += land.walls.Blocked(x, z, 0.5f) ? '#' : land.walls.Blocked(x, z, 1f) ? '+' : land.OnRoad(x, z) ? '.' : land.Foot(x, z) > 0.3f ? 'm' : '_'; } GD.Print(row); } }
-    }
     // --hit km/h[,seconds after[,kind]]: drive into somebody at that speed and see what becomes of them
     void HitTest(string a)
     {

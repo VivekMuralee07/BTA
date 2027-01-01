@@ -71,6 +71,8 @@ public sealed class Foot : Fighter
         float floor = swim ? Land.SEA - 1.42f + MathF.Sin(t * 2.2f) * 0.04f : land.Foot(x, z), fall = y - floor; if (fall > 0.45f && !swim) { fallV += 9.81f * dt; y = MathF.Max(floor, y - fallV * dt); if (y == floor) { float s = fallV; fallV = 0; if (s > 6.5f) { hp -= (s - 6) * 7; calm = 0; Hurl(new(vx * 0.6f, 0, vz * 0.6f)); onHit?.Invoke(s, null); return; } } } else { fallV = 0; y += (floor - y) * U.Damp(14, dt); if (!swim && fall > -0.6f) y = MathF.Max(y, floor - 0.05f); }
         fighting = act != null || tense || guard > 0 || stun > 0; calmer = fighting ? 0.7f : MathF.Max(0, calmer - dt); easy = !(calmer > 0 || arm > 0 || low > 0.01f); if (!swim) body ??= Body.Start(crowd, this); else DropBody(); if (body != null) body.ground = (a, b) => land.Foot(a, b); gaze = hold == null && easy ? U.Clamp(U.Wrap(view - yaw), -1.2f, 1.2f) * (v < 2.6f ? 0.5f : 0.15f) : 0; body?.Update(dt, this, 1, foe != null && foe.rag == null ? foe : null);
     }
+    // Carried along by a train; set down somewhere else close by
+    public void Carry(Func<Vector2, Vector3> to, float turn) { var p = to(new(x, z)); x = p.X; z = p.Z; if (pose != null) { var o = to(out_); out_ = new(o.X, o.Z); } yaw += turn; rag?.Carry(to); } public void Shift(float nx, float nz) { x = nx; z = nz; }
     public void Render(float a, float dt)
     {
         At = new(px + (x - px) * a, py + (y - py) * a, pz + (z - pz) * a); if (unseen || scoped) return; if (rag != null) { crowd.Live(who, rag.slot, rag.ox, 0, rag.oz, 0, 1, (who == 0 ? shirt : Colors.White)); return; } if (body != null) { crowd.Live(who, body.slot, At.X, At.Y, At.Z, yaw, 1, (who == 0 ? shirt : Colors.White), speak ? 1 : 0, clip, body); return; }

@@ -18,7 +18,7 @@ public sealed class Pack
     public ReadOnlySpan<T> Get<T>(int off, int count) where T : unmanaged => MemoryMarshal.Cast<byte, T>(d.AsSpan(at + off, count * Marshal.SizeOf<T>()));
     // Numbers stored as 16 bits between a low end and a step
     static float[] F(JsonElement e) { var o = new float[e.GetArrayLength()]; for (int i = 0; i < o.Length; i++) o[i] = e[i].GetSingle(); return o; }
-    public Vector3[] V3(JsonElement q, int n) { var s = Get<ushort>(q[0].GetInt32(), n * 3); float[] a = F(q[1]), b = F(q[2]); var o = new Vector3[n]; for (int i = 0; i < n; i++) o[i] = new(a[0] + s[i * 3] * b[0], a[1] + s[i * 3 + 1] * b[1], a[2] + s[i * 3 + 2] * b[2]); return o; }
+    public Vector3[] V3(JsonElement q, int n) { var s = Get<ushort>(q[0].GetInt32(), n * 3); float[] a = F(q[1]), b = F(q[2]); var o = new Vector3[n]; for (int i = 0; i < n; i++) { o[i] = new(a[0] + s[i * 3] * b[0], a[1] + s[i * 3 + 1] * b[1], a[2] + s[i * 3 + 2] * b[2]); if (Move != null) o[i] = Move(o[i]); } return o; } public Func<Vector3, Vector3> Move;
     public Vector2[] V2(JsonElement q, int n) { var s = Get<ushort>(q[0].GetInt32(), n * 2); float[] a = F(q[1]), b = F(q[2]); var o = new Vector2[n]; for (int i = 0; i < n; i++) o[i] = new(a[0] + s[i * 2] * b[0], a[1] + s[i * 2 + 1] * b[1]); return o; }
 
     // One shape, ready for Godot. Triangles turn the other way round there.

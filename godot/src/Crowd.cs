@@ -71,7 +71,7 @@ public sealed class Walkers
     {
         public bool den, blind; public float hx, hz, hideT, shy; // a place to hide behind, whether the player is hidden from here and for how long
 
-        public int k_ = U.R.Next(64); public int wild; public float wildT = 3 + U.Rnd() * 25, barkT = U.Rnd() * 20; internal int chat;         public int dir; internal Path path, next; internal bool nextEnd; public float s, off, size, wait, natural, pace, tilt, vx, vz, stuck, bend, sx, sz, temper, cool, think, side = 1, gap = 1.5f, reel, angry, head, jam, way; public int turn = 1; public Color tint; public M mode; public bool animal, brave, tough, beaten, victim, caller, cop, over; public Veh unit; public int lv; public float gate; public bool actor, foe, ally, sees, dead, searched; public float rise, gore, squash, drip, trace; public bool pooled; internal Vector2 smear; public string gun; public float full = 80, aimed, power = 1, skill, lost, steer; public int shots; internal List<Vector2> trail; internal float trailT; internal Vector2? step; public string tag; public (float x, float z)? face; internal Vector2 to, at; internal List<string> combo = new(); internal Person pal; internal Crowd.Look look = new();
+        public int k_ = U.R.Next(64); public float ox, oz; /* how far the picture of somebody in a train is ahead of them */ public int wild; public float wildT = 3 + U.Rnd() * 25, barkT = U.Rnd() * 20; internal int chat;         public int dir; internal Path path, next; internal bool nextEnd; public float s, off, size, wait, natural, pace, tilt, vx, vz, stuck, bend, sx, sz, temper, cool, think, side = 1, gap = 1.5f, reel, angry, head, jam, way; public int turn = 1; public Color tint; public M mode; public bool animal, brave, tough, beaten, victim, caller, cop, over; public Veh unit; public int lv; public float gate; public bool actor, foe, ally, sees, dead, searched; public float rise, gore, squash, drip, trace; public bool pooled; internal Vector2 smear; public string gun; public float full = 80, aimed, power = 1, skill, lost, steer; public int shots; internal List<Vector2> trail; internal float trailT; internal Vector2? step; public string tag; public (float x, float z)? face; internal Vector2 to, at; internal List<string> combo = new(); internal Person pal; internal Crowd.Look look = new();
         public bool Fighting => mode == M.Fight || angry > 0; public Person() { clip = "walk"; }
     }
     readonly Land land; public readonly Crowd crowd; readonly Signals signals; readonly List<Path> paths = new(); readonly Dictionary<(int, int), List<(Path p, bool end, Vector2 q)>> cells = new(); public readonly List<Person> list = new(); public int target = 60; public float range = 110; int tick; List<(Path p, float sum)> close; float cx, cz, cr, sum, room; public Action<Person, Veh, float> onKnock; public Action onReport; public Action<Person, float> onCop, onArmed; public float power = 9; public Func<Person, float, float, int, Vector2?> way; public Action<float, float, Action<Veh>> parked; readonly List<Veh> solid = new(); public Fx fx; public Action<Person> onDeath; List<Veh> cars = new(); Foot foot;
@@ -106,18 +106,18 @@ public sealed class Walkers
 
     public void Step(float dt, float ex, float ez, float eyaw, List<Veh> threats, Foot f)
     {
-        foot = f; cars = threats; (float x, float z)? at = f.active ? (f.x, f.z) : null;
+        foot = f; cars = threats; var all = threats; (float x, float z)? at = f.active ? (f.x, f.z) : null;
         onRoad.Clear(); if (++tick % 20 == 0) { list.RemoveAll(w => { bool go = w.over || (!w.cop && !w.actor && !(w.foe && w.hp > 0) && U.Hyp(w.x - ex, w.z - ez) > range + 15); if (go) { w.rag?.End(); w.rag = null; w.DropBody(); } return go; }); Pick(ex, ez); for (int i = 0; i < 10 && list.Count < Most; i++) Spawn(ex, ez, eyaw, false); }
         for (int n = 0; n < list.Count; n++)
         {
-            var w = list[n]; land.walls.Floor = w.lv; w.gate -= dt; if (w.act != null) { w.act.t += dt * w.act.rate; if (w.act.t > w.act.end) w.act = null; } w.st = MathF.Min(100, w.st + (w.act != null ? 2 : 15) * dt); w.poise = MathF.Max(0, w.poise - 9 * dt); if (w.kx != 0 || w.kz != 0) { w.x += w.kx * dt; w.z += w.kz * dt; float k = MathF.Exp(-7 * dt); w.kx *= k; w.kz *= k; if (MathF.Abs(w.kx) + MathF.Abs(w.kz) < 0.05f) w.kx = w.kz = 0; Solid(w); }
+            var w = list[n]; land.walls.Floor = w.lv; cars = threats = w.lv >= 50 ? none : all; /* the road is far below */ w.gate -= dt; if (w.act != null) { w.act.t += dt * w.act.rate; if (w.act.t > w.act.end) w.act = null; } w.st = MathF.Min(100, w.st + (w.act != null ? 2 : 15) * dt); w.poise = MathF.Max(0, w.poise - 9 * dt); if (w.kx != 0 || w.kz != 0) { w.x += w.kx * dt; w.z += w.kz * dt; float k = MathF.Exp(-7 * dt); w.kx *= k; w.kz *= k; if (MathF.Abs(w.kx) + MathF.Abs(w.kz) < 0.05f) w.kx = w.kz = 0; Solid(w); }
             if (w.rag != null)
             {
                 w.rag.Step(dt, threats); w.x = w.sx = w.rag.X; w.z = w.sz = w.rag.Z; if (w.rag.rise < 0) { if (w.rag.still > 0.5f) w.wait -= dt; if (w.dead) w.wait = 9; if (w.wait < 0) w.rag.GetUp(); Bleed(w, threats, dt); }
-                else if (w.rag.Standing) { w.yaw = w.rag.yaw; w.rag.End(); w.rag = null; w.y = land.Foot(w.x, w.z); w.hp = MathF.Max(w.hp, 35); w.pooled = false; After(w); } if (land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z)); continue;
+                else if (w.rag.Standing) { w.yaw = w.rag.yaw; w.rag.End(); w.rag = null; w.y = land.Foot(w.x, w.z); w.hp = MathF.Max(w.hp, 35); w.pooled = false; After(w); } if (w.lv < 50 && land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z)); continue;
             }
             if (w.gore > 0.35f && (w.drip -= dt) < 0 && w.drip > -40) { w.drip = 0.9f + U.Rnd(); w.trace += 0.05f; if (w.trace < 1.2f) fx?.Spot(w.x + U.Rnd() * 0.3f - 0.15f, w.y, w.z + U.Rnd() * 0.3f - 0.15f, 0.1f + U.Rnd() * 0.12f); } w.t += dt * (w.mode is M.Walk or M.Cross ? w.pace / w.natural : 1);
-            if (w.mode == M.Down) { w.wait -= dt; bool up = w.wait < 0.7f; w.tilt += ((up ? 0 : -1.45f) - w.tilt) * U.Damp(up ? 5 : 9, dt); w.x += w.vx * dt; w.z += w.vz * dt; w.vx *= 1 - U.Damp(4, dt); w.vz *= 1 - U.Damp(4, dt); Solid(w); Keep(w); if (w.wait < 0) { w.tilt = 0; w.mode = M.Flee; w.wait = 5; } w.y += (land.Foot(w.x, w.z) - w.y) * U.Damp(14, dt); if (land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z)); continue; }
+            if (w.mode == M.Down) { w.wait -= dt; bool up = w.wait < 0.7f; w.tilt += ((up ? 0 : -1.45f) - w.tilt) * U.Damp(up ? 5 : 9, dt); w.x += w.vx * dt; w.z += w.vz * dt; w.vx *= 1 - U.Damp(4, dt); w.vz *= 1 - U.Damp(4, dt); Solid(w); Keep(w); if (w.wait < 0) { w.tilt = 0; w.mode = M.Flee; w.wait = 5; } w.y += (land.Foot(w.x, w.z) - w.y) * U.Damp(14, dt); if (w.lv < 50 && land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z)); continue; }
             if (w.mode is not (M.Cop or M.Act) || w == Watching) Watch(w, threats); if (w.rag != null) continue;
             if (w.animal && Beast != null && Beast(w, dt)) continue;
             switch (w.mode)
@@ -133,7 +133,7 @@ public sealed class Walkers
                 case M.Kerb: { w.wait -= dt; var go = signals.Walk(w.x, w.z); bool clear = true; foreach (var v in threats) { float s = U.Hyp(v.vx, v.vz); if (s < 1.5f) continue; float mx = (w.x + w.to.X) / 2 - v.x, mz = (w.z + w.to.Y) / 2 - v.z, fw = (mx * v.vx + mz * v.vz) / s; if (fw > -3 && fw < s * 3.2f && MathF.Abs(mx * v.vz - mz * v.vx) / s < 5) { clear = false; break; } } if ((clear && go != false) || w.wait < -25) { w.mode = M.Cross; w.clip = "walk"; } break; }
                 default: Stride(w, dt); break;
             }
-            Keep(w); Pose(w, dt); w.y += (land.Foot(w.x, w.z) + w.rise - w.y) * U.Damp(14, dt); w.lv = level(w.x, w.z, w.y); if (land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z));
+            Keep(w); Pose(w, dt); w.y += (land.Foot(w.x, w.z) + w.rise - w.y) * U.Damp(14, dt); w.lv = level(w.x, w.z, w.y); if (w.lv < 50 && land.OnRoad(w.x, w.z)) onRoad.Add((w.x, w.z));
         } land.walls.Floor = 0;
     }
     // Walk as told: metres a second ahead and to the left
@@ -178,7 +178,7 @@ public sealed class Walkers
         else { w.s += pace * w.dir * dt; if (w.s < 0 || w.s > w.path.L) { Choose(w); return; } var a = Along(w.path, U.Clamp(w.s + w.dir * 1.6f, 0, w.path.L)); float h = Heading(w); tx = a.X + MathF.Cos(h) * w.off * w.dir; tz = a.Y - MathF.Sin(h) * w.off * w.dir; }
         w.yaw += U.Wrap(MathF.Atan2(tx - w.x, tz - w.z) - w.yaw) * U.Damp(6, dt); float ox = w.x, oz = w.z, d = U.Hyp(tx - w.x, tz - w.z), v = pace * MathF.Min(1.4f, MathF.Max(0.2f, d / 1.6f)); w.x += MathF.Sin(w.yaw) * v * dt; w.z += MathF.Cos(w.yaw) * v * dt; Solid(w); w.stuck = U.Hyp(w.x - ox, w.z - oz) < v * dt * 0.35f ? w.stuck + dt : 0; if (w.stuck > 2.5f) { w.stuck = 0; w.dir *= -1; w.off *= -0.7f; Home(w); }
     }
-    public Person Watching; public Func<Person, float, bool> Beast; public void Push(Person w) => Solid(w); public void Back(Person w) => Home(w);
+    static readonly List<Veh> none = new(); public Person Watching; public Func<Person, float, bool> Beast; public void Push(Person w) => Solid(w); public void Back(Person w) => Home(w);
     void Solid(Person w) { foreach (var (nx, nz, d) in land.walls.Circle(w.x, w.z, w.animal ? 0.3f : 0.24f, 0.4f)) { w.x += nx * d - nz * d * 0.7f; w.z += nz * d + nx * d * 0.7f; } }
     void Keep(Person w) { if (w.x == w.sx && w.z == w.sz) return; (w.x, w.z) = land.walls.Walk(w.sx, w.sz, w.x, w.z, w.animal ? 0.3f : 0.25f); w.sx = w.x; w.sz = w.z; } // never on the far side of a wall
     void Choose(Person w)
@@ -249,7 +249,7 @@ public sealed class Walkers
     // Everyone on foot, then riders sitting on the vehicles near the camera
     public void Render(Vector3 eye, List<Veh> vehicles)
     {
-        float far = range + 10; foreach (var w in list) if (U.Hyp(w.x - eye.X, w.z - eye.Z) < far) if (w.rag != null) crowd.Live(w.who, w.rag.slot, w.rag.ox, 0, w.rag.oz, 0, 1, w.tint, -Gore(w)); else if (w.body != null) crowd.Live(w.who, w.body.slot, w.x, w.y, w.z, w.yaw, w.size, w.tint, w.clip is "talk" or "talk2" or "phone" || w.speak ? 1 : -Gore(w), w.easy ? w.clip : null, w.body); else crowd.Draw(w.who, w.clip, w.t * (w.mode == M.Dodge ? 0.75f : 1), w.x, w.y + (w.mode == M.Down ? 0.12f * MathF.Min(1, -w.tilt) : 0), w.z, w.yaw, w.tilt, w.size, w.tint, w.look, w.clip is "talk" or "talk2" or "phone" || w.speak ? 1 : -Gore(w));
+        float far = range + 10; foreach (var w in list) if (U.Hyp(w.x - eye.X, w.z - eye.Z) < far) if (w.rag != null) crowd.Live(w.who, w.rag.slot, w.rag.ox + w.ox, 0, w.rag.oz + w.oz, 0, 1, w.tint, -Gore(w)); else if (w.body != null) crowd.Live(w.who, w.body.slot, w.x + w.ox, w.y, w.z + w.oz, w.yaw, w.size, w.tint, w.clip is "talk" or "talk2" or "phone" || w.speak ? 1 : -Gore(w), w.easy ? w.clip : null, w.body); else crowd.Draw(w.who, w.clip, w.t * (w.mode == M.Dodge ? 0.75f : 1), w.x + w.ox, w.y + (w.mode == M.Down ? 0.12f * MathF.Min(1, -w.tilt) : 0), w.z + w.oz, w.yaw, w.tilt, w.size, w.tint, w.look, w.clip is "talk" or "talk2" or "phone" || w.speak ? 1 : -Gore(w));
         foreach (var v in vehicles)
         {
             if (v.fall != 0 || !v.traffic || !(v.k.two || v.k.name == "auto") || U.Hyp(v.x - eye.X, v.z - eye.Z) > far) continue; if (v.rider == null) { v.rider = new[] { U.Pick(Crowd.MEN), U.Rnd() < 0.33f ? U.Pick(Crowd.WOMEN) : 0 }; v.shirt = U.Pick(Crowd.TINTS); } float s = MathF.Sin(v.ryaw), k = MathF.Cos(v.ryaw); void Put(int who, string clip, float right, float up, float fwd, Color t) => crowd.Draw(who, clip, 0, v.rx - k * right + s * fwd, v.y + up, v.rz + s * right + k * fwd, v.ryaw, 0, 0.97f, t); bool moto = v.k.name == "moto";

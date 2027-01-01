@@ -42,6 +42,7 @@ for f in glob.glob(f'{root}/public/story/*.webp') + glob.glob(f'{root}/assets/go
 for f in glob.glob(f'{root}/assets/godot_guns/*'):
     if f.endswith('.webp'): put(f, f'{g}/guns/{os.path.basename(f)}', normal=2)
     else: shutil.copy2(f, f'{g}/data/')
+put(f'{root}/assets/godot_metro/signs.webp', f'{g}/tex/metro_signs.webp', normal=2); shutil.copy2(f'{root}/assets/godot_metro/signs.json', f'{g}/data/metro_signs.json') # the signs of the metro
 if os.path.exists(f'{root}/assets/godot_voices/voices.bin'): shutil.copy2(f'{root}/assets/godot_voices/voices.bin', f'{g}/data/')
 for f in glob.glob(f'{src}/*.bin.gz'): shutil.copy2(f, f'{g}/data/')
 # Everybody shares the same movements, megabytes apart: a packer that remembers that far back makes a sixth of it (pip install brotli)

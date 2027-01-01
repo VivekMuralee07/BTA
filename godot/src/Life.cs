@@ -131,7 +131,7 @@ public partial class Main
     // --- How big the space round the ears is: 0 in the open, 1 in a great hall
     void Halls()
     {
-        float to = 0; if (rooms.Within(Ex, Ez) is Room r) to = U.Clamp(r.w * 2 * r.d / 420, 0.1f, 0.75f); else if (sites.here is { } s && s.Inside(Ex, Ez)) { if (s.In(Ex, Ez, foot.lv) is { open: false } h) { to = U.Clamp((h.x1 - h.x0) * (h.z1 - h.z0) / 260 + (h.tall ? 0.35f : 0.06f), 0.15f, 1); } } hallSize += (to - hallSize) * 0.5f; audio.Hall(hallSize);
+        float to = 0; if (rooms.Within(Ex, Ez) is Room r) to = U.Clamp(r.w * 2 * r.d / 420, 0.1f, 0.75f); else if (sites.here is { } s && s.Inside(Ex, Ez)) { if (s.In(Ex, Ez, foot.lv) is { open: false } h) { to = U.Clamp((h.x1 - h.x0) * (h.z1 - h.z0) / 260 + (h.tall ? 0.35f : 0.06f), 0.15f, 1); } } if (foot.active && foot.lv >= 50) to = foot.lv == 50 ? 0.4f : foot.lv == 51 ? 0.25f : 0.08f; hallSize += (to - hallSize) * 0.5f; audio.Hall(hallSize);
     }
     float Danger()
     {
@@ -140,6 +140,6 @@ public partial class Main
     void Life(float dt)
     {
         loot.onSong ??= music.Song; rooms.welcome ??= Welcome; hornT -= dt; callT -= dt; if ((lifeT -= dt) < 0) { lifeT = 0.25f; Halls(); Boards(); Fair(); danger = Danger(); int near = 0; foreach (var w in walkers.list) if (!w.animal && Hd(w.x, w.z, Ex, Ez) < 18) near++; audio.Folk = MathF.Min(1, near / 14f) * (hallSize > 0.05f && inf == null ? 1.3f : 1); }
-        var M = land.metro; audio.Train(M.Here, M.Speed, M.Near, trip != null); music.Update(dt, film != null ? 0.45f : danger, hud.opt["Music"] != "Off" && hud.opt["Sound"] == "On", voices.Talking);
+        var M = land.metro; audio.Train(M.Here, M.Speed, M.Near, trip != null || foot.active && foot.lv == 52); music.Update(dt, film != null ? 0.45f : danger, hud.opt["Music"] != "Off" && hud.opt["Sound"] == "On", voices.Talking);
     }
 }

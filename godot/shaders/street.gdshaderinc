@@ -31,7 +31,7 @@ float town_light(vec3 p, vec3 n, out vec3 extra) {
 	extra = g_bounce * (.62 - .38 * n.y) * exp(-gh * .11) * gl.b * smoothstep(.12, .5, gl.b);
 	extra += g_bounce * vec3(1.06, .94, .82) * (max(0., -dot(n.xz, g_sun.xz)) * .55 * (1. - .45 * gl.b) + .08 * (1. - gl.b)) / (1. + gh * .05); // walls in the sun light up what stands across from them, and a little of it reaches the shade
 	if (g_night > .001) { float lm = grid(p.xz + n.xz * 2.4).r, side = .42 + .58 * max(n.y, 0.) - .3 * max(-n.y, 0.); extra += g_lamp * lm * side * smoothstep(9.5, 5.5, gh) * (.75 + .5 * smoothstep(0., 6., gh)) + g_shop * gl.g * (.55 + .45 * abs(n.y)) * exp(-gh * .5); }
-	if (g_indoor.w > 0.) extra += vec3(1., .93, .82) * g_indoor.w * smoothstep(g_indoor.z + 1., g_indoor.z - 1., max(abs(p.x - g_indoor.x), abs(p.z - g_indoor.y)));
+	if (g_indoor.w != 0.) extra += vec3(1., .93, .82) * (g_indoor.w > 0. ? g_indoor.w : -g_indoor.w * step(4.6, p.y)) * smoothstep(g_indoor.z + 1., g_indoor.z - 1., max(abs(p.x - g_indoor.x), abs(p.z - g_indoor.y)));
 	extra *= .318; return open;
 }
 

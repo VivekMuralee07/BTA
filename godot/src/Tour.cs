@@ -5,12 +5,12 @@ namespace Namma;
 public partial class Main
 {
     sealed class Journey { public int from, to; public float t, time, look; public Vector3 at; public bool ending; } Journey trip; (float x, float z, float yaw)[] doors;
-    (float x, float z, float yaw) Gate(int i) => (doors ??= land.metro.stops.Select(s => land.metro.Door(s, land)).ToArray())[i];
+    (float x, float z, float yaw) Gate(int i) => (doors ??= land.metro.stns.Select(s => (s.Door.X, s.Door.Z, s.yaw + (s.dir > 0 ? 0 : MathF.PI))).ToArray())[i];
     Page Tickets(int from)
     {
-        var M = land.metro; var p = new Page { title = M.stops[from].name + " metro", sub = "Where to?", wide = 620, back = () => board.Shut() }; for (int i = M.stops.Count - 1; i >= 0; i--) { int to = i; if (i == from) continue; int fare = 10 + 10 * Math.Abs(i - from); bool poor = save.money < fare; p.rows.Add(new Row { name = M.stops[i].name, note = $"{MathF.Abs(M.stops[i].d - M.stops[from].d) / 1000:0.0} km", right = Save.Rs(fare), off = poor, act = () => { board.Shut(); save.money -= fare; save.Write(); Board(from, to); } }); } return p;
+        var M = land.metro; var p = new Page { title = M.stops[from].name + " metro", sub = "Be there at once. Or walk up the stairs and take the train yourself", wide = 660, back = () => board.Shut() }; for (int i = M.stops.Count - 1; i >= 0; i--) { int to = i; if (i == from) continue; int fare = 10 + 10 * Math.Abs(i - from); bool poor = save.money < fare; p.rows.Add(new Row { name = M.stops[i].name, note = $"{MathF.Abs(M.stops[i].d - M.stops[from].d) / 1000:0.0} km", right = Save.Rs(fare), off = poor, act = () => { board.Shut(); save.money -= fare; save.Write(); Board(from, to); } }); } return p;
     }
-    void Board(int from, int to) { audio.Play("door", 0.7f); board.Fade("", "", () => { trip = new Journey { from = from, to = to, time = land.metro.Time(from, to), look = land.metro.At(land.metro.stops[from].d).yaw + (to < from ? MathF.PI : 0) + 0.35f }; Travel(0); hud.Say("To " + land.metro.stops[to].name + ". Drag to look around", 4); }); }
+    void Board(int from, int to) { audio.Play("door", 0.7f); board.Fade("", "", () => { trip = new Journey { from = from, to = to, time = land.metro.Time_(from, to), look = land.metro.At(land.metro.stops[from].d).yaw + (to < from ? MathF.PI : 0) + 0.35f }; Travel(0); hud.Say("To " + land.metro.stops[to].name + ". Drag to look around", 4); }); }
     void Travel(float dt) { var M = land.metro; var r = trip; r.t += dt * 1.35f; var (d, v) = M.Along(r.from, r.to, r.t); bool back = r.to < r.from; M.Mine = (d, back, v); var (p, _) = M.At(d); r.at = new(p.X, Metro.TOP + 2, p.Y); if (r.t >= r.time && !r.ending) Alight(); }
     void Alight() { var r = trip; if (r == null || r.ending) return; r.ending = true; board.Fade("", "", () => { trip = null; land.metro.Mine = null; var g = Gate(r.to); Put(g.x, g.z, g.yaw); hud.Say(land.metro.stops[r.to].name, 3); audio.Play("door", 0.6f); }); }
     // The seat is outside: the camera flies beside the train, and your finger turns it
