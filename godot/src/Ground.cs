@@ -5,7 +5,7 @@ namespace Namma;
 public sealed class Walls
 {
     public sealed class Seg { public float ax, az, bx, bz, r, height; public int lv; public bool open; internal int seen; }
-    const float CELL = 8; readonly Dictionary<long, List<Seg>> grid = new(); int stamp; public int Floor; readonly List<Seg> found = new(64);
+    public IEnumerable<Seg> All() => grid.Values.SelectMany(l => l).Distinct(); const float CELL = 8; readonly Dictionary<long, List<Seg>> grid = new(); int stamp; public int Floor; readonly List<Seg> found = new(64);
     static long Key(int i, int j) => i * 100003L + j; static int C(float v) => (int)MathF.Floor(v / CELL);
     public Seg Add(float ax, float az, float bx, float bz, float r = 0, float h = 10, int lv = -1, bool open = false)
     {

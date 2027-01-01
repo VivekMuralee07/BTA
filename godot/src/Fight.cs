@@ -19,7 +19,7 @@ public sealed class Skel
     {
         if (cache.TryGetValue(f, out var p)) return p; p = new Pose { rot = new Quaternion[n] }; for (int i = 0; i < n; i++) { Color a = rows.GetPixel(i * 3, f), b = rows.GetPixel(i * 3 + 1, f), c = rows.GetPixel(i * 3 + 2, f); var m = new Transform3D(new Basis(new Vector3(a.R, b.R, c.R), new(a.G, b.G, c.G), new(a.B, b.B, c.B)), new(a.A, b.A, c.A)) * bind[i]; p.rot[i] = m.Basis.Orthonormalized().GetRotationQuaternion(); if (i == root) p.hip = m.Origin; } return cache[f] = p;
     }
-    public void Joints(Pose p, Vector3[] o) { for (int i = 0; i < n; i++) o[i] = i == root ? p.hip : up[i] < 0 ? at[i] : p.rot[up[i]] * off[i] + o[up[i]]; }
+    public Vector3[] Joints(Pose p, Vector3[] o) { for (int i = 0; i < n; i++) o[i] = i == root ? p.hip : up[i] < 0 ? at[i] : p.rot[up[i]] * off[i] + o[up[i]]; return o; }
     public Vector3[] Joints(Pose p) { var o = new Vector3[n]; Joints(p, o); return o; }
     public void Turn(Quaternion[] q, int i, Quaternion t) { for (int k = 0; k < n; k++) if (under[i * n + k]) q[k] = (t * q[k]).Normalized(); }
     public void Aim(Quaternion[] q, string bone, string child, Vector3 dir, float w = 1) { if (dir.LengthSquared() < 1e-8f) return; int i = id[bone], c = id[child]; var t = new Quaternion((q[i] * off[c].Normalized()).Normalized(), dir.Normalized()); Turn(q, i, w >= 1 ? t : Quaternion.Identity.Slerp(t.Normalized(), w)); }
@@ -33,7 +33,7 @@ public sealed record Move(float hit, float end, float dmg, float push, float rea
 // Anyone who can fight: the player and everybody else.
 public abstract class Fighter
 {
-    public int who; public float x, y, z, yaw, t, st = 100, hp = 100, poise, guard, stun, kx, kz, vf, vl; public string clip = "idle"; public bool speak; public Act act; public Body body; public Ragdoll rag; public int arm; public string gunName = ""; public bool aiming; public float aimYaw, aimUp, recoil, low; public bool duck; // arm: 0 no gun, 1 one hand, 2 both hands. low: 0 upright, 1 crouched
+    public int who; public float x, y, z, yaw, t, st = 100, hp = 100, poise, guard, stun, kx, kz, vf, vl; public string clip = "idle"; public bool speak; public Act act; public Body body; public Ragdoll rag; public int arm; public string gunName = ""; public bool aiming; public float aimYaw, aimUp, recoil, low; public bool duck, easy; public Vector3? hold; public float gaze, tip; public Vector3? ledge; // easy: a body that is not fighting, only walking, standing, talking. hold: what a hand reaches for, in the world. gaze, tip: where the head looks, left and up. arm: 0 no gun, 1 one hand, 2 both hands. low: 0 upright, 1 crouched
    
     public static readonly Dictionary<string, Move> MOVES = new()
     {
@@ -57,6 +57,7 @@ public abstract class Fighter
 public sealed class Body
 {
     static readonly string[] LEGS = { "L_Thigh", "L_Calf", "L_Foot", "L_Toe0", "R_Thigh", "R_Calf", "R_Foot", "R_Toe0" }; readonly Crowd crowd; readonly int who; public readonly int slot; readonly Skel r; float phase, breath = U.Rnd() * 6, tw, twv; readonly float[] head = new float[4], trunk = new float[4]; public Pose last; public Vector3 grip; public Vector3? muzzle; public float gunPitch = 0.8f, gunYaw, raise;
+    float gaitP, gaitV, turnV, lean, wasYaw, wasV, holdW, look, nod; bool fresh = true; public Func<float, float, float> ground; public float vault = -1, top; // vault: 0 to 1 over a wall
     public static Body Start(Crowd c, Fighter f) { if (c.models[f.who].skel == null) return null; int s = c.Take(); return s < 0 ? null : new Body(c, f, s); }
     Body(Crowd c, Fighter f, int s) { crowd = c; who = f.who; slot = s; r = c.models[who].skel; last = r.Row(c.models[who].clips.ContainsKey(f.clip) ? c.Index(who, f.clip, f.t).a : c.Index(who, "idle", f.t).a).Copy(); c.Write(slot, r, last); }
     // A blow: which way it pushes in the body's own directions, how hard, how high
@@ -67,7 +68,8 @@ public sealed class Body
     {
         var m = crowd.models[who]; var act = w.act; var (a, b, u) = crowd.Index(who, act != null ? act.name : w.clip, act != null ? act.t : w.t); Pose A = r.Row(a), B = r.Row(b); var now = new Pose { hip = A.hip.Lerp(B.hip, u), rot = A.rot.Select((q, i) => q.Slerp(B.rot[i], u)).ToArray() }; var rot = now.rot; float speed = U.Hyp(w.vf, w.vl); breath += dt * (1.8f + (1 - w.st / 100) * 5);
         var mv = act != null && Fighter.MOVES.TryGetValue(act.name, out var g) ? g : null; float step = mv?.foot != null ? 0 : MathF.Min(1, speed / 0.7f); // legs that step as far as the body moves
-        if (step > 0.05f && w.clip != "run" && w.clip != "walk")
+        if (w.easy && act == null) { Easy(now, w, dt, size); rot = now.rot; }
+        else if (step > 0.05f && w.clip != "run" && w.clip != "walk")
         {
             var c = m.clips["walk"]; phase = (phase + dt * 30 * (speed / c.speed) * (w.vf < -0.1f ? -1 : 1) * 1.35f + c.n * 9) % c.n; int k = (int)phase; Pose W = r.Row(c.at + k), X = r.Row(c.at + (k + 1) % c.n); float f = phase - k; var turn = new Quaternion(Vector3.Up, MathF.Atan2(w.vl, MathF.Abs(w.vf) + 0.25f) * 0.55f * (w.vf < -0.1f ? -1 : 1));
             foreach (var n in LEGS) { int i = r.id[n]; rot[i] = rot[i].Slerp((turn * W.rot[i].Slerp(X.rot[i], f)).Normalized(), step * 0.85f); } var at = r.Joints(now); now.hip.Y += r.at[r.id["L_Foot"]].Y - MathF.Min(at[r.id["L_Foot"]].Y, at[r.id["R_Foot"]].Y);
@@ -79,7 +81,38 @@ public sealed class Body
             float off = act.t - act.hit, k = MathF.Max(0, 1 - MathF.Abs(off) / (off < 0 ? 0.11f : 0.1f)); if (k > 0) { float s = MathF.Sin(w.yaw), c = MathF.Cos(w.yaw), dx = foe.x - w.x, dz = foe.z - w.z; var mark = new Vector3(dx * c - dz * s, mv.high + foe.y - w.y, dx * s + dz * c); if (mark.Z > 0.3f) { string p = mv.limb != null ? mv.limb + "_UpperArm" : mv.foot + "_Thigh", q = mv.limb != null ? mv.limb + "_Forearm" : mv.foot + "_Calf", e = mv.limb != null ? mv.limb + "_Hand" : mv.foot + "_Foot"; var d = mark - r.Joints(now)[r.id[p]]; r.Aim(rot, p, q, mv.side ? d + new Vector3(0.35f, 0, 0) : d, k * (mv.side ? 0.6f : 0.8f)); r.Aim(rot, q, e, mark - r.Joints(now)[r.id[q]], k * 0.85f); } }
         }
         if (w.low > 0.01f) Crouch(now, w.low, step); if (w.arm > 0) Hold(now, w, dt); else raise = 0;
-        float w2 = 1 - MathF.Exp(-(act != null ? 34 : w.arm > 0 ? 26 : 18) * dt); last.hip = last.hip.Lerp(now.hip, w2); for (int i = 0; i < rot.Length; i++) last.rot[i] = last.rot[i].Slerp(rot[i], w2).Normalized(); if (w.arm > 0) grip = r.Joints(last)[r.id["R_Hand"]]; crowd.Write(slot, r, last);
+        if (w.hold is Vector3 hv || holdW > 0.02f) Touch(now, w, dt, size); if (vault >= 0) Over(now); float w2 = fresh && w.easy ? 1 - MathF.Exp(-12 * dt) : 1 - MathF.Exp(-(act != null || vault >= 0 ? 34 : w.arm > 0 ? 26 : w.easy ? speed > 2.6f ? 60 : speed > 0.3f ? 40 : 11 : 18) * dt); last.hip = last.hip.Lerp(now.hip, w2); for (int i = 0; i < rot.Length; i++) last.rot[i] = last.rot[i].Slerp(rot[i], w2).Normalized(); if (w.arm > 0) grip = r.Joints(last)[r.id["R_Hand"]]; crowd.Write(slot, r, last);
+    }
+    // Walking and running are one movement here: how far the legs swing follows the speed, the body leans into turns and starts, the head goes first
+    void Easy(Pose p, Fighter w, float dt, float size)
+    {
+        var m = crowd.models[who]; var c = m.clips; var rot = p.rot; float v = MathF.Abs(w.vf); gaitV += (v - gaitV) * U.Damp(10, dt); float rate = fresh || dt < 1e-4f ? 0 : U.Wrap(w.yaw - wasYaw) / dt, acc = fresh || dt < 1e-4f ? 0 : (v - wasV) / dt; wasYaw = w.yaw; wasV = v; turnV += (U.Clamp(rate, -6, 6) - turnV) * U.Damp(7, dt); lean += (U.Clamp(acc * 0.022f, -0.14f, 0.16f) - lean) * U.Damp(5, dt); fresh = false;
+        if (w.clip is "walk" or "run" or "idle" && gaitV > 0.12f)
+        {
+            Crowd.Clip W = c["walk"], R = c["run"], I = c["idle"]; float k = U.Clamp((gaitV - W.speed * 1.25f) / MathF.Max(0.5f, R.speed * 0.85f - W.speed * 1.25f), 0, 1); k = k * k * (3 - 2 * k); float stride = Mathf.Lerp(W.n / 30f * W.speed, R.n / 30f * R.speed, k) * (0.72f + 0.28f * MathF.Min(1, gaitV / W.speed)); gaitP = (gaitP + gaitV * dt / stride) % 1;
+            Pose At(Crowd.Clip q, float off, out Pose z, out float f) { float t = (gaitP + off) % 1 * q.n; int i = (int)t % q.n; f = t - (int)t; z = r.Row(q.at + (i + 1) % q.n); return r.Row(q.at + i); } Pose a = At(W, crowd.Foot0(who, "walk"), out var a2, out float fa), b = At(R, crowd.Foot0(who, "run"), out var b2, out float fb); float go = MathF.Min(1, gaitV / (W.speed * 0.8f));
+            var ip = r.Row(I.at + (int)(w.t * 30) % I.n); var hip = a.hip.Lerp(a2.hip, fa).Lerp(b.hip.Lerp(b2.hip, fb), k); p.hip = ip.hip.Lerp(hip, go); for (int i = 0; i < rot.Length; i++) rot[i] = ip.rot[i].Slerp(a.rot[i].Slerp(a2.rot[i], fa).Slerp(b.rot[i].Slerp(b2.rot[i], fb), k), go).Normalized();
+        }
+        float roll = U.Clamp(turnV * gaitV * 0.016f, -0.2f, 0.2f); look += (U.Clamp(w.gaze + turnV * 0.11f, -1.1f, 1.1f) - look) * U.Damp(6, dt); nod += (w.tip - nod) * U.Damp(5, dt); bool body = w.clip is "walk" or "run" or "idle" or "talk" or "wait" or "look"; if (!body) return;
+        Turn(rot, "Spine", lean + gaitV * gaitV * 0.0016f, turnV * 0.03f, roll * 0.6f); p.hip.X -= roll * 0.16f; Turn(rot, "Spine2", 0, look * 0.16f, roll * 0.4f); Turn(rot, "Neck", nod, look * 0.62f, -roll * 0.7f);
+        if (ground != null && w.vf < 7) // on steps and slopes each foot stands at its own height
+        {
+            var j = r.Joints(p); float s = MathF.Sin(w.yaw), q = MathF.Cos(w.yaw), low = 0; Span<float> d = stackalloc float[2]; for (int i = 0; i < 2; i++) { var f = j[r.id[i == 0 ? "L_Foot" : "R_Foot"]] * size; d[i] = U.Clamp(ground(w.x + f.X * q + f.Z * s, w.z - f.X * s + f.Z * q) - w.y, -0.32f, 0.32f); low = MathF.Min(low, d[i]); } if (MathF.Abs(d[0]) < 0.012f && MathF.Abs(d[1]) < 0.012f) { down += (0 - down) * U.Damp(10, dt); } else down += (low - down) * U.Damp(12, dt);
+            p.hip.Y += down; for (int i = 0; i < 2; i++) { string l = i == 0 ? "L" : "R"; var to = j[r.id[l + "_Foot"]] + new Vector3(0, d[i], 0); if (MathF.Abs(d[i] - down) < 0.01f) continue; Quaternion f = rot[r.id[l + "_Foot"]], toe = rot[r.id[l + "_Toe0"]]; Limb(p, l + "_Thigh", l + "_Calf", l + "_Foot", to, new(0, 0, 1)); rot[r.id[l + "_Foot"]] = f; rot[r.id[l + "_Toe0"]] = toe; }
+        }
+    }
+    float down;
+    // One hand on a door, a handle, a shelf: the nearer one
+    Vector3 held; void Touch(Pose p, Fighter w, float dt, float size)
+    {
+        holdW += ((w.hold != null ? 1 : 0) - holdW) * U.Damp(w.hold != null ? 8 : 6, dt); if (w.hold is Vector3 h) { float s = MathF.Sin(w.yaw), c = MathF.Cos(w.yaw), dx = h.X - w.x, dz = h.Z - w.z; held = new Vector3(dx * c - dz * s, h.Y - w.y, dx * s + dz * c) / size; } string side = held.X > 0 ? "L" : "R"; var hand = r.Joints(p)[r.id[side + "_Hand"]]; var to = hand.Lerp(held - held.Normalized() * 0.08f, holdW); if (held.Z < -0.1f) return; Reach(p, side, to, new(side == "L" ? 0.5f : -0.5f, -1, -0.2f)); Turn(p.rot, "Spine2", U.Clamp((1.1f - held.Y) * 0.35f, -0.1f, 0.35f) * holdW, 0, 0);
+    }
+    // Over a wall: both hands on top, one knee up, across, and down into the knees
+    void Over(Pose p)
+    {
+        float t = vault; float S(float a, float b) { float k = U.Clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); } float up = S(0, 0.25f) * (1 - S(0.62f, 0.8f)), knee = S(0.16f, 0.42f) * (1 - S(0.6f, 0.9f)), land = S(0.78f, 0.9f) * (1 - S(0.9f, 1)); Turn(p.rot, "Spine", 0.5f * up + 0.35f * land, 0, 0); Turn(p.rot, "Neck", -0.35f * up, 0, 0); float z = 0.42f - 0.5f * S(0.3f, 0.7f);
+        if (up > 0.05f) foreach (var s in new[] { "L", "R" }) { var h = r.Joints(p)[r.id[s + "_Hand"]]; Reach(p, s, h.Lerp(new Vector3(s == "L" ? 0.24f : -0.24f, top, z), up), new(s == "L" ? 0.7f : -0.7f, -0.3f, -0.6f)); }
+        var j = r.Joints(p); void Leg(string s, float f, float h, float k) { var foot = j[r.id[s + "_Foot"]]; Limb(p, s + "_Thigh", s + "_Calf", s + "_Foot", foot.Lerp(new Vector3(foot.X * 1.3f, h, f), k), new(s == "L" ? 0.25f : -0.25f, 0.2f, 1)); } Leg("R", 0.42f, 0.8f, knee); Leg("L", -0.1f, 0.76f, S(0.3f, 0.5f) * (1 - S(0.72f, 0.95f))); if (land > 0.02f) { p.hip.Y -= 0.22f * land; Leg("L", 0.1f, r.at[r.id["L_Foot"]].Y, land); Leg("R", -0.1f, r.at[r.id["R_Foot"]].Y, land); }
     }
     // Knees bent: the hips come down, the feet stay where they were
     void Crouch(Pose p, float k, float step)
