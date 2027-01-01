@@ -40,7 +40,7 @@ public sealed class Rays
         switch (n)
         {
             case "room": { float a = q.GetShaderParameter("amount").AsSingle(); if (q.GetShaderParameter("props").AsSingle() > 0.5f) return (2, 0, Rect(T("map")), new(1, 1, 1, a), false); var l = T("light"); ulong id = l?.GetInstanceId() ?? 0; if (!lights.TryGetValue(id, out int k)) { lights[id] = k = lights.Count + 1; maps[k] = l; } var t = V("tint"); t.W = a; return (1, (uint)k, Rect(T("map")), t, false); }
-            case "stone": return (0, 0, Rect(T("rock")), Vector4.One, false); case "mason": return (0, 0, Rect(T("map")), V("tint"), false); case "ext": case "plain": case "plain2": case "ground": case "painted": case "facade": case "body": { float cut = q.GetShaderParameter("cut").VariantType == Variant.Type.Float ? q.GetShaderParameter("cut").AsSingle() : 0; var map = T("map"); return (cut > 0 ? 8u : 0, 0, Rect(map), V("tint"), false); }
+            case "stone": return (0, 0, Rect(T("rock")), Vector4.One, false); case "mason": return (0, 0, Rect(T("map")), V("tint"), false); case "ext": case "plain": case "plain2": case "ground": case "painted": case "facade": case "body": case "craft": { float cut = q.GetShaderParameter("cut").VariantType == Variant.Type.Float ? q.GetShaderParameter("cut").AsSingle() : 0; var map = T("map"); return (cut > 0 ? 8u : 0, 0, Rect(map), V("tint"), false); }
             case "wall": return (0, 0, Rect(T("plaster")), Vector4.One, false); case "bark": return (0, 0, Rect(T("map")), Vector4.One, false); case "leaves": return (8, 0, Rect(T("map")), new(0.8f, 1.0f, 0.4f, 1), false); case "land": return (0, 0, Rect(T("grass")), Vector4.One, false); default: return null;
         }
     }

@@ -20,10 +20,10 @@ public sealed class Rig
         var at = new Vector3(t.X - c * r, t.Y + 1.56f - 0.5f * low, t.Z + s * r); float want = 1.55f, back = MathF.Max(0.25f, land.walls.Clear(at.X, at.Z, at.X - dir.X * (want + 0.3f), at.Z - dir.Z * (want + 0.3f), 1.5f) * (want + 0.3f) - 0.3f); land.walls.Floor = 0; var p = at - dir * MathF.Min(want, back); p.Y = MathF.Max(p.Y, land.Base(p.X, p.Z) + 0.25f);
         var from = cam.Position; var ahead = -cam.Basis.Z; p = from.Lerp(p, k); var d = ahead.Lerp(dir, k).Normalized(); if (shake > 0.01f) p += new Vector3((U.Rnd() - 0.5f) * shake * 0.4f, (U.Rnd() - 0.5f) * shake * 0.4f, 0); cam.LookAtFromPosition(p, p + d * 10, Vector3.Up); cam.Fov += (Mathf.Lerp(58, close, k) - cam.Fov) * U.Damp(14, dt);
     }
-    public void Drive(Vector3 at, float face, float speed, float look, float dt, float big)
+    public void Drive(Vector3 at, float face, float speed, float look, float dt, float big, bool high = false)
     {
         shift *= 1 - U.Damp(6, dt); var t = at + shift; if (snap) { yaw = face; orbit = 0; y = t.Y; } yaw += U.Wrap(face - yaw) * U.Damp(5.5f, dt); if (look != 0) { orbit = U.Wrap(orbit - look * 0.006f); idle = 0; } else idle += dt; if (idle > 1.2f && MathF.Abs(speed) > 1.5f) orbit *= 1 - U.Damp(3, dt); y += (t.Y - y) * U.Damp(9, dt);
-        float a = yaw + orbit, fast = MathF.Min(1, MathF.Abs(speed) / 30), want = 5.4f + fast * 1.5f + big * 6.5f, dx = -MathF.Sin(a), dz = -MathF.Cos(a), free = land.walls.Clear(t.X, t.Z, t.X + dx * (want + 0.6f), t.Z + dz * (want + 0.6f), 2); want = MathF.Min(want, MathF.Max(1.2f, free * (want + 0.6f) - 0.6f)); dist = want < dist || snap ? want : dist + (want - dist) * U.Damp(3, dt); snap = false; Aim(new(t.X + dx * dist, y + 2.35f + big * 2.6f, t.Z + dz * dist), new(t.X - dx * 2.5f, y + 1.05f + big * 1.1f, t.Z - dz * 2.5f), 0.7f, 60 + fast * 12, dt);
+        float a = yaw + orbit, fast = MathF.Min(1, MathF.Abs(speed) / 30), want = 5.4f + fast * 1.5f + big * 6.5f, dx = -MathF.Sin(a), dz = -MathF.Cos(a), free = high ? 1 : land.walls.Clear(t.X, t.Z, t.X + dx * (want + 0.6f), t.Z + dz * (want + 0.6f), 2); want = MathF.Min(want, MathF.Max(1.2f, free * (want + 0.6f) - 0.6f)); dist = want < dist || snap ? want : dist + (want - dist) * U.Damp(3, dt); snap = false; Aim(new(t.X + dx * dist, y + 2.35f + big * 2.6f, t.Z + dz * dist), new(t.X - dx * 2.5f, y + 1.05f + big * 1.1f, t.Z - dz * 2.5f), 0.7f, 60 + fast * 12, dt);
     }
     public void Seat(Transform3D eye, float speed, float look, float dt)
     {

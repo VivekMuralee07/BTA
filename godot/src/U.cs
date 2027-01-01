@@ -27,6 +27,7 @@ public sealed class Many
         if (Count >= Cap) return; int o = Count++ * stride; var b = buf; Vector3 x = t.Basis.X, y = t.Basis.Y, z = t.Basis.Z, p = t.Origin; b[o] = x.X; b[o + 1] = y.X; b[o + 2] = z.X; b[o + 3] = p.X; b[o + 4] = x.Y; b[o + 5] = y.Y; b[o + 6] = z.Y; b[o + 7] = p.Y; b[o + 8] = x.Z; b[o + 9] = y.Z; b[o + 10] = z.Z; b[o + 11] = p.Z; o += 12;
         if (tint) { b[o] = tone.R; b[o + 1] = tone.G; b[o + 2] = tone.B; b[o + 3] = tone.A; o += 4; } b[o] = custom.R; b[o + 1] = custom.G; b[o + 2] = custom.B; b[o + 3] = custom.A;
     }
+    public void Use(Mesh m, Material mat) { mm.Mesh = m; Node.MaterialOverride = mat; } // another shape for the same copies
     public void ShadowOnly() => Node.CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly;
     public void Send() { Node.Visible = Count > 0; mm.VisibleInstanceCount = Count; if (Count > 0) RenderingServer.MultimeshSetBuffer(mm.GetRid(), buf); }
 }
