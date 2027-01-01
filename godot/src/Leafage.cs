@@ -20,9 +20,9 @@ public static class Leafage
             }
             for (int i = 0; i < cards; i++)
             {
-                var q = quad[i]; var order = ix.Skip(i * 6).Take(6).Select(a => Array.IndexOf(q, a)).ToArray(); var (c, n) = Clump(mid[i]); Card(q.Select(a => mid[i] + (v[a] - mid[i]) * 0.86f).ToArray(), q.Select(a => uv[a]).ToArray(), order, mid[i], c, 0);
+                var q = quad[i]; var order = ix.Skip(i * 6).Take(6).Select(a => Array.IndexOf(q, a)).ToArray(); var (c, n) = Clump(mid[i]); Card(q.Select(a => mid[i] + (v[a] - mid[i]) * 0.8f).ToArray(), q.Select(a => uv[a]).ToArray(), order, mid[i], c, 0);
                 // twigs: smaller, further out than the card, turned any way, hanging a little
-                int twigs = i % 3 == 0 ? 2 : 1; for (int w = 0; w < twigs; w++) { var dir = ((mid[i] - c) * 0.9f + (mid[i] - heart) * 0.12f + new Vector3(R(), R() * 0.7f + 0.1f, R()) * 0.55f).Normalized(); var at = mid[i] + dir * (0.42f + d.Next() * 0.4f); if (at.Y < lo - 0.1f) at.Y = lo - 0.1f; var turn = new Basis(new Vector3(R(), R(), R()).Normalized(), R() * 1.5f); float s = 0.44f + d.Next() * 0.2f; Card(q.Select(a => at + turn * (v[a] - mid[i]) * s).ToArray(), q.Select(a => uv[a]).ToArray(), order, at, c, 0.04f + 0.05f * d.Next()); }
+                int twigs = i % 4 == 3 ? 0 : 1; for (int w = 0; w < twigs; w++) { var dir = ((mid[i] - c) * 0.9f + (mid[i] - heart) * 0.12f + new Vector3(R(), R() * 0.7f + 0.1f, R()) * 0.55f).Normalized(); var at = mid[i] + dir * (0.42f + d.Next() * 0.4f); if (at.Y < lo - 0.1f) at.Y = lo - 0.1f; var turn = new Basis(new Vector3(R(), R(), R()).Normalized(), R() * 1.5f); float s = 0.42f + d.Next() * 0.18f; Card(q.Select(a => at + turn * (v[a] - mid[i]) * s).ToArray(), q.Select(a => uv[a]).ToArray(), order, at, c, 0.04f + 0.05f * d.Next()); }
             }
             var o2 = new Godot.Collections.Array(); o2.Resize((int)Mesh.ArrayType.Max); o2[(int)Mesh.ArrayType.Vertex] = P.ToArray(); o2[(int)Mesh.ArrayType.Normal] = N.ToArray(); o2[(int)Mesh.ArrayType.TexUV] = U2.ToArray(); o2[(int)Mesh.ArrayType.Color] = C.ToArray(); o2[(int)Mesh.ArrayType.Index] = I.ToArray(); m.ClearSurfaces(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, o2); m.SurfaceSetMaterial(0, mat); m.SetMeta("full", true);
         }
