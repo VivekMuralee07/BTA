@@ -26,9 +26,11 @@ detect_3d/compress_to=0
 '''
     p = to + '.import'
     if not os.path.exists(p): open(p, 'w').write(imp)
+WIDE = {'sand', 'hill', 'rock', 'dirt', 'grass'} # broad ground seen mostly from afar: half the memory
 own = {os.path.basename(f) for f in glob.glob(f'{root}/assets/godot_tex/*.webp')}
 for f in [f for f in glob.glob(f'{root}/public/tex/*.webp') if os.path.basename(f) not in own] + glob.glob(f'{root}/assets/godot_tex/*.webp') + glob.glob(f'{src}/tex/*.png'):
-    n = os.path.basename(f); flat = n.startswith(('sky', 'env', 'grid', 'west')); put(f, f'{g}/tex/{n}', normal=1 if n[:-5].endswith('_n') else 2, mode=0 if flat else 2, mips=not flat)
+    if os.path.basename(f).startswith('pavers'): continue # only the browser version lays these
+    n = os.path.basename(f); flat = n.startswith(('sky', 'env', 'grid', 'west')); put(f, f'{g}/tex/{n}', normal=1 if n[:-5].endswith('_n') else 2, mode=0 if flat else 2, mips=not flat, hq=n[:-5] not in WIDE | {'yard'}, most=1536 if n[:-5] in WIDE | {'rock_n'} else 0)
 for f in glob.glob(f'{root}/assets/godot_people/*.webp') + glob.glob(f'{root}/public/people/[CD]*_[DBG]*_01.webp'): # the people, then the cow and the dog
     put(f, f'{g}/people/{os.path.basename(f)}', normal=2)
 for f in glob.glob(f'{root}/public/venues/*.webp'): # the rooms behind the doors

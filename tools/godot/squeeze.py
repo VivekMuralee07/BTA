@@ -3,7 +3,7 @@
 import sys, zipfile, zlib
 from concurrent.futures import ThreadPoolExecutor
 src = zipfile.ZipFile(sys.argv[1]); items = src.infolist(); data = [src.read(i) for i in items]
-def small(k): return items[k].filename.endswith('.ctex') and len(zlib.compress(data[k], 6)) < len(data[k]) * 0.8
+def small(k): return items[k].filename.endswith(('.ctex', '.scn')) and len(zlib.compress(data[k], 6)) < len(data[k]) * 0.96
 with ThreadPoolExecutor(4) as pool: pack = list(pool.map(small, range(len(items))))
 with zipfile.ZipFile(sys.argv[2], 'w', compresslevel=9) as out:
     for i, d, p in zip(items, data, pack):
