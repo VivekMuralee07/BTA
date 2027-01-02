@@ -64,7 +64,7 @@ public partial class Main
     }
     bool LeavePod()
     {
-        var v = car.v; if (!car.Pod) return false; if (!car.landed) { SkyOffer()?.go(); return true; } float s = MathF.Sin(v.yaw), c = MathF.Cos(v.yaw); foreach (var (w, l) in new[] { (-1.65f, 0f), (1.65f, 0f), (0f, 2.7f), (0f, -2.7f), (-2.4f, -1f), (2.4f, 1f) }) { float x = v.x + c * w + s * l, z = v.z - s * w + c * l, h = sky.Floor(x, z, v.y); if (MathF.Abs(h - v.y) > 1 || h < sky.Ground(x, z) + 1 && !Free(x, z, 0.3f)) continue; traffic.Leave(v); OnTop(x, h, z, v.yaw); rig.snap = false; rig.Glide(new(v.x, 0, v.z), new(x, 0, z)); audio.Play("door", 0.8f); return true; }
+        var v = car.v; if (!car.Pod) return false; if (!car.landed) { SkyOffer()?.go(); return true; } float s = MathF.Sin(v.yaw), c = MathF.Cos(v.yaw); foreach (var (w, l) in new[] { (-1.65f, 0f), (1.65f, 0f), (0f, 2.7f), (0f, -2.7f), (-2.4f, -1f), (2.4f, 1f), (-2.6f, 1.6f), (2.6f, -1.6f), (-1.2f, 3.4f), (1.2f, -3.4f), (0f, 0f) }) { float x = v.x + c * w + s * l, z = v.z - s * w + c * l, h = sky.Floor(x, z, v.y); bool firm = true; for (int q = 0; q < 8 && firm; q++) firm = MathF.Abs(sky.Floor(x + MathF.Sin(q * 0.785f) * 0.4f, z + MathF.Cos(q * 0.785f) * 0.4f, v.y) - h) < 0.5f; /* room for both feet, not the rim of a wall */ if (!firm || h > v.y + 1 || h < v.y - 1.7f || h < sky.Ground(x, z) + 1 && !Free(x, z, 0.3f)) continue; traffic.Leave(v); OnTop(x, h, z, v.yaw); rig.snap = false; rig.Glide(new(v.x, 0, v.z), new(x, 0, z)); audio.Play("door", 0.8f); return true; }
         hud.Say("No room to get out here", 3); return true;
     }
     void SkyDraw()

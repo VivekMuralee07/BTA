@@ -64,8 +64,25 @@ public sealed class Tower
             for (int f = 1; f < floors; f += fine ? 1 : 3) { bool low = !step || f <= split; var o = Shape((low ? w : a) + 0.55f, (low ? d : b) + 0.55f, (low ? cut : cut * 0.9f) + 0.1f, fine ? 4 : 3); float h = Y0 + f * L; Ring(o, h - 0.1f, h + 0.1f, s); if (fine) { Cap(o, h + 0.1f, s); Under(o, h - 0.1f, s); } }
             var t = Shape(a, b, step ? cut * 0.9f : cut, round); Ring(t, top, top + 3.2f, As(s, LOUVRE)); Ring(t, top, top + 3.2f, s, 0, true); Cap(t, top, roof); Ring(Shape(a + 0.1f, b + 0.1f, step ? cut * 0.9f : cut, round), top + 2.9f, top + 3.4f, C("#dff0ff", LAMP)); Roof(a * 0.8f, b * 0.8f, top, r, s, r.Next() < 0.6f, fine);
         }
-        at = new(new Basis(Vector3.Up, yaw), new(x, 0, z)); for (int k = 0; k < m.v.Count; k++) { m.v[k] = at * m.v[k]; m.n[k] = at.Basis * m.n[k]; } return m.Mesh_(mat);
+        if (fine) Measure(); at = new(new Basis(Vector3.Up, yaw), new(x, 0, z)); for (int k = 0; k < m.v.Count; k++) { m.v[k] = at * m.v[k]; m.n[k] = at.Basis * m.n[k]; } return m.Mesh_(mat);
     }
+    // How high the tower really is over every half metre of its plan, in centimetres, taken from the shape that is drawn: what one stands on is what one sees
+    public bool[] rim; /* only the top of a wall or a rail here: it stops one, nobody stands on it */ public ushort[] high; public const float CELL = 0.5f; public int NX => 2 * (int)MathF.Ceiling((w + 3) / CELL); public int NZ => 2 * (int)MathF.Ceiling((d + 3) / CELL);
+    public bool Rim(float px, float pz) => Cell(px, pz) is var k && k >= 0 && rim != null && rim[k]; int Cell(float px, float pz) { float s = MathF.Sin(yaw), c = MathF.Cos(yaw); px -= x; pz -= z; int i = (int)MathF.Floor((px * c - pz * s) / CELL) + NX / 2, j = (int)MathF.Floor((px * s + pz * c) / CELL) + NZ / 2; return i < 0 || j < 0 || i >= NX || j >= NZ ? -1 : j * NX + i; }
+    public float High(float px, float pz) { int k = high == null ? -1 : Cell(px, pz); return k < 0 || high[k] == 0 ? -1e9f : high[k] / 100f; }
+    void Measure()
+    {
+        int nx = NX, nz = NZ; var flat = new ushort[nx * nz]; var wall = new ushort[nx * nz]; void Put(ushort[] o, float X, float Z, float h) { int i = (int)MathF.Floor(X / CELL) + nx / 2, j = (int)MathF.Floor(Z / CELL) + nz / 2; if (i < 0 || j < 0 || i >= nx || j >= nz) return; var q = (ushort)Math.Clamp((int)MathF.Round(h * 100), 0, 65535); if (q > o[j * nx + i]) o[j * nx + i] = q; }
+        for (int t = 0; t + 2 < m.i.Count; t += 3)
+        {
+            Vector3 a = m.v[m.i[t]], b = m.v[m.i[t + 1]], c = m.v[m.i[t + 2]]; float ny = (b.Z - a.Z) * (c.X - a.X) - (b.X - a.X) * (c.Z - a.Z);
+            if (MathF.Abs(ny) < 0.05f * (b - a).Cross(c - a).Length()) { foreach (var (p, q) in new[] { (a, b), (b, c), (c, a) }) { int n = 1 + (int)(U.Hyp(q.X - p.X, q.Z - p.Z) / 0.2f); for (int k = 0; k <= n; k++) { var e = p.Lerp(q, k / (float)n); Put(wall, e.X * 0.999f, e.Z * 0.999f, e.Y); } } continue; } // a wall: the top of it
+            float x0 = MathF.Min(a.X, MathF.Min(b.X, c.X)), x1 = MathF.Max(a.X, MathF.Max(b.X, c.X)), z0 = MathF.Min(a.Z, MathF.Min(b.Z, c.Z)), z1 = MathF.Max(a.Z, MathF.Max(b.Z, c.Z)); for (float X = (MathF.Floor(x0 / CELL) + 0.5f) * CELL; X <= x1; X += CELL) for (float Z = (MathF.Floor(z0 / CELL) + 0.5f) * CELL; Z <= z1; Z += CELL) { float u = ((c.X - X) * (b.Z - Z) - (b.X - X) * (c.Z - Z)) / ny, v = ((a.X - X) * (c.Z - Z) - (c.X - X) * (a.Z - Z)) / ny, w_ = 1 - u - v; if (u < -0.001f || v < -0.001f || w_ < -0.001f) continue; Put(flat, X, Z, a.Y * u + b.Y * v + c.Y * w_); }
+        }
+        rim = new bool[nx * nz]; for (int k = 0; k < flat.Length; k++) if (wall[k] > flat[k] + 4) { rim[k] = true; flat[k] = wall[k]; } high = flat;
+    }
+    // For the test: the drawn surface straight below a point, after Build
+    public float Below(float px, float y, float pz) { float best = -1e9f; for (int t = 0; t + 2 < m.i.Count; t += 3) { Vector3 a = m.v[m.i[t]], b = m.v[m.i[t + 1]], c = m.v[m.i[t + 2]]; if (Geometry3D.RayIntersectsTriangle(new(px, y, pz), Vector3.Down, a, b, c) is { VariantType: Variant.Type.Vector3 } h) best = MathF.Max(best, h.AsVector3().Y); } return best; }
     public static void All(List<Tower> l, Action<Mesh, float, float, bool> put) { var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/tower.gdshader") }; Parallel.ForEach(l, t => { put(t.Build(true, mat), 0, 520, true); put(t.Build(false, mat), 520, 0, false); }); }
     // The name over the top floor, on the two sides that see most of the city
     public void Sign(Node3D into) { if (seed % 3 == 1 || style == 2) return; var b = new Basis(Vector3.Up, yaw); float h = style == 1 ? Top - 1.4f : Top + 1.4f; foreach (int e in new[] { 1, -1 }) { var n = new Label3D { Text = Name, FontSize = 64, PixelSize = MathF.Min(0.045f, w * 1.5f / (Name.Length * 40f)), Position = new Vector3(x, h, z) + b * new Vector3(0, 0, e * (d + 1f)), Rotation = new(0, yaw + (e < 0 ? MathF.PI : 0), 0), Modulate = new("#fff6e4"), OutlineSize = 0, DoubleSided = false, VisibilityRangeEnd = 1400 }; into.AddChild(n); } }
