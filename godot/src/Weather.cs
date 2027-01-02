@@ -7,8 +7,8 @@ public sealed class Weather
     sealed class Hour { public string Sky; public Vector3 Dir, Sun, Haze; public float Power, Env, Bounce, Lamp, View, Expo; public Vector4 Glow; public Hour But(Action<Hour> f) { var h = (Hour)MemberwiseClone(); f(h); return h; } }
     static Vector3 Aim(float x, float z, float up) { var v = new Vector3(x, 0, z).Normalized() * Mathf.Cos(up); v.Y = Mathf.Sin(up); return v; }
     static readonly Vector3 SUN = new Vector3(0.556f, 0.745f, 0.368f).Normalized();
-    static readonly Hour DAY = new() { Sky = "", Dir = SUN, Sun = new(1, 0.80f, 0.56f), Power = 4.9f, Env = 0.98f, Haze = new(0.43f, 0.465f, 0.52f), Glow = new(1, 0.84f, 0.6f, 0.75f), Bounce = 0.38f, Lamp = 0, View = 1, Expo = 1.05f };
-    static readonly Hour EVE = new() { Sky = "_evening", Dir = Aim(-0.45f, 0.89f, 0.23f), Sun = new(1, 0.47f, 0.17f), Power = 3.6f, Env = 1, Haze = new(0.42f, 0.27f, 0.24f), Glow = new(1, 0.52f, 0.2f, 0.8f), Bounce = 0.35f, Lamp = 0.55f, View = 0.95f, Expo = 1.12f };
+    static readonly Hour DAY = new() { Sky = "", Dir = SUN, Sun = new(1, 0.80f, 0.56f), Power = 4.9f, Env = 0.98f, Haze = new(0.36f, 0.455f, 0.57f), Glow = new(0.95f, 0.84f, 0.66f, 0.6f), Bounce = 0.38f, Lamp = 0, View = 1, Expo = 1.05f };
+    static readonly Hour EVE = new() { Sky = "_evening", Dir = Aim(-0.45f, 0.89f, 0.23f), Sun = new(1, 0.47f, 0.17f), Power = 3.6f, Env = 1, Haze = new(0.3f, 0.255f, 0.315f), Glow = new(1, 0.47f, 0.16f, 0.9f), Bounce = 0.35f, Lamp = 0.55f, View = 0.95f, Expo = 1.12f };
     static readonly Hour NIGHT = new() { Sky = "_night", Dir = Aim(0.62f, -0.78f, 0.6f), Sun = new(0.55f, 0.7f, 1), Power = 0.5f, Env = 0.34f, Haze = new(0.035f, 0.05f, 0.085f), Glow = new(0.2f, 0.28f, 0.42f, 0.35f), Bounce = 0, Lamp = 1, View = 0.9f, Expo = 1.2f };
     static readonly Hour MORN = EVE.But(h => { h.Dir = Aim(0.95f, 0.25f, 0.3f); h.Sun = new(1, 0.62f, 0.36f); h.Power = 3.2f; h.Lamp = 0.25f; });
     static readonly (float t, Hour h)[] WAY = { (0, DAY), (0.42f, DAY), (0.5f, EVE), (0.6f, EVE), (0.675f, NIGHT), (0.9f, NIGHT), (0.95f, MORN), (1, DAY) }; // one turn of the clock
@@ -39,7 +39,7 @@ public sealed class Weather
         if (Rain > 0.9f && (bolt -= dt) < 0) { bolt = 14 + r.NextSingle() * 26; Flash = 1; OnThunder?.Invoke(0.6f + r.NextSingle() * 1.6f); } Flash = Mathf.Max(0, Flash - dt * 2.6f);
     }
     // Out of town the air is clearer and the view goes further, more so from a height
-    public void Air(float out_, float y, float far) { open = out_; high = Mathf.Max(0, y); float near = far * 0.3f, f = far * 0.95f, a = (near + (110 + high - near) * open) * View * View, b = (f + (1500 + high * 11 - f) * open) * (0.35f + 0.65f * View); Global("g_fog", new Vector2(a, b)); }
+    public void Air(float out_, float y, float far) { high = Mathf.Max(0, y); open = Mathf.Max(out_, Mathf.SmoothStep(14, 70, high)); /* over the roofs the town lies open to the hills */ float near = far * 0.3f, f = far * 0.95f, a = (near + (110 + high - near) * open) * View * View, b = (f + (1500 + high * 11 - f) * open) * (0.6f + 0.4f * View); Global("g_fog", new Vector2(a, b)); }
     static void Global(string n, Variant v) => RenderingServer.GlobalShaderParameterSet(n, v);
     public void Apply()
     {

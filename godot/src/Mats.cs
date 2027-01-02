@@ -19,7 +19,8 @@ public static class Mats
     public static ShaderMaterial Lining(string skin) => S("lining", ("craft", Fleet.future ? 1f : 0f), ("guide", Tex($"guide_{skin}")), ("street", Tex("street")), ("cab", CAB[skin])); static ShaderMaterial cabin; public static ShaderMaterial Cabin => cabin ??= S("cabin");
     // The vehicles of the future have no pictures: shape and colour are in the mesh
     public static ShaderMaterial Craft(string skin, bool many, bool see = true) => S("craft", ("many", many ? 1f : 0f), ("street", Tex("street")), ("cab", CAB.GetValueOrDefault(skin, new(0.9f, 1.5f, 1, -1))), ("see", see && CAB.ContainsKey(skin) ? 1f : 0f));
-    public static ArrayMesh Room(string skin, bool fine) { if (skin == "bus") return Namma.Cabin.Bus(fine); var c = skin switch { "sedan" => new Vector4(0.91f, 1.455f, 1.02f, -1.5f), "suv" or "police" => new(1.06f, 1.69f, 1, -1.85f), _ => new(0.92f, 1.515f, 1.05f, -1.75f) }; return Namma.Cabin.Car(c, fine); }
+    static readonly Dictionary<string, ArrayMesh> desks = new(); public static ArrayMesh Desk(string skin) => desks.TryGetValue(skin + Fleet.future, out var m) ? m : desks[skin + Fleet.future] = Room(skin, true, Fleet.future, true); public static ShaderMaterial MyCabin() => S("cabin", ("mine", 1f));
+    public static ArrayMesh Room(string skin, bool fine, bool modern = false, bool grip = false) { if (skin == "bus") return Namma.Cabin.Bus(fine); var c = skin switch { "sedan" => new Vector4(0.91f, 1.455f, 1.02f, -1.5f), "suv" or "police" => new(1.06f, 1.69f, 1, -1.85f), _ => new(0.92f, 1.515f, 1.05f, -1.75f) }; return Namma.Cabin.Car(c, fine, modern, grip); }
     public static Material Get(string n) { if (!all.TryGetValue(n, out var m)) all[n] = m = Make(n); return m; }
     static Material Make(string n) => n switch
     {

@@ -29,12 +29,16 @@ void fragment() {
 	else if (kind == 6) { frame = paint * .7; glow = paint * 3.2 * g_night; }
 	else if (kind == 7) { frame = vec3(.4, .04, .03); glow = vec3(5., .35, .2) * g_night * smoothstep(.3, .9, .5 + .5 * sin(g_clock * 2.2 + P.x * .01)); }
 	else if (kind == 8) { frame = paint * .5; R = .12; }
+	else if (kind == 9) { float m_ = 0.; rooftop(P, N0, paint, C, R, m_, glow); frame = C; }
 	else frame = paint * (.9 + .18 * noise(P.xz * .6 + P.y * .3) - (kind == 5 ? .1 * smoothstep(.5, .8, noise(vec2((P.x + P.z) * 1.1, P.y * .1))) : 0.));
+	if ((kind == 5 || kind == 4) && D < 70.) { // stone and metal close up: slabs with open joints, grain, rain marks from every joint down
+		float wu = abs(N0.x) > abs(N0.z) ? P.z : P.x; vec2 q = abs(N0.y) > .7 ? P.xz : vec2(wu, P.y), sz = vec2(1.5, 1.2), f = abs(fract(q / sz) - .5) * sz, fq = fwidth(q) + .002; float in_ = smoothstep(70., 25., D), gap = max(smoothstep(sz.x * .5 - .01 - fq.x, sz.x * .5 - .004, f.x) * min(1., .018 / fq.x), smoothstep(sz.y * .5 - .01 - fq.y, sz.y * .5 - .004, f.y) * min(1., .018 / fq.y)), tone = hash(floor(q / sz) + 3.);
+		if (kind == 5) frame *= mix(1., (.88 + .2 * tone) * (1. - .55 * gap) * (.9 + .2 * noise(q * 9.)) * (.93 + .14 * noise(q * 41.)) * (1. - .28 * smoothstep(.5, .85, noise(vec2(q.x * 2.1, q.y * .16))) * smoothstep(.3, 1., fract(q.y / 3.6))), in_); R = mix(R, .55 + .3 * tone, in_); }
 	if (kind < 4) { vec2 c = floor(u / s); float h = hash(c * 1.7 + seed + 3.), on = step(kind == 2 ? .52 : .56, h), all_ = smoothstep(.2, 2., max(fw.x / s.x, fw.y / s.y) * 3.); on = mix(on, .44, all_); glow *= glass * (.045 + g_night * on * mix(1.5, 2.6, fract(h * 9.)) * .55) * mix(vec3(1.2, .86, .54), vec3(.9, 1., 1.1), step(kind == 2 ? .85 : .45, fract(h * 23.)));
 		float pane = smoothstep(.5, .1, fw.x); vec2 pc = floor(u / vec2(1.5, s.y)); N = normalize(N0 + (rt * (hash(pc) - .5) + vec3(0., 1., 0.) * (hash(pc + 7.) - .5)) * .022 * glass * pane); C = mix(frame, C, glass); R = mix(.72, .07, glass); METALLIC = glass * (kind == 0 ? .5 : .22); if (kind == 0) C = mix(C, C * 1.35, glass); } else C = frame;
 	SPECULAR = mix(.35, .75, glass);
 	if (g_future > .5) { float far_ = smoothstep(2600., 900., D), id = fract(seed * .37 + paint.r * 7.);
 		if (kind < 4) { float fl = s.y * (kind == 2 ? 4. : 5.), v = kind == 1 ? 6.4 : kind == 2 ? 8.4 : 6., h_ = line(u.y, fl, .16, fw.y), v_ = line(u.x, v, .14, fw.x) * step(.35, hash(vec2(floor(u.x / v), seed))), up_ = fract(u.y * .011 - g_clock * .13 + hash(vec2(floor(u.x / v), 3.))), beat = .35 + 1.6 * smoothstep(.75, 1., up_); glow += neon(id * 3.) * h_ * shine() * 1.1 * far_ + neon(id * 3. + .45) * v_ * beat * shine() * far_; if (kind != 0) C = mix(C, mix(vec3(.5, .54, .58), vec3(.1, .12, .15), step(.55, id)) * (.5 + dot(C, vec3(.5))), .65 * (1. - glass)); R = mix(min(R, .4), R, glass); }
-		else if (kind == 6) glow = neon(id * 3.) * 2.2 * shine(); }
+		else if (kind == 6) { glow = neon(id * 3.) * 1.5 * shine() * mix(.3, 1., smoothstep(10., 260., D)); frame = vec3(.5); C = frame; } }
 #include "end.gdshaderinc"
 }

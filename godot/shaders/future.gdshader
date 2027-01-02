@@ -6,7 +6,7 @@ uniform sampler2D signs : source_color, filter_linear_mipmap_anisotropic; unifor
 void vertex() { COLOR.rgb *= COLOR.rgb; own = INSTANCE_CUSTOM.rgb; seed = INSTANCE_CUSTOM.a; }
 void fragment() {
 	vec3 P = (INV_VIEW_MATRIX * vec4(VERTEX, 1.)).xyz, N0 = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz), N = N0, C = COLOR.rgb, glow = vec3(0.); float D = -VERTEX.z, R = .35; int kind = int(COLOR.a * 8.);
-	if (kind == 0) { if (body > .5 && C.b > C.r * .9 && C.r < .5) C = neon(seed); glow = C * shine() * 1.9; C *= .3; }
+	if (kind == 0) { if (body > .5 && C.b > C.r * .9 && C.r < .5) C = neon(seed); glow = C * shine() * 1.9 * mix(.42, 1., smoothstep(8., 170., D)); C *= .3; }
 	else if (kind == 1) { R = .42; METALLIC = .7; }
 	else if (kind == 2) { if (body > .5) C = own; R = .22; METALLIC = .15; CLEARCOAT = .8; CLEARCOAT_ROUGHNESS = .08; }
 	else if (kind == 3) { R = .06; METALLIC = .4; }

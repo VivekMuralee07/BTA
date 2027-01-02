@@ -24,6 +24,7 @@ made by `tools/build_map.py`, not map facts.
 | `plaster` | [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall) |
 | Android app: `walls`, `walls_n` | [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall), [Grey Plaster 02](https://polyhaven.com/a/grey_plaster_02) |
 | Android app: `tiles`, `tiles_n` | [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02) |
+| Android app, in twice the detail: `asphalt`, `asphalt_n`, `dirt`, `dirt_n`, `grass`, `sand`, `hill`, `rock`, `rock_n` | the same scans as above and below: [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Red Dirt Mud 01](https://polyhaven.com/a/red_dirt_mud_01), [Grass Ground](https://polyhaven.com/a/grass_ground), [Coast Sand 01](https://polyhaven.com/a/coast_sand_01), [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock), [Rock Face 03](https://polyhaven.com/a/rock_face_03) |
 | Android app: `yard`, `yard_n` | [Asphalt 04](https://polyhaven.com/a/asphalt_04) |
 | `sky`, `env` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) |
 | `sky_evening`, `env_evening` | [Belfast Sunset (Pure Sky)](https://polyhaven.com/a/belfast_sunset_puresky) |
